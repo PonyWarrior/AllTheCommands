@@ -42,16 +42,48 @@ public sealed class GmCommandsTab : ITabPage
 
     public string Title => "GM Commands";
 
+    /// <summary>
+    /// Loads the tab layout into <paramref name="page"/>. The page a TabContainer hands out is created at runtime, so
+    /// when the game will not load a layout straight into it, the layout goes into a plain Frame made inside the page.
+    /// If that fails too, the layout is loaded on its own once to tell a broken file from a parent the game rejects.
+    /// </summary>
+    private IUiWindow? LoadLayout(IUiControl page)
+    {
+        IUiService ui = _context.Game.Ui;
+        string path = AllTheCommandsProtocol.GmTabUiPath;
+
+        IUiWindow direct = ui.CreateWindowInto(page, path, "atc_gm_tab");
+        if (direct.NativeHandle != nint.Zero)
+            return direct;
+        _context.Logger.Warn($"Loading {path} into the tab page failed; retrying inside a plain frame.");
+
+        IUiControl host = ui.CreateFrame(page, "atc_gm_tab_host");
+        host.SetPosition(0f, 0f);
+        host.SetSize(1144f, 700f);
+        IUiWindow hosted = ui.CreateWindowInto(host, path, "atc_gm_tab_hosted");
+        if (hosted.NativeHandle != nint.Zero)
+        {
+            _context.Logger.Info($"Loaded {path} inside a plain frame in the tab page.");
+            return hosted;
+        }
+
+        IUiWindow standalone = ui.Load(path, "atc_gm_tab_probe");
+        bool fileLoads = standalone.NativeHandle != nint.Zero;
+        ui.CloseWindow("atc_gm_tab_probe");
+        _context.Logger.Error(fileLoads
+            ? $"{path} loads as a window of its own, but the game refuses it inside the tab page."
+            : $"The game cannot parse {path} at all; see nativemods-shim.log.");
+        return null;
+    }
+
     public void Build(IUiControl page)
     {
-        _layout = _context.Game.Ui.CreateWindowInto(page, AllTheCommandsProtocol.GmTabUiPath, "atc_gm_tab");
-        if (_layout.NativeHandle == nint.Zero)
+        _layout = LoadLayout(page);
+        if (_layout is null)
         {
-            // The game refused the layout (its .ui parser threw; LECE logs it in nativemods-shim.log): say so instead of
+            // The game refused the layout (LECE logs the native exception in nativemods-shim.log): say so instead of
             // showing an empty page.
-            _context.Logger.Error($"The game could not load {AllTheCommandsProtocol.GmTabUiPath}; see nativemods-shim.log.");
             _main.SetStatus("The GM Commands layout failed to load (see logs/nativemods-shim.log).", Theme.Error);
-            _layout = null;
             return;
         }
 
