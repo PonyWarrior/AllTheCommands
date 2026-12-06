@@ -226,8 +226,8 @@ public sealed class CommandDetailView : IDisposable
             rows.Add(new ListRow(response.Query.Length > 0 ? $"Nothing matches \"{response.Query}\"" : "No values", Theme.TextFaint, Selectable: false));
         _suggestions.SetRows(rows);
         _suggestionsCaption.Text = TextFit.Fit(response.TotalMatches > response.Values.Count
-            ? $"Suggestions {response.Values.Count} of {response.TotalMatches}"
-            : $"Suggestions - {response.TotalMatches}", SuggestionsCaptionWidth, TextFit.SmallCaps);
+            ? $"Matches {response.Values.Count}/{response.TotalMatches}"
+            : $"Matches {response.TotalMatches}", SuggestionsCaptionWidth, TextFit.SmallCaps);
     }
 
     private void OnSuggestionSelected(int index)

@@ -7,130 +7,134 @@ namespace DualMod.AllTheCommands.Client.Ui;
 /// <summary>One line of a <see cref="ScrollingList"/>.</summary>
 /// <param name="Text">What the row shows.</param>
 /// <param name="Colour">The label colour (a <see cref="Theme"/> value).</param>
-/// <param name="Selectable">Headers are not: selecting one is undone.</param>
+/// <param name="Selectable">Headers are not: clicking one does nothing.</param>
 /// <param name="Tooltip">Shown while the row is hovered; null for none.</param>
 public sealed record ListRow(string Text, string Colour, bool Selectable = true, Func<TooltipContent?>? Tooltip = null);
 
 /// <summary>
-/// A selectable, scrollable list of text rows: a native <c>ScrollableFrame</c> holding a <c>ControlListBox</c>. Each row
-/// is a Frame made in code with ListRow.ui loaded into it: a Label made in code has no font and draws nothing, so the
-/// row's Label has to come from a .ui. Rows are rebuilt as a whole; every row gets fresh ids so they stay unique.
+/// A selectable, scrollable list of text rows. The rows sit straight in a native <c>ScrollableFrame</c>, one every
+/// <see cref="Theme.RowHeight"/> units, so the scroll range is exactly the rows (a <c>ControlListBox</c> in between laid
+/// rows out and clipped them its own way: the last rows of a long list were cut off). Each row is ListRow.ui loaded
+/// into a Frame made in code: a Label made in code has no font and draws nothing. A row is a BasicButton, so a click
+/// selects it, and the selected row shows its highlight. The list height should be a whole number of rows.
 /// </summary>
 public sealed class ScrollingList : IDisposable
 {
+    /// <summary>Room kept free on the right for the native vertical scrollbar, so rows never run under it (a row that
+    /// did made the frame add a horizontal scrollbar).</summary>
+    private const float ScrollbarRoom = 44f;
+
+    private sealed record Row(IUiControl Frame, string WindowId, IUiControl? Highlight, IButton? Button);
+
     private readonly IClientContext _context;
     private readonly IScrollableFrame _scroll;
-    private readonly IListBox _list;
     private readonly string _idPrefix;
     private readonly float _width;
     private readonly float _height;
+    private readonly float _rowWidth;
     private readonly string _rowUi;
     private readonly float _charWidth;
     private readonly List<IDisposable> _tooltips = [];
-    private readonly List<string> _rowWindows = [];
+    private readonly List<Row> _rowControls = [];
     private IReadOnlyList<ListRow> _rows = [];
     private int _serial;
     private int _selected = -1;
-    private bool _suppress;
     private float _lastOffset = -1f;
     private int _stableFrames;
 
-    /// <summary>Raised with the selected row index (never a header).</summary>
+    /// <summary>Raised with the clicked row index (never a header).</summary>
     public event Action<int>? RowSelected;
 
     /// <param name="small">Rows in the small font (for long values such as suggestions).</param>
     public ScrollingList(IClientContext context, IUiControl host, string idPrefix, float width, float height, bool small = false)
     {
-        _rowUi = small ? AllTheCommandsProtocol.ListRowSmallUiPath : AllTheCommandsProtocol.ListRowUiPath;
-        _charWidth = small ? TextFit.Small : TextFit.Normal;
         _context = context;
         _idPrefix = idPrefix;
         _width = width;
         _height = height;
+        _rowWidth = width - ScrollbarRoom;
+        _rowUi = small ? AllTheCommandsProtocol.ListRowSmallUiPath : AllTheCommandsProtocol.ListRowUiPath;
+        _charWidth = small ? TextFit.Small : TextFit.Normal;
         _scroll = context.Game.Ui.CreateScrollableFrame(host, $"{idPrefix}_scroll");
         _scroll.SetPosition(0f, 0f);
         _scroll.SetSize(width, height);
-        _list = context.Game.Ui.CreateListBox(_scroll.ContentContainer, $"{idPrefix}_list");
-        _list.SetPosition(0f, 0f);
-        _list.SetSize(width - 20f, height);
-        _list.SelectionChanged += OnSelectionChanged;
     }
 
     public int Count => _rows.Count;
 
     public void SetRows(IReadOnlyList<ListRow> rows, int selectIndex = -1)
     {
-        ClearTooltips();
-        _suppress = true;
-        try
+        ClearRows();
+        _rows = rows;
+        _selected = -1;
+
+        IUiService ui = _context.Game.Ui;
+        float labelWidth = _rowWidth - 10f;
+        for (int i = 0; i < rows.Count; i++)
         {
-            CloseRowWindows();
-            _list.ClearItems();
-            _rows = rows;
-            _selected = -1;
-            IUiService ui = _context.Game.Ui;
-            float rowWidth = _width - 20f;
-            for (int i = 0; i < rows.Count; i++)
+            ListRow row = rows[i];
+            int index = i;
+            int serial = _serial++;
+            IUiControl frame = ui.CreateFrame(_scroll.ContentContainer, $"{_idPrefix}_row_{serial}");
+            // A Frame made in code is centred in its parent and its position is an offset from there (measured in
+            // game: a 344x30 row in a 388x300 list sat 22 right and 135 down), so take the centring back out.
+            frame.SetPosition(-(_width - _rowWidth) / 2f, i * Theme.RowHeight - (_height - Theme.RowHeight) / 2f);
+            frame.SetSize(_rowWidth, Theme.RowHeight);
+
+            string windowId = $"{_idPrefix}_rowwin_{serial}";
+            IUiWindow window = ui.CreateWindowInto(frame, _rowUi, windowId);
+            IButton? button = window.Find<IButton>("row_root");
+            IUiControl? highlight = window.Find<IUiControl>("row_highlight");
+            button?.SetSize(_rowWidth, Theme.RowHeight);
+            highlight?.SetSize(_rowWidth, Theme.RowHeight - 2f);
+            if (window.Find<ILabel>("row_label") is { } label)
             {
-                ListRow row = rows[i];
-                int serial = _serial++;
-                IUiControl frame = ui.CreateFrame(_scroll.ContentContainer, $"{_idPrefix}_row_{serial}");
-                frame.SetPosition(0f, i * Theme.RowHeight);
-                frame.SetSize(rowWidth, Theme.RowHeight);
-
-                string windowId = $"{_idPrefix}_rowwin_{serial}";
-                IUiWindow window = ui.CreateWindowInto(frame, _rowUi, windowId);
-                _rowWindows.Add(windowId);
-                if (window.Find<IUiControl>("row_root") is { } rowRoot)
-                    rowRoot.SetSize(rowWidth, Theme.RowHeight);
-                if (window.Find<ILabel>("row_label") is { } label)
-                {
-                    label.SetSize(rowWidth - 8f, Theme.RowHeight);
-                    label.Text = TextFit.Fit(row.Text, rowWidth - 8f, _charWidth);
-                    label.ForegroundColor = row.Colour;
-                    if (row.Tooltip is { } tooltip)
-                        _tooltips.Add(_context.Game.Tooltips.AttachTooltip(label, tooltip));
-                }
-
-                _list.InsertItem(i, frame, (ulong)i);
+                label.SetSize(labelWidth, Theme.RowHeight);
+                label.Text = TextFit.Fit(row.Text, labelWidth, _charWidth);
+                label.ForegroundColor = row.Colour;
+            }
+            if (button is not null)
+            {
+                if (row.Selectable)
+                    button.Clicked += () => OnRowClicked(index);
+                if (row.Tooltip is { } tooltip)
+                    _tooltips.Add(_context.Game.Tooltips.AttachTooltip(button, tooltip));
             }
 
-            float content = rows.Count * Theme.RowHeight;
-            // Sizes come from the constructor, never from Rect: a native rect that cannot be read comes back as 0
-            // and would collapse the list to nothing.
-            _list.SetSize(_width - 20f, Math.Max(_height, content));
-            _scroll.SetMaxScrollOffset(Math.Max(0f, content - _height));
-            _scroll.SetScrollOffset(0f);
-            _scroll.UpdateContentBounds();
+            _rowControls.Add(new Row(frame, windowId, highlight, button));
+        }
 
-            if (selectIndex >= 0 && selectIndex < rows.Count && rows[selectIndex].Selectable)
-            {
-                _list.SelectedIndex = selectIndex;
-                _selected = selectIndex;
-            }
-        }
-        finally
-        {
-            _suppress = false;
-        }
+        // Bounds first, then the exact range: the rows and nothing else.
+        _scroll.UpdateContentBounds();
+        _scroll.SetMaxScrollOffset(Math.Max(0f, rows.Count * Theme.RowHeight - _height));
+        _scroll.SetScrollOffset(0f);
+        _lastOffset = -1f;
+
+        if (selectIndex >= 0 && selectIndex < rows.Count && rows[selectIndex].Selectable)
+            Highlight(selectIndex);
     }
 
-    /// <summary>One line of native state (handles, rects, item count) for the log, to debug a list that shows nothing.</summary>
+    /// <summary>One line of native state (handles, rects, ranges) for the log, to debug how the list draws.</summary>
     public string Describe()
     {
         static string C(IUiControl? c) => c is null ? "null"
-            : $"{c.ControlType}#{c.NativeHandle:X} vis={c.Visible} rect=({c.Rect.X:0},{c.Rect.Y:0},{c.Rect.Width:0}x{c.Rect.Height:0}) parent=#{c.Parent?.NativeHandle ?? 0:X}";
-        IReadOnlyList<IUiControl> items = _list.Items;
-        string first = items.Count > 0 ? C(items[0]) + $" text='{items[0].Text}'" : "none";
-        return $"rows={_rows.Count} items={_list.ItemCount} scroll=[{C(_scroll)}] content=[{C(_scroll.ContentContainer)}] list=[{C(_list)}] first=[{first}] maxScroll={_scroll.MaxScrollOffset:0}";
+            : $"{c.ControlType}#{c.NativeHandle:X} vis={c.Visible} rect=({c.Rect.X:0},{c.Rect.Y:0},{c.Rect.Width:0}x{c.Rect.Height:0})";
+        string first = _rowControls.Count > 0 ? C(_rowControls[0].Frame) : "none";
+        string last = _rowControls.Count > 0 ? C(_rowControls[^1].Frame) : "none";
+        return $"rows={_rows.Count} scroll=[{C(_scroll)}] first=[{first}] last=[{last}] offset={_scroll.ScrollOffset:0} maxScroll={_scroll.MaxScrollOffset:0}";
     }
 
     /// <summary>
     /// Call every frame. Once the scroll position has stopped moving it is snapped to a whole row, so no row is ever
-    /// shown cut in half at the top or bottom edge (the list's height is a whole number of rows too).
+    /// shown cut in half at the top or bottom edge.
     /// </summary>
     public void OnFrame()
     {
+        // The game widens the range by its own margin after a layout pass; keep it to exactly the rows.
+        float max = Math.Max(0f, _rows.Count * Theme.RowHeight - _height);
+        if (Math.Abs(_scroll.MaxScrollOffset - max) > 0.5f)
+            _scroll.SetMaxScrollOffset(max);
+
         float offset = _scroll.ScrollOffset;
         if (Math.Abs(offset - _lastOffset) > 0.01f)
         {
@@ -140,7 +144,7 @@ public sealed class ScrollingList : IDisposable
         }
         if (++_stableFrames != 3) return;
 
-        float snapped = Math.Clamp(MathF.Round(offset / Theme.RowHeight) * Theme.RowHeight, 0f, _scroll.MaxScrollOffset);
+        float snapped = Math.Clamp(MathF.Round(offset / Theme.RowHeight) * Theme.RowHeight, 0f, max);
         if (Math.Abs(snapped - offset) > 0.5f)
             _scroll.SetScrollOffset(snapped);
     }
@@ -154,47 +158,38 @@ public sealed class ScrollingList : IDisposable
             _scroll.SetScrollOffset(Math.Max(0f, MathF.Floor((top - _height / 3f) / Theme.RowHeight) * Theme.RowHeight));
     }
 
-    private void OnSelectionChanged(int index)
+    private void OnRowClicked(int index)
     {
-        if (_suppress || index < 0 || index >= _rows.Count) return;
-        if (!_rows[index].Selectable)
-        {
-            // A header: keep the previous choice.
-            _suppress = true;
-            try
-            {
-                if (_selected >= 0) _list.SelectedIndex = _selected;
-                else _list.ClearSelection();
-            }
-            finally
-            {
-                _suppress = false;
-            }
-            return;
-        }
-        _selected = index;
+        if (index < 0 || index >= _rows.Count || !_rows[index].Selectable) return;
+        Highlight(index);
         RowSelected?.Invoke(index);
     }
 
-    private void CloseRowWindows()
+    private void Highlight(int index)
     {
-        foreach (string id in _rowWindows)
-            _context.Game.Ui.CloseWindow(id);
-        _rowWindows.Clear();
+        if (_selected >= 0 && _selected < _rowControls.Count && _rowControls[_selected].Highlight is { } old)
+            old.Visible = false;
+        _selected = index;
+        if (index >= 0 && index < _rowControls.Count && _rowControls[index].Highlight is { } now)
+            now.Visible = true;
     }
 
-    private void ClearTooltips()
+    private void ClearRows()
     {
         foreach (IDisposable tooltip in _tooltips)
             tooltip.Dispose();
         _tooltips.Clear();
+        foreach (Row row in _rowControls)
+        {
+            _context.Game.Ui.CloseWindow(row.WindowId);
+            row.Frame.Destroy();
+        }
+        _rowControls.Clear();
     }
 
     public void Dispose()
     {
-        _list.SelectionChanged -= OnSelectionChanged;
         RowSelected = null;
-        ClearTooltips();
-        CloseRowWindows();
+        ClearRows();
     }
 }
