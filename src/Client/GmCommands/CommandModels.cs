@@ -43,6 +43,10 @@ public sealed record ParamSpec(string Label, ParamKind Kind)
     /// <summary>Inclusive bounds of a <see cref="ParamKind.Number"/> parameter.</summary>
     public int? Max { get; init; }
 
+    /// <summary>A lookup that takes several values separated by spaces: a picked suggestion is added to the text, and
+    /// the last word is what is searched for.</summary>
+    public bool Multiple { get; init; }
+
     /// <summary>Text put into the editor when the command is selected.</summary>
     public string? Default { get; init; }
 
@@ -111,6 +115,10 @@ public sealed record CommandMeta(string Category, string Title)
 
     /// <summary>Extra check on the edited values, returning an error message or null.</summary>
     public Func<IReadOnlyList<string>, string?>? Validate { get; init; }
+
+    /// <summary>Fills in values the player left empty before the line is built, for commands whose later arguments
+    /// only count after earlier ones (positional optionals).</summary>
+    public Func<IReadOnlyList<string>, IReadOnlyList<string>>? FillDefaults { get; init; }
 }
 
 /// <summary>A command the server reported, with its presentation.</summary>
@@ -125,6 +133,9 @@ public sealed record CommandEntry(
     bool Destructive,
     Func<IReadOnlyList<string>, string?>? Validate)
 {
+    /// <summary>See <see cref="CommandMeta.FillDefaults"/>.</summary>
+    public Func<IReadOnlyList<string>, IReadOnlyList<string>>? FillDefaults { get; init; }
+
     /// <summary>A known pitfall to show with the command (see <see cref="CommandMeta.Warning"/>), or null.</summary>
     public string? Warning { get; init; }
 

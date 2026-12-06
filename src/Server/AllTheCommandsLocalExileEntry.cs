@@ -127,12 +127,41 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
             if (_values.TryGetValue(kind, out var cached) && now - cached.Built < ValuesLifetime)
                 return cached.Values;
 
-            if (Program.GameLogicOrNull?.CompletionValues(kind) is not { } values)
+            if ((ModValues(kind) ?? Program.GameLogicOrNull?.CompletionValues(kind)) is not { } values)
                 return null;
 
             IReadOnlyList<ValueOption> list = [.. values.Select(v => new ValueOption(v.Value, v.Detail ?? string.Empty))];
             _values[kind] = (now, list);
             return list;
         }
+
+        /// <summary>
+        /// Kinds the Gateway's CompletionValues does not know, built here from its public catalogs for the GM commands
+        /// that take them: Impossible Escape's keystones (ImpossibleEscapeCatalogue, matched by name), cluster jewel
+        /// themes (ClusterJewels.Themes; /cluster_jewel takes the name with underscores) and cluster notables (the
+        /// AfflictionNotable* Mods, by Id).
+        /// </summary>
+        private static IEnumerable<(string Value, string Detail)>? ModValues(string kind) => kind switch
+        {
+            AllTheCommandsProtocol.KeystoneKind => ImpossibleEscapeCatalogue.All
+                .Select(k => k.Name).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .Select(n => (n, "keystone")),
+            AllTheCommandsProtocol.ClusterThemeKind => ClusterJewels.Themes
+                .Where(t => !t.Retired && t.Name.Length > 0)
+                .GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => (g.Key.Replace(' ', '_').ToLowerInvariant(),
+                    $"{g.Key} ({string.Join(", ", g.Select(t => t.Size).Distinct().Order().Select(SizeName))})")),
+            AllTheCommandsProtocol.ClusterNotableKind => Program.Items.Mods.All
+                .Where(m => m.Id.StartsWith("AfflictionNotable", StringComparison.Ordinal) && m.Name.Length > 0)
+                .GroupBy(m => m.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .OrderBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(m => (m.Id, m.Name)),
+            _ => null,
+        };
+
+        private static string SizeName(int size) => size switch { 0 => "small", 1 => "medium", _ => "large" };
     }
 }

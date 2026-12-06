@@ -46,6 +46,7 @@ public sealed class CommandDetailView : IDisposable
 
     private CommandEntry? _entry;
     private IReadOnlyList<ValueOption> _suggestionValues = [];
+    private readonly HashSet<string> _picked = new(StringComparer.OrdinalIgnoreCase);
     private int _lookupSlot = -1;
     private float _lookupDelay = -1f;
     private float _confirmRemaining;
@@ -108,6 +109,7 @@ public sealed class CommandDetailView : IDisposable
     public void ShowEntry(CommandEntry? entry)
     {
         _entry = entry;
+        _picked.Clear();
         Disarm();
         HideSuggestions();
         SetResult(string.Empty, Theme.TextMuted, []);
@@ -201,7 +203,7 @@ public sealed class CommandDetailView : IDisposable
             if (_lookupDelay < 0f && _entry is { } entry && _lookupSlot >= 0 && _lookupSlot < entry.Params.Count
                 && entry.Params[_lookupSlot].LookupKind is { } kind)
             {
-                _client.RequestValues(kind, _slots[_lookupSlot].CurrentText());
+                _client.RequestValues(kind, LookupQuery(entry.Params[_lookupSlot], _slots[_lookupSlot].CurrentText()));
             }
         }
     }
@@ -233,7 +235,7 @@ public sealed class CommandDetailView : IDisposable
         _suggestionValues = response.Values;
         var rows = response.Values
             .Select(v => new ListRow(
-                SuggestionText(v),
+                SuggestionText(v, response.Kind),
                 Theme.Text,
                 Tooltip: () => TooltipContent.FromLines(v.Value,
                     v.Detail.Length > 0 ? [new TooltipLine(v.Detail, Theme.TextMuted)] : [],
@@ -250,7 +252,17 @@ public sealed class CommandDetailView : IDisposable
     private void OnSuggestionSelected(int index)
     {
         if (_lookupSlot < 0 || index < 0 || index >= _suggestionValues.Count) return;
-        _slots[_lookupSlot].SetTextSilently(_suggestionValues[index].Value);
+        string picked = _suggestionValues[index].Value;
+        if (_entry is { } entry && _lookupSlot < entry.Params.Count && entry.Params[_lookupSlot].Multiple)
+        {
+            // Replace the word being typed (the search), keep the values picked before it.
+            List<string> words = [.. _slots[_lookupSlot].CurrentText().Split(' ', StringSplitOptions.RemoveEmptyEntries)];
+            if (words.Count > 0 && !_picked.Contains(words[^1])) words.RemoveAt(words.Count - 1);
+            if (!words.Contains(picked, StringComparer.OrdinalIgnoreCase)) words.Add(picked);
+            _picked.Add(picked);
+            picked = string.Join(' ', words) + " ";
+        }
+        _slots[_lookupSlot].SetTextSilently(picked);
         Disarm();
     }
 
@@ -348,8 +360,21 @@ public sealed class CommandDetailView : IDisposable
 
     /// <summary>What a suggestion row shows: a readable name rather than a long metadata path (the row's tooltip
     /// carries both, and picking the row still inserts the exact value).</summary>
-    private static string SuggestionText(ValueOption option)
+    /// <summary>What a lookup searches for: the whole text, or for a <see cref="ParamSpec.Multiple"/> one the word
+    /// being typed (nothing when the text ends with a space, so the list shows everything again).</summary>
+    private static string LookupQuery(ParamSpec spec, string text)
     {
+        if (!spec.Multiple) return text;
+        if (text.Length == 0 || text.EndsWith(' ')) return string.Empty;
+        int space = text.LastIndexOf(' ');
+        return space < 0 ? text : text[(space + 1)..];
+    }
+
+    private static string SuggestionText(ValueOption option, string kind)
+    {
+        // Cluster themes and notables are sent as tokens (fire_damage, AfflictionNotable...): the row shows the name.
+        if (option.Detail.Length > 0 && (kind == AllTheCommandsProtocol.ClusterThemeKind || kind == AllTheCommandsProtocol.ClusterNotableKind))
+            return option.Detail;
         if (!option.Value.Contains('/')) return option.Value;
         if (option.Detail.Length > 0) return option.Detail;
         return option.Value[(option.Value.LastIndexOf('/') + 1)..];

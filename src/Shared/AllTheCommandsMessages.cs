@@ -11,6 +11,11 @@ public static class AllTheCommandsProtocol
     public const string GmTabUiPath = "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui";
     public const string ListRowUiPath = "Metadata/UI/Mods/all-the-commands/ListRow.ui";
     public const string ListRowSmallUiPath = "Metadata/UI/Mods/all-the-commands/ListRowSmall.ui";
+
+    /// <summary>Value kinds the server mod adds to the Gateway's own (area, item, monster ...).</summary>
+    public const string KeystoneKind = "keystone";
+    public const string ClusterThemeKind = "cluster_theme";
+    public const string ClusterNotableKind = "cluster_notable";
     public const string PanelWindowId = "all_the_commands_panel";
     public const string SlotButtonId = "all-the-commands.panel";
     public const string ToggleKeybindId = "all-the-commands.toggle_panel";

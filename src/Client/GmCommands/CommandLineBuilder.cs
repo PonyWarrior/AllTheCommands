@@ -13,6 +13,12 @@ public static class CommandLineBuilder
         ArgumentNullException.ThrowIfNull(values);
         if (values.Count != entry.Params.Count)
             return (null, "The parameters do not match the command.");
+        if (entry.FillDefaults is { } fill)
+        {
+            values = fill([.. values.Select(Normalize)]);
+            if (values.Count != entry.Params.Count)
+                return (null, "The parameters do not match the command.");
+        }
 
         var tokens = new List<string>();
         for (int i = 0; i < entry.Params.Count; i++)

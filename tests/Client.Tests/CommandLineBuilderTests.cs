@@ -16,6 +16,22 @@ public sealed class CommandLineBuilderTests
     private static readonly CommandEntry SpawnMob = Entry("spawn_mob",
         "/spawn_mob <MonsterVarieties row, Id or name>[@level] [friendly] [normal|magic|rare|unique] [name]", "monster");
 
+    private static CommandEntry Cluster() =>
+        CommandCatalog.Describe(new CommandInfo("cluster_jewel", "/cluster_jewel <small|medium|large> [passives] [sockets] [theme] [mod ...]", []));
+
+    [Theory]
+    [InlineData("large", "", "", "", "", "large")]
+    [InlineData("large", "", "", "fire_damage", "", "large 8 2 fire_damage")]
+    [InlineData("medium", "", "", "", "AfflictionNotableA AfflictionNotableB", "medium 4 1 AfflictionNotableA AfflictionNotableB")]
+    [InlineData("small", "5", "", "life", "", "small 5 0 life")]
+    [InlineData("large", "10", "", "", "", "large 10")]
+    public void Cluster_jewel_fills_the_counts_a_later_argument_needs(string size, string passives, string sockets, string theme, string mods, string expected)
+    {
+        var (arguments, error) = CommandLineBuilder.Build(Cluster(), [size, passives, sockets, theme, mods]);
+        Assert.Null(error);
+        Assert.Equal(expected, arguments);
+    }
+
     [Fact]
     public void Item_keeps_the_order_the_command_parses()
     {

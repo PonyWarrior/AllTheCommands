@@ -1,3 +1,4 @@
+using System.Globalization;
 using DualMod.AllTheCommands.Shared;
 
 namespace DualMod.AllTheCommands.Client.GmCommands;
@@ -226,7 +227,11 @@ public static class CommandCatalog
         },
         ["unique_jewel"] = new(Jewels, "Unique Jewel") { Params = [ParamSpec.Text("Jewel", hint: "name or list")] },
         ["radius_jewel"] = new(Jewels, "Radius Jewel") { Params = [ParamSpec.Text("Jewel", hint: "name or list")] },
-        ["impossible_escape"] = new(Jewels, "Impossible Escape") { Params = [ParamSpec.Text("Keystone", hint: "name or list")] },
+        ["impossible_escape"] = new(Jewels, "Impossible Escape")
+        {
+            Description = "An Impossible Escape for the chosen keystone, into the inventory.",
+            Params = [ParamSpec.Lookup("Keystone", AllTheCommandsProtocol.KeystoneKind)],
+        },
         ["timeless"] = new(Jewels, "Timeless Jewel") { Params = [ParamSpec.Text("Jewel", hint: "<name> [seed] [conqueror] | list")] },
         ["voices"] = new(Jewels, "Voices")
         {
@@ -234,11 +239,18 @@ public static class CommandCatalog
         },
         ["cluster_jewel"] = new(Jewels, "Cluster Jewel")
         {
+            Description = "A non-unique cluster jewel into the inventory. Without a theme it gets one of its size's.",
             Params =
             [
                 ParamSpec.RequiredChoice("Size", "small", "medium", "large"),
-                ParamSpec.Text("Details", optional: true, hint: "[passives] [sockets] [theme] [mods]"),
+                ParamSpec.Number("Passives", optional: true, min: 1, max: 12, hint: "default 3/4/8"),
+                ParamSpec.Number("Sockets", optional: true, min: 0, max: 2, hint: "default 0/1/2"),
+                ParamSpec.Lookup("Theme", AllTheCommandsProtocol.ClusterThemeKind, optional: true, hint: "empty: random"),
+                ParamSpec.Lookup("Notables", AllTheCommandsProtocol.ClusterNotableKind, optional: true, hint: "type, several ok") with { Multiple = true },
             ],
+            // The arguments are positional: a theme or notable only counts after a passive and socket count, so the
+            // size's defaults (the command's own: 3/4/8 passives, 0/1/2 sockets) stand in for empty ones.
+            FillDefaults = ClusterJewelDefaults,
         },
 
         // ---- Monsters & NPCs ----
@@ -413,6 +425,20 @@ public static class CommandCatalog
     /// <summary>The command names this catalog describes by hand.</summary>
     public static IReadOnlyCollection<string> DescribedNames => Meta.Keys;
 
+    /// <summary>/cluster_jewel's values (size, passives, sockets, theme, notables) with the size's default passive and
+    /// socket counts put in where a later argument needs them.</summary>
+    internal static IReadOnlyList<string> ClusterJewelDefaults(IReadOnlyList<string> values)
+    {
+        if (values.Count != 5) return values;
+        var filled = values.ToArray();
+        int size = values[0] switch { "small" => 0, "medium" => 1, _ => 2 };
+        if (filled[2].Length == 0 && (filled[3].Length > 0 || filled[4].Length > 0))
+            filled[2] = size.ToString(CultureInfo.InvariantCulture);
+        if (filled[1].Length == 0 && filled[2].Length > 0)
+            filled[1] = (size switch { 0 => 3, 1 => 4, _ => 8 }).ToString(CultureInfo.InvariantCulture);
+        return filled;
+    }
+
     /// <summary>Dresses the server's commands, sorted by category order, then title.</summary>
     public static IReadOnlyList<CommandEntry> Build(IEnumerable<CommandInfo> commands) =>
         [.. commands
@@ -447,6 +473,7 @@ public static class CommandCatalog
             meta?.Validate)
         {
             Warning = meta?.Warning,
+            FillDefaults = meta?.FillDefaults,
         };
     }
 
