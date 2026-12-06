@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <!-- Path to the LECE (LocalExile-ClientExtender) checkout. Override with: dotnet build -p:LeceRoot=... -->
+    <LeceRoot Condition="'$(LeceRoot)' == ''">$(MSBuildThisFileDirectory)..\LocalExile-ClientExtender</LeceRoot>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>

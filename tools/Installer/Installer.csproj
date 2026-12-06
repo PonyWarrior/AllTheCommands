@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>atc-install</AssemblyName>
+    <RootNamespace>AllTheCommands.Installer</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(LeceRoot)\src\LocalExile.Client.Waypoint\LocalExile.Client.Waypoint.csproj" />
+  </ItemGroup>
+</Project>

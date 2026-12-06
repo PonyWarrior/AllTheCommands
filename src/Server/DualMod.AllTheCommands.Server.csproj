@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>DualMod.AllTheCommands.Server</RootNamespace>
+    <AssemblyName>all-the-commands</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="AllTheCommandsLocalExileEntry.cs" />
+    <None Include="AllTheCommandsLocalExileEntry.cs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Shared\DualMod.AllTheCommands.Shared.csproj" />
+    <ProjectReference Include="$(LeceRoot)\src\LocalExile.Client.ServerBridge\LocalExile.Client.ServerBridge.csproj" />
+  </ItemGroup>
+</Project>

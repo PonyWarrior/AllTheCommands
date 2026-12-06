@@ -1,0 +1,42 @@
+{
+  "id": "all-the-commands",
+  "name": "All The Commands",
+  "description": "In-game window with all LocalExile chat commands, one click away.",
+  "author": "epitqvistor",
+  "version": "1.0.0",
+  "compatibleClientVersions": [
+    "0.6.1-beta",
+    "0.6.2-dev"
+  ],
+  "kind": "feature",
+  "depends": [
+    "Game"
+  ],
+  "assembly": "all-the-commands.dll",
+  "enabled": true,
+  "nativeClient": {
+    "required": false,
+    "sdkVersionRange": ">=1.4.0 <2.0.0",
+    "supportedBuilds": [
+      "3.29.3d",
+      "3.29.3c"
+    ],
+    "assembly": "all-the-commands.Client.dll",
+    "payloadDir": "client",
+    "overlays": [
+      "Metadata/UI/Mods/all-the-commands/Panel.ui"
+    ],
+    "replaces": [],
+    "rawAccess": false,
+    "customOpcodes": [],
+    "gealBuiltins": [],
+    "customControls": [],
+    "contentRegistries": [],
+    "serverHalf": {
+      "id": "all-the-commands",
+      "minVersion": "1.0.0",
+      "supportsGracefulFallback": true,
+      "channelName": "all-the-commands"
+    }
+  }
+}

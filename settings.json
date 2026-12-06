@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "settings": {
+    "enabled": {
+      "type": "bool",
+      "default": true,
+      "label": "Enable All The Commands",
+      "description": "Enables All The Commands client and server features."
+    }
+  }
+}
