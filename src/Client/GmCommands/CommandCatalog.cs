@@ -96,8 +96,11 @@ public static class CommandCatalog
         },
         ["atlas_points"] = new(Character, "Atlas Points")
         {
-            Description = "Shows or sets the Atlas passive point budget, saved.",
+            // The server takes any budget, but one below the points already allocated leaves the Atlas tree invalid
+            // and the game client stops with an "Atlas invalid" error; setting the budget back fixes it.
+            Description = "Shows or sets the Atlas passive point budget, saved. Under the points already spent, the game errors.",
             Params = [ParamSpec.Number("Points", optional: true, min: 0, hint: "empty shows it")],
+            Destructive = true,
         },
         ["god"] = new(Character, "God Mode")
         {
