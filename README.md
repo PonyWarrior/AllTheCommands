@@ -27,4 +27,4 @@ scripts/deploy.ps1        build + walidacja + instalacja
 ./scripts/deploy.ps1              # instalacja do D:\LocalExile
 ```
 
-W grze okno otwiera się przyciskiem **All The Commands** (HUD, prawy górny róg) albo skrótem **Alt+P**.
+W grze okno otwiera się przyciskiem **All The Commands** (HUD, prawy górny róg) albo klawiszem **Insert**.

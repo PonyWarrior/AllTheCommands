@@ -24,12 +24,12 @@ public sealed class AllTheCommandsClientMod : IClientMod
             AllTheCommandsProtocol.SlotButtonId,
             "All The Commands",
             TogglePanel,
-            new SlotAttachmentOptions(Order: 50, Width: 108f, Height: 26f, Tooltip: "Open All The Commands panel (Alt+P).")));
+            new SlotAttachmentOptions(Order: 50, Width: 108f, Height: 26f, Tooltip: "Open All The Commands panel (Insert).")));
 
         context.TrackDisposable(context.Game.Input.Keybinds.Register(
             AllTheCommandsProtocol.ToggleKeybindId,
             "Toggle All The Commands Panel",
-            KeyChord.FromKey('P', KeyModifiers.Alt),
+            KeyChord.FromKey(0x2D), // VK_INSERT
             () =>
             {
                 if (!_unloading && _context is { Game.Input.IsTextInputFocused: false })
