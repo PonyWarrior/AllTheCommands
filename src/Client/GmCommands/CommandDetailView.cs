@@ -373,7 +373,10 @@ public sealed class CommandDetailView : IDisposable
     private static string SuggestionText(ValueOption option, string kind)
     {
         // Cluster themes and notables are sent as tokens (fire_damage, AfflictionNotable...): the row shows the name.
-        if (option.Detail.Length > 0 && (kind == AllTheCommandsProtocol.ClusterThemeKind || kind == AllTheCommandsProtocol.ClusterNotableKind))
+        // A theme's detail is "Fire Damage (large, medium)": the row shows the name, the tooltip the sizes too.
+        if (option.Detail.Length > 0 && kind == AllTheCommandsProtocol.ClusterThemeKind)
+            return option.Detail.IndexOf(" (", StringComparison.Ordinal) is int paren and > 0 ? option.Detail[..paren] : option.Detail;
+        if (option.Detail.Length > 0 && kind == AllTheCommandsProtocol.ClusterNotableKind)
             return option.Detail;
         if (!option.Value.Contains('/')) return option.Value;
         if (option.Detail.Length > 0) return option.Detail;

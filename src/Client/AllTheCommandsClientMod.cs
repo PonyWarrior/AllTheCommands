@@ -53,6 +53,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
             allowWhenTextInputFocused: true,
             suppressGameInput: true));
 
+        TextBoxText.Initialize(context);
         _probe = UiProbe.CreateIfEnabled(context);
         context.Game.Frame += OnFrame;
         context.Logger.Info("Loaded all-the-commands client module.");

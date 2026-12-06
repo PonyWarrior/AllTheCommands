@@ -1,17 +1,45 @@
 using System.Runtime.InteropServices;
+using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
 
 namespace DualMod.AllTheCommands.Client.Ui;
 
 /// <summary>
-/// Reads and writes a native text box's text around a LECE fault on 3.29: <see cref="ITextBox.Text"/> comes back empty
-/// and <see cref="ITextBox.TextChanged"/> never fires for what the player types, although the typed text sits in the
-/// control's content string (offset 0x338, where LECE itself means to read it). This reads that string directly, every
-/// access first checked with VirtualQuery, and callers poll it each frame instead of waiting for the event.
+/// Reads and writes a native text box's text around a LECE fault on 3.29.3d: LECE only touches a text box whose vtable
+/// is <c>ui.vtable_textbox</c> (RVA 0x30321A0), but a TextBox loaded from a .ui file is a derived class (vtable 0x20
+/// further on), so <see cref="ITextBox.Text"/> reads and writes do nothing and <see cref="ITextBox.TextChanged"/> never
+/// fires. Reading takes the content string (offset 0x338) directly, every access checked with VirtualQuery; callers poll
+/// it each frame instead of waiting for the event. Writing makes the same game calls LECE would (std::wstring assign
+/// with the client's allocator, then the text interface's set-text slot), after checking each address against the
+/// address library, so nothing is called on a guess.
 /// </summary>
 internal static class TextBoxText
 {
     private const int ContentOffset = 0x338;
+    private const int TextInterfaceOffset = 0x298;
+    private const ulong SetTextRva = 0x188F880;   // text interface vtable slot 2: sets the text, frees the passed string
+    private const ulong AsTextInputRva = 0x15F2B0; // TextBox (and derived) vtable slot 6: what makes it a text control
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate nint WStringAssign(nint target, [MarshalAs(UnmanagedType.LPWStr)] string text, ulong length);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void SetText(nint textInterface, nint wstring);
+
+    private static IModLogger? _logger;
+    private static nint _imageBase;
+    private static WStringAssign? _assign;
+    private static bool _warned;
+
+    /// <summary>Looks up the game functions the native write needs; without them writes go through LECE alone.</summary>
+    public static void Initialize(IClientContext context)
+    {
+        _logger = context.Logger;
+        _imageBase = context.Addresses.ImageBase;
+        _assign = context.Addresses.TryResolveAddress("runtime.wstring_assign", out nint assign) && assign != 0
+            ? Marshal.GetDelegateForFunctionPointer<WStringAssign>(assign)
+            : null;
+    }
     private const int MaxChars = 1024;
 
     /// <summary>The box's current text: the content string read directly, or LECE's read when that is not possible.
@@ -25,8 +53,51 @@ internal static class TextBoxText
     public static void Write(ITextBox box, string text)
     {
         if (Read(box) == text) return;
+        // LECE's own write first (it works on a plain TextBox), keeping its idea of the text in step.
         box.Text = text.Length == 0 ? " " : string.Empty;
         box.Text = text;
+        if (Read(box) == text) return;
+        if (NativeWrite(box.NativeHandle, text) is { } failure && !_warned)
+        {
+            _warned = true;
+            _logger?.Warn($"A text box (#{box.NativeHandle:X}) could not be written ({failure}); its text stays as the player left it.");
+        }
+    }
+
+    /// <summary>Writes the text with the game's own calls; null when done, else why not.</summary>
+    private static string? NativeWrite(nint control, string text)
+    {
+        if (_assign is not { } assign || _imageBase == 0) return "runtime.wstring_assign is not in the address library";
+        if (control == 0) return "no native control";
+        nint textInterface = control + TextInterfaceOffset;
+        if (!Readable(control, TextInterfaceOffset + 8) || !Readable(control + ContentOffset, 0x20)) return "control unreadable";
+
+        // The control must be a text control (its vtable's slot 6 is the game's as-text-input) and the text
+        // interface's slot 2 must be the game's set-text function.
+        nint vtable = Marshal.ReadIntPtr(control);
+        nint interfaceVtable = Marshal.ReadIntPtr(textInterface);
+        if (!Readable(vtable, 7 * 8) || !Readable(interfaceVtable, 3 * 8)) return "vtable unreadable";
+        nint asTextInput = Marshal.ReadIntPtr(vtable, 6 * 8);
+        if (asTextInput != _imageBase + (nint)AsTextInputRva)
+            return $"vtable slot 6 is RVA 0x{(long)(asTextInput - _imageBase):X}, not a text control's";
+        nint setText = Marshal.ReadIntPtr(interfaceVtable, 2 * 8);
+        if (setText != _imageBase + (nint)SetTextRva)
+            return $"set-text slot is RVA 0x{(long)(setText - _imageBase):X}";
+
+        // An empty std::wstring (small-buffer, capacity 7) the game fills with its own allocator; set-text takes it over.
+        nint wstring = Marshal.AllocHGlobal(0x20);
+        try
+        {
+            for (int i = 0; i < 0x20; i += 8) Marshal.WriteInt64(wstring, i, 0);
+            Marshal.WriteInt64(wstring, 0x18, 7);
+            assign(wstring, text, (ulong)text.Length);
+            Marshal.GetDelegateForFunctionPointer<SetText>(setText)(textInterface, wstring);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(wstring);
+        }
+        return ReadContent(control) == text ? null : "the text did not change";
     }
 
     private static string? ReadContent(nint control)
