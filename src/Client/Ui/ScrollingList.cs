@@ -24,6 +24,8 @@ public sealed class ScrollingList : IDisposable
     private readonly string _idPrefix;
     private readonly float _width;
     private readonly float _height;
+    private readonly string _rowUi;
+    private readonly float _charWidth;
     private readonly List<IDisposable> _tooltips = [];
     private readonly List<string> _rowWindows = [];
     private IReadOnlyList<ListRow> _rows = [];
@@ -34,8 +36,11 @@ public sealed class ScrollingList : IDisposable
     /// <summary>Raised with the selected row index (never a header).</summary>
     public event Action<int>? RowSelected;
 
-    public ScrollingList(IClientContext context, IUiControl host, string idPrefix, float width, float height)
+    /// <param name="small">Rows in the small font (for long values such as suggestions).</param>
+    public ScrollingList(IClientContext context, IUiControl host, string idPrefix, float width, float height, bool small = false)
     {
+        _rowUi = small ? AllTheCommandsProtocol.ListRowSmallUiPath : AllTheCommandsProtocol.ListRowUiPath;
+        _charWidth = small ? TextFit.Small : TextFit.Normal;
         _context = context;
         _idPrefix = idPrefix;
         _width = width;
@@ -72,14 +77,14 @@ public sealed class ScrollingList : IDisposable
                 frame.SetSize(rowWidth, Theme.RowHeight);
 
                 string windowId = $"{_idPrefix}_rowwin_{serial}";
-                IUiWindow window = ui.CreateWindowInto(frame, AllTheCommandsProtocol.ListRowUiPath, windowId);
+                IUiWindow window = ui.CreateWindowInto(frame, _rowUi, windowId);
                 _rowWindows.Add(windowId);
                 if (window.Find<IUiControl>("row_root") is { } rowRoot)
                     rowRoot.SetSize(rowWidth, Theme.RowHeight);
                 if (window.Find<ILabel>("row_label") is { } label)
                 {
                     label.SetSize(rowWidth - 8f, Theme.RowHeight);
-                    label.Text = row.Text;
+                    label.Text = TextFit.Fit(row.Text, rowWidth - 8f, _charWidth);
                     label.ForegroundColor = row.Colour;
                     if (row.Tooltip is { } tooltip)
                         _tooltips.Add(_context.Game.Tooltips.AttachTooltip(label, tooltip));

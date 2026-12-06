@@ -15,7 +15,16 @@ public sealed class CommandDetailView : IDisposable
 {
     public const int SlotCount = 5;
     private const int DescriptionLines = 3;
-    private const int DescriptionWidth = 74;
+    // Widths of the labels in GmCommandsTab.ui, in .ui units: every text set at runtime is fitted to them (TextFit).
+    private const float TextWidth = 660f;
+    private const float ParamLabelWidth = 170f;
+    private const float ParamHintWidth = 200f;
+    private const float ParamInputWidth = 370f;
+    private const float SuggestionsWidth = 272f;
+    private const float SuggestionsHeight = 272f;
+    private const float SuggestionsCaptionWidth = 276f;
+    private const float ResultWidth = 400f;
+    private static readonly int DescriptionWidth = TextFit.Chars(TextWidth, TextFit.Normal);
     private const float ConfirmWindow = 4f;
     private const float LookupDelay = 0.3f;
 
@@ -30,6 +39,7 @@ public sealed class CommandDetailView : IDisposable
     private readonly ScrollingList _suggestions;
     private readonly List<IDisposable> _tooltips = [];
     private IDisposable? _resultTooltip;
+    private readonly string?[] _hintText = new string?[SlotCount];
 
     private CommandEntry? _entry;
     private IReadOnlyList<ValueOption> _suggestionValues = [];
@@ -62,7 +72,7 @@ public sealed class CommandDetailView : IDisposable
             IUiControl choiceHost = root.Require<IUiControl>($"param_choice_host_{i}");
             IComboBox combo = context.Game.Ui.CreateComboBox(choiceHost, $"param_choice_{i}");
             combo.SetPosition(0f, 0f);
-            combo.SetSize(390f, 32f);
+            combo.SetSize(ParamInputWidth, 32f);
             _slots[i] = new ParamSlot(
                 root.Require<IUiControl>($"param_row_{i}"),
                 root.Require<ILabel>($"param_label_{i}"),
@@ -71,13 +81,17 @@ public sealed class CommandDetailView : IDisposable
                 choiceHost,
                 combo);
             _slots[i].Input.MaxLength = 200; // set here: the 3.29 .ui parser rejects max_length on a TextBox
+            // A hint cut to fit shows in full on hover.
+            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_slots[i].Hint, () => _hintText[index] is { Length: > 0 } hint
+                ? TooltipContent.FromLines(_slots[index].Label.Text, [new TooltipLine(hint, Theme.TextMuted)], titleColor: Theme.Gold)
+                : null));
             _slots[i].Input.TextChanged += text => OnInputChanged(index, text);
             _slots[i].Input.Submitted += _ => OnExecuteClicked();
             combo.SelectionChanged += _ => Disarm();
         }
 
         IUiControl suggestionsHost = root.Require<IUiControl>("suggestions_host");
-        _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", 252f, 272f);
+        _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", SuggestionsWidth, SuggestionsHeight, small: true);
         _suggestions.RowSelected += OnSuggestionSelected;
 
         _execute.Clicked += OnExecuteClicked;
@@ -106,9 +120,9 @@ public sealed class CommandDetailView : IDisposable
             return;
         }
 
-        _category.Text = entry.Category.ToUpperInvariant();
-        _title.Text = entry.Title;
-        _usage.Text = entry.ShortUsage;
+        _category.Text = TextFit.Fit(entry.Category.ToUpperInvariant(), TextWidth, TextFit.SmallCaps);
+        _title.Text = TextFit.Fit(entry.Title, TextWidth, 24f);
+        _usage.Text = TextFit.Fit(entry.ShortUsage, TextWidth, TextFit.Small);
         SetDescription(entry.Description);
         _paramsCaption.Text = entry.Params.Count == 0 ? "No parameters needed" : "Parameters";
         _execute.Visible = true;
@@ -125,8 +139,9 @@ public sealed class CommandDetailView : IDisposable
 
             ParamSpec spec = entry.Params[i];
             slot.Row.Visible = true;
-            slot.Label.Text = spec.Label;
-            slot.Hint.Text = spec.Hint ?? string.Empty;
+            slot.Label.Text = TextFit.Fit(spec.Label, ParamLabelWidth, TextFit.SmallCaps);
+            _hintText[i] = spec.Hint;
+            slot.Hint.Text = TextFit.Fit(spec.Hint, ParamHintWidth, TextFit.Small);
 
             bool isChoice = spec.Kind == ParamKind.Choice;
             slot.Input.Visible = !isChoice;
@@ -186,7 +201,7 @@ public sealed class CommandDetailView : IDisposable
         if (_entry is not { } entry || entry.Params[index].LookupKind is null) return;
         _lookupSlot = index;
         _lookupDelay = immediately ? 0f : LookupDelay;
-        _suggestionsCaption.Text = $"Suggestions - {entry.Params[index].Label}";
+        _suggestionsCaption.Text = TextFit.Fit($"Suggestions - {entry.Params[index].Label}", SuggestionsCaptionWidth, TextFit.SmallCaps);
         _suggestionsCaption.Visible = true;
         _suggestionsPanel.Visible = true;
     }
@@ -200,7 +215,7 @@ public sealed class CommandDetailView : IDisposable
         _suggestionValues = response.Values;
         var rows = response.Values
             .Select(v => new ListRow(
-                v.Detail.Length > 0 ? $"{v.Value}   {v.Detail}" : v.Value,
+                SuggestionText(v),
                 Theme.Text,
                 Tooltip: () => TooltipContent.FromLines(v.Value,
                     v.Detail.Length > 0 ? [new TooltipLine(v.Detail, Theme.TextMuted)] : [],
@@ -209,9 +224,9 @@ public sealed class CommandDetailView : IDisposable
         if (rows.Count == 0)
             rows.Add(new ListRow(response.Query.Length > 0 ? $"Nothing matches \"{response.Query}\"" : "No values", Theme.TextFaint, Selectable: false));
         _suggestions.SetRows(rows);
-        _suggestionsCaption.Text = response.TotalMatches > response.Values.Count
-            ? $"Suggestions - {response.Values.Count} of {response.TotalMatches}"
-            : $"Suggestions - {response.TotalMatches}";
+        _suggestionsCaption.Text = TextFit.Fit(response.TotalMatches > response.Values.Count
+            ? $"Suggestions {response.Values.Count} of {response.TotalMatches}"
+            : $"Suggestions - {response.TotalMatches}", SuggestionsCaptionWidth, TextFit.SmallCaps);
     }
 
     private void OnSuggestionSelected(int index)
@@ -311,6 +326,15 @@ public sealed class CommandDetailView : IDisposable
         UpdateExecuteState();
     }
 
+    /// <summary>What a suggestion row shows: a readable name rather than a long metadata path (the row's tooltip
+    /// carries both, and picking the row still inserts the exact value).</summary>
+    private static string SuggestionText(ValueOption option)
+    {
+        if (!option.Value.Contains('/')) return option.Value;
+        if (option.Detail.Length > 0) return option.Detail;
+        return option.Value[(option.Value.LastIndexOf('/') + 1)..];
+    }
+
     private void SetDescription(string text)
     {
         IReadOnlyList<string> lines = UsageText.Wrap(text, DescriptionWidth, DescriptionLines);
@@ -320,7 +344,7 @@ public sealed class CommandDetailView : IDisposable
 
     private void SetResult(string message, string colour, IReadOnlyList<string> replies)
     {
-        IReadOnlyList<string> shown = UsageText.Wrap(message, 60, 1);
+        IReadOnlyList<string> shown = UsageText.Wrap(message, TextFit.Chars(ResultWidth, TextFit.Small), 1);
         _result.Text = shown.Count > 0 ? shown[0] : string.Empty;
         _result.ForegroundColor = colour;
 

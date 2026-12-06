@@ -1,0 +1,22 @@
+// All The Commands - one row of a ScrollingList in the small font. Loaded once per row into the row's own frame: a Label created in
+// code has no font and draws nothing, and only a .ui can give a Label its font.
+
+<DEFINITIONS>
+
+begin Frame
+	id = row_root;
+	location = 0, 0;
+	size = 360, 30;
+	propagate_properties = false;
+
+	begin Label
+		id = row_label;
+		location = 4, 0;
+		size = 352, 30;
+		auto_size = false;
+		text_align = MiddleLeft;
+		font = Fonts.SmallNormal;
+		foreground_colour = rgb( 214, 206, 190 );
+		text = "";
+	end
+end

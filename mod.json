@@ -26,7 +26,8 @@
     "overlays": [
       "Metadata/UI/Mods/all-the-commands/Panel.ui",
       "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui",
-      "Metadata/UI/Mods/all-the-commands/ListRow.ui"
+      "Metadata/UI/Mods/all-the-commands/ListRow.ui",
+      "Metadata/UI/Mods/all-the-commands/ListRowSmall.ui"
     ],
     "replaces": [],
     "rawAccess": false,

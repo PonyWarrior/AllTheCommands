@@ -190,7 +190,7 @@ begin Frame
 		begin Label
 			id = params_caption;
 			location = 18, 200;
-			size = 390, 20;
+			size = 370, 20;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormalSC;
@@ -201,13 +201,13 @@ begin Frame
 		begin Frame
 			id = param_row_0;
 			location = 18, 222;
-			size = 390, 54;
+			size = 370, 54;
 			visible = false;
 
 			begin Label
 				id = param_label_0;
 				location = 0, 0;
-				size = 250, 20;
+				size = 170, 20;
 				auto_size = false;
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormalSC;
@@ -217,8 +217,8 @@ begin Frame
 
 			begin Label
 				id = param_hint_0;
-				location = 250, 0;
-				size = 140, 20;
+				location = 170, 0;
+				size = 200, 20;
 				auto_size = false;
 				text_align = MiddleRight;
 				font = Fonts.SmallNormal;
@@ -229,7 +229,7 @@ begin Frame
 			begin TextBox
 				id = param_input_0;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				font = Fonts[ "TextBox" ].Normal;
 				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
@@ -241,7 +241,7 @@ begin Frame
 			begin Frame
 				id = param_choice_host_0;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				visible = false;
 			end
 		end
@@ -249,13 +249,13 @@ begin Frame
 		begin Frame
 			id = param_row_1;
 			location = 18, 276;
-			size = 390, 54;
+			size = 370, 54;
 			visible = false;
 
 			begin Label
 				id = param_label_1;
 				location = 0, 0;
-				size = 250, 20;
+				size = 170, 20;
 				auto_size = false;
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormalSC;
@@ -265,8 +265,8 @@ begin Frame
 
 			begin Label
 				id = param_hint_1;
-				location = 250, 0;
-				size = 140, 20;
+				location = 170, 0;
+				size = 200, 20;
 				auto_size = false;
 				text_align = MiddleRight;
 				font = Fonts.SmallNormal;
@@ -277,7 +277,7 @@ begin Frame
 			begin TextBox
 				id = param_input_1;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				font = Fonts[ "TextBox" ].Normal;
 				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
@@ -289,7 +289,7 @@ begin Frame
 			begin Frame
 				id = param_choice_host_1;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				visible = false;
 			end
 		end
@@ -297,13 +297,13 @@ begin Frame
 		begin Frame
 			id = param_row_2;
 			location = 18, 330;
-			size = 390, 54;
+			size = 370, 54;
 			visible = false;
 
 			begin Label
 				id = param_label_2;
 				location = 0, 0;
-				size = 250, 20;
+				size = 170, 20;
 				auto_size = false;
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormalSC;
@@ -313,8 +313,8 @@ begin Frame
 
 			begin Label
 				id = param_hint_2;
-				location = 250, 0;
-				size = 140, 20;
+				location = 170, 0;
+				size = 200, 20;
 				auto_size = false;
 				text_align = MiddleRight;
 				font = Fonts.SmallNormal;
@@ -325,7 +325,7 @@ begin Frame
 			begin TextBox
 				id = param_input_2;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				font = Fonts[ "TextBox" ].Normal;
 				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
@@ -337,7 +337,7 @@ begin Frame
 			begin Frame
 				id = param_choice_host_2;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				visible = false;
 			end
 		end
@@ -345,13 +345,13 @@ begin Frame
 		begin Frame
 			id = param_row_3;
 			location = 18, 384;
-			size = 390, 54;
+			size = 370, 54;
 			visible = false;
 
 			begin Label
 				id = param_label_3;
 				location = 0, 0;
-				size = 250, 20;
+				size = 170, 20;
 				auto_size = false;
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormalSC;
@@ -361,8 +361,8 @@ begin Frame
 
 			begin Label
 				id = param_hint_3;
-				location = 250, 0;
-				size = 140, 20;
+				location = 170, 0;
+				size = 200, 20;
 				auto_size = false;
 				text_align = MiddleRight;
 				font = Fonts.SmallNormal;
@@ -373,7 +373,7 @@ begin Frame
 			begin TextBox
 				id = param_input_3;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				font = Fonts[ "TextBox" ].Normal;
 				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
@@ -385,7 +385,7 @@ begin Frame
 			begin Frame
 				id = param_choice_host_3;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				visible = false;
 			end
 		end
@@ -393,13 +393,13 @@ begin Frame
 		begin Frame
 			id = param_row_4;
 			location = 18, 438;
-			size = 390, 54;
+			size = 370, 54;
 			visible = false;
 
 			begin Label
 				id = param_label_4;
 				location = 0, 0;
-				size = 250, 20;
+				size = 170, 20;
 				auto_size = false;
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormalSC;
@@ -409,8 +409,8 @@ begin Frame
 
 			begin Label
 				id = param_hint_4;
-				location = 250, 0;
-				size = 140, 20;
+				location = 170, 0;
+				size = 200, 20;
 				auto_size = false;
 				text_align = MiddleRight;
 				font = Fonts.SmallNormal;
@@ -421,7 +421,7 @@ begin Frame
 			begin TextBox
 				id = param_input_4;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				font = Fonts[ "TextBox" ].Normal;
 				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
@@ -433,15 +433,15 @@ begin Frame
 			begin Frame
 				id = param_choice_host_4;
 				location = 0, 22;
-				size = 390, 32;
+				size = 370, 32;
 				visible = false;
 			end
 		end
 
 		begin Label
 			id = suggestions_caption;
-			location = 422, 200;
-			size = 256, 20;
+			location = 402, 200;
+			size = 276, 20;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormalSC;
@@ -451,8 +451,8 @@ begin Frame
 
 		begin Frame
 			id = suggestions_panel;
-			location = 420, 222;
-			size = 260, 280;
+			location = 400, 222;
+			size = 280, 280;
 			visible = false;
 			background_colour = argb( 236, 7, 7, 9 );
 			pixel_border_colour = rgb( 62, 52, 40 );
@@ -460,7 +460,7 @@ begin Frame
 			begin Frame
 				id = suggestions_host;
 				location = 4, 4;
-				size = 252, 272;
+				size = 272, 272;
 			end
 		end
 
@@ -488,7 +488,7 @@ begin Frame
 		begin Label
 			id = result_label;
 			location = 272, 502;
-			size = 408, 44;
+			size = 400, 44;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormal;
