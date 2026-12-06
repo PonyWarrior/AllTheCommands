@@ -85,12 +85,9 @@ public sealed class CommandDetailView : IDisposable
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(_slots[i].Hint, () => _hintText[index] is { Length: > 0 } hint
                 ? TooltipContent.FromLines(_slots[index].Label.Text, [new TooltipLine(hint, Theme.TextMuted)], titleColor: Theme.Gold)
                 : null));
-            _slots[i].Input.TextChanged += text => OnInputChanged(index, text);
             _slots[i].Input.Submitted += _ => OnExecuteClicked();
             combo.SelectionChanged += _ => Disarm();
         }
-
-        context.Logger.Info($"[params] panel=#{root.NativeHandle:X} boxes: {string.Join(", ", _slots.Select((s, i) => $"{i}=#{s.Input.NativeHandle:X} row=#{s.Row.NativeHandle:X}"))}");
 
         IUiControl suggestionsHost = root.Require<IUiControl>("suggestions_host");
         _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", SuggestionsWidth, SuggestionsHeight, small: true);
@@ -173,6 +170,18 @@ public sealed class CommandDetailView : IDisposable
     public void OnFrame(float deltaSeconds)
     {
         _suggestions.OnFrame();
+        // TextChanged never fires for typed text on 3.29 (see TextBoxText), so the visible boxes are polled.
+        if (_entry is { } shown)
+        {
+            for (int i = 0; i < shown.Params.Count && i < SlotCount; i++)
+            {
+                if (shown.Params[i].Kind == ParamKind.Choice) continue;
+                string now = _slots[i].CurrentText();
+                if (now == _slots[i].LastText) continue;
+                _slots[i].LastText = now;
+                OnInputChanged(i);
+            }
+        }
         if (_armed)
         {
             _confirmRemaining -= deltaSeconds;
@@ -185,15 +194,13 @@ public sealed class CommandDetailView : IDisposable
             if (_lookupDelay < 0f && _entry is { } entry && _lookupSlot >= 0 && _lookupSlot < entry.Params.Count
                 && entry.Params[_lookupSlot].LookupKind is { } kind)
             {
-                _client.RequestValues(kind, _slots[_lookupSlot].Input.Text);
+                _client.RequestValues(kind, _slots[_lookupSlot].CurrentText());
             }
         }
     }
 
-    private void OnInputChanged(int index, string text)
+    private void OnInputChanged(int index)
     {
-        _slots[index].LastText = text;
-        if (_slots[index].Suppress) return;
         Disarm();
         if (_entry is { } entry && index < entry.Params.Count && entry.Params[index].Kind == ParamKind.Lookup)
             BeginLookup(index, immediately: false);
@@ -264,7 +271,7 @@ public sealed class CommandDetailView : IDisposable
             }
             else
             {
-                values.Add(_slots[i].CurrentText(_context.Logger, entry.Name, i));
+                values.Add(_slots[i].CurrentText());
             }
         }
 
@@ -390,28 +397,15 @@ public sealed class CommandDetailView : IDisposable
         public ITextBox Input { get; } = input;
         public IUiControl ChoiceHost { get; } = choiceHost;
         public IComboBox Combo { get; } = combo;
-        public bool Suppress { get; private set; }
-
-        /// <summary>The text last reported by the box's TextChanged event.</summary>
+        /// <summary>The text seen on the last frame; a difference means the player typed.</summary>
         public string LastText { get; set; } = string.Empty;
 
         public void SetTextSilently(string text)
         {
-            Suppress = true;
+            TextBoxText.Write(Input, text);
             LastText = text;
-            try { Input.Text = text; }
-            finally { Suppress = false; }
         }
 
-        /// <summary>
-        /// The box's text: read from the game, or, when that read comes back empty but the player typed something,
-        /// the text the last TextChanged event carried. Both are logged, to find out which one is wrong.
-        /// </summary>
-        public string CurrentText(IModLogger logger, string command, int slot)
-        {
-            string read = Input.Text;
-            logger.Info($"[exec] /{command} param {slot}: read='{read}' changed='{LastText}' box=#{Input.NativeHandle:X}");
-            return read.Length > 0 ? read : LastText;
-        }
+        public string CurrentText() => TextBoxText.Read(Input);
     }
 }

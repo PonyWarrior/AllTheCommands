@@ -31,6 +31,7 @@ public sealed class GmCommandsTab : ITabPage
     private List<string> _categories = [AllCategories];
     private CommandEntry? _selected;
     private float _searchDelay = -1f;
+    private string _searchSeen = string.Empty;
     private bool _catalogRequested;
     private bool _listDescribed;
 
@@ -86,8 +87,6 @@ public sealed class GmCommandsTab : ITabPage
 
         _search = _layout.Require<ITextBox>("search_box");
         _search.MaxLength = 64;
-        _context.Logger.Info($"[params] tab=#{_layout.NativeHandle:X} search=#{_search.NativeHandle:X}");
-        _search.TextChanged += _ => _searchDelay = SearchDelay;
         _search.Submitted += _ => { _searchDelay = -1f; Refilter(); };
 
         if (_layout.Find<IButton>("clear_search_button") is { } clear)
@@ -132,6 +131,16 @@ public sealed class GmCommandsTab : ITabPage
         _client.OnFrame(deltaSeconds);
         _detail?.OnFrame(deltaSeconds);
         _list?.OnFrame();
+        // The search box's TextChanged never fires on 3.29 (see TextBoxText), so its text is polled.
+        if (_search is not null)
+        {
+            string now = TextBoxText.Read(_search);
+            if (now != _searchSeen)
+            {
+                _searchSeen = now;
+                _searchDelay = SearchDelay;
+            }
+        }
         if (_searchDelay >= 0f)
         {
             _searchDelay -= deltaSeconds;
@@ -169,7 +178,7 @@ public sealed class GmCommandsTab : ITabPage
     private void Refilter()
     {
         if (_list is null) return;
-        string query = _search?.Text.Trim() ?? string.Empty;
+        string query = _search is null ? string.Empty : TextBoxText.Read(_search).Trim();
         string category = _category is { SelectedIndex: >= 0 } combo && combo.SelectedIndex < _categories.Count
             ? _categories[combo.SelectedIndex]
             : AllCategories;
@@ -234,7 +243,8 @@ public sealed class GmCommandsTab : ITabPage
 
     private void ClearSearch()
     {
-        if (_search is not null) _search.Text = string.Empty;
+        if (_search is not null) TextBoxText.Write(_search, string.Empty);
+        _searchSeen = string.Empty;
         if (_category is not null) _category.SelectedIndex = 0;
         _searchDelay = -1f;
         Refilter();
