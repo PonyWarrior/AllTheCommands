@@ -15,6 +15,7 @@ public sealed class CommandDetailView : IDisposable
 {
     public const int SlotCount = 5;
     private const int DescriptionLines = 3;
+    private const int WarningLines = 5;
     // Widths of the labels in GmCommandsTab.ui, in .ui units: every text set at runtime is fitted to them (TextFit).
     private const float TextWidth = 660f;
     private const float ParamLabelWidth = 170f;
@@ -25,6 +26,7 @@ public sealed class CommandDetailView : IDisposable
     private const float SuggestionsCaptionWidth = 276f;
     private const float ResultWidth = 400f;
     private static readonly int DescriptionWidth = TextFit.Chars(TextWidth, TextFit.Normal);
+    private static readonly int WarningWidth = TextFit.Chars(ParamInputWidth, TextFit.Small);
     private const float ConfirmWindow = 4f;
     private const float LookupDelay = 0.3f;
 
@@ -33,6 +35,7 @@ public sealed class CommandDetailView : IDisposable
     private readonly MainWindow _main;
     private readonly ILabel _category, _title, _usage, _paramsCaption, _result, _executeLabel, _suggestionsCaption;
     private readonly ILabel[] _description = new ILabel[DescriptionLines];
+    private readonly ILabel[] _warning = new ILabel[WarningLines];
     private readonly ParamSlot[] _slots = new ParamSlot[SlotCount];
     private readonly IButton _execute;
     private readonly IUiControl _suggestionsPanel;
@@ -65,6 +68,8 @@ public sealed class CommandDetailView : IDisposable
         _suggestionsPanel = root.Require<IUiControl>("suggestions_panel");
         for (int i = 0; i < DescriptionLines; i++)
             _description[i] = root.Require<ILabel>($"desc_line_{i}");
+        for (int i = 0; i < WarningLines; i++)
+            _warning[i] = root.Require<ILabel>($"warning_line_{i}");
 
         for (int i = 0; i < SlotCount; i++)
         {
@@ -114,6 +119,7 @@ public sealed class CommandDetailView : IDisposable
             _usage.Text = string.Empty;
             SetDescription("Pick a command on the left. Hover one to read what it does.");
             _paramsCaption.Text = string.Empty;
+            SetWarning(null);
             foreach (ParamSlot slot in _slots) slot.Row.Visible = false;
             _execute.Visible = false;
             return;
@@ -123,6 +129,7 @@ public sealed class CommandDetailView : IDisposable
         _title.Text = TextFit.Fit(entry.Title, TextWidth, 24f);
         _usage.Text = TextFit.Fit(entry.ShortUsage, TextWidth, TextFit.Small);
         SetDescription(entry.Description);
+        SetWarning(entry.Warning);
         _paramsCaption.Text = entry.Params.Count == 0 ? "No parameters needed" : "Parameters";
         _execute.Visible = true;
         UpdateExecuteState();
@@ -290,7 +297,9 @@ public sealed class CommandDetailView : IDisposable
             _confirmRemaining = ConfirmWindow;
             _executeLabel.Text = "Click to confirm";
             _executeLabel.ForegroundColor = Theme.Warning;
-            SetResult($"{line} changes things that cannot be undone. Click again to run it.", Theme.Warning, []);
+            SetResult(entry.Warning is null
+                ? $"{line} changes things that cannot be undone. Click again to run it."
+                : "Read the note on the left, then click again to run it.", Theme.Warning, []);
             return;
         }
 
@@ -351,6 +360,13 @@ public sealed class CommandDetailView : IDisposable
         IReadOnlyList<string> lines = UsageText.Wrap(text, DescriptionWidth, DescriptionLines);
         for (int i = 0; i < DescriptionLines; i++)
             _description[i].Text = i < lines.Count ? lines[i] : string.Empty;
+    }
+
+    private void SetWarning(string? text)
+    {
+        IReadOnlyList<string> lines = text is null ? [] : UsageText.Wrap(text, WarningWidth, WarningLines);
+        for (int i = 0; i < WarningLines; i++)
+            _warning[i].Text = i < lines.Count ? lines[i] : string.Empty;
     }
 
     private void SetResult(string message, string colour, IReadOnlyList<string> replies)

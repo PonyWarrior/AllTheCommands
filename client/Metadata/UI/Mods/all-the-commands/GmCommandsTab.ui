@@ -481,6 +481,61 @@ begin Frame
 		end
 
 		begin Label
+			id = warning_line_0;
+			location = 18, 384;
+			size = 370, 22;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 222, 170, 84 );
+			text = "";
+		end
+
+		begin Label
+			id = warning_line_1;
+			location = 18, 406;
+			size = 370, 22;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 222, 170, 84 );
+			text = "";
+		end
+
+		begin Label
+			id = warning_line_2;
+			location = 18, 428;
+			size = 370, 22;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 222, 170, 84 );
+			text = "";
+		end
+
+		begin Label
+			id = warning_line_3;
+			location = 18, 450;
+			size = 370, 22;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 222, 170, 84 );
+			text = "";
+		end
+
+		begin Label
+			id = warning_line_4;
+			location = 18, 472;
+			size = 370, 22;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 222, 170, 84 );
+			text = "";
+		end
+
+		begin Label
 			id = result_label;
 			location = 272, 502;
 			size = 400, 44;

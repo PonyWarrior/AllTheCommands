@@ -231,6 +231,9 @@ public sealed class GmCommandsTab : ITabPage
         lines.Add(new TooltipLine(entry.ShortUsage, Theme.TextMuted));
         if (entry.Destructive)
             lines.Add(new TooltipLine("Asks for confirmation before it runs.", Theme.Warning));
+        if (entry.Warning is { } warning)
+            foreach (string line in UsageText.Wrap(warning, 56, 4))
+                lines.Add(new TooltipLine(line, Theme.Warning));
         return TooltipContent.FromLines(entry.Title, lines, titleColor: Theme.Gold);
     }
 

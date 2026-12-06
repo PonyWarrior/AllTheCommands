@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using DualMod.AllTheCommands.Client.GmCommands;
+using DualMod.AllTheCommands.Client.Ui;
 using DualMod.AllTheCommands.Shared;
 using Xunit;
 
@@ -7,6 +8,27 @@ namespace AllTheCommands.Client.Tests;
 
 public sealed partial class CommandCatalogTests
 {
+    [Fact]
+    public void Warnings_fit_beside_the_parameters_they_share_space_with()
+    {
+        int width = TextFit.Chars(370f, TextFit.Small);
+        foreach (string name in CommandCatalog.DescribedNames)
+        {
+            CommandEntry entry = CommandCatalog.Describe(new CommandInfo(name, "/" + name, []));
+            if (entry.Warning is not { } warning) continue;
+            Assert.True(entry.Params.Count <= CommandMeta.MaxParamsWithWarning, $"/{name} has a warning and {entry.Params.Count} parameters");
+            Assert.DoesNotContain("...", string.Join(" ", UsageText.Wrap(warning, width, 5)));
+        }
+    }
+
+    [Fact]
+    public void Atlas_points_explains_its_invalid_atlas_error()
+    {
+        CommandEntry entry = CommandCatalog.Describe(new CommandInfo("atlas_points", "/atlas_points [<n>]", []));
+        Assert.Contains("Atlas invalid", entry.Warning);
+        Assert.True(entry.Destructive);
+    }
+
     [Fact]
     public void Unknown_command_is_listed_under_other_with_its_explanation()
     {

@@ -100,6 +100,15 @@ public sealed record CommandMeta(string Category, string Title)
     /// <summary>Asks for a second click before running (it removes, resets or overwrites something).</summary>
     public bool Destructive { get; init; }
 
+    /// <summary>
+    /// A known pitfall shown under the parameters in the warning colour (and in the list tooltip): something the game
+    /// does that looks like a bug but is not. Only for commands with at most <see cref="MaxParamsWithWarning"/>
+    /// parameters, as it takes the place of the last two parameter rows.
+    /// </summary>
+    public string? Warning { get; init; }
+
+    public const int MaxParamsWithWarning = 3;
+
     /// <summary>Extra check on the edited values, returning an error message or null.</summary>
     public Func<IReadOnlyList<string>, string?>? Validate { get; init; }
 }
@@ -116,6 +125,9 @@ public sealed record CommandEntry(
     bool Destructive,
     Func<IReadOnlyList<string>, string?>? Validate)
 {
+    /// <summary>A known pitfall to show with the command (see <see cref="CommandMeta.Warning"/>), or null.</summary>
+    public string? Warning { get; init; }
+
     /// <summary>The usage without its explanation, e.g. <c>/item &lt;name&gt; [count]</c>.</summary>
     public string ShortUsage => UsageText.ShortUsage(Usage);
 

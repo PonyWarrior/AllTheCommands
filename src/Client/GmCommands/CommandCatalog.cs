@@ -98,7 +98,8 @@ public static class CommandCatalog
         {
             // The server takes any budget, but one below the points already allocated leaves the Atlas tree invalid
             // and the game client stops with an "Atlas invalid" error; setting the budget back fixes it.
-            Description = "Shows or sets the Atlas passive point budget, saved. Under the points already spent, the game errors.",
+            Description = "Shows or sets the Atlas passive point budget, saved.",
+            Warning = "Not a bug: below your spent Atlas points the game shows \"Atlas invalid\". Set it back (e.g. 125) or refund the tree first.",
             Params = [ParamSpec.Number("Points", optional: true, min: 0, hint: "empty shows it")],
             Destructive = true,
         },
@@ -443,7 +444,10 @@ public static class CommandCatalog
             meta?.Description ?? (explanation.Length > 0 ? explanation : UsageText.ShortUsage(info.Usage)),
             parameters,
             meta?.Destructive ?? false,
-            meta?.Validate);
+            meta?.Validate)
+        {
+            Warning = meta?.Warning,
+        };
     }
 
     /// <summary>Editors for a command described nowhere here: a search box for its first argument when the server says
