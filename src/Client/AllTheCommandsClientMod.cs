@@ -45,10 +45,12 @@ public sealed class AllTheCommandsClientMod : IClientMod
             KeyChord.FromKey(0x2D), // VK_INSERT
             () =>
             {
-                if (!_unloading && _context is { Game.Input.IsTextInputFocused: false })
+                if (!_unloading)
                     ToggleWindow();
             },
-            allowWhenTextInputFocused: false,
+            // Insert types nothing, so it may fire while a text box has focus. It must: a search box that still had focus
+            // when the window closed kept it while hidden, and with this false Insert could no longer open the window.
+            allowWhenTextInputFocused: true,
             suppressGameInput: true));
 
         _probe = UiProbe.CreateIfEnabled(context);
