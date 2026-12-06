@@ -90,6 +90,8 @@ public sealed class CommandDetailView : IDisposable
             combo.SelectionChanged += _ => Disarm();
         }
 
+        context.Logger.Info($"[params] panel=#{root.NativeHandle:X} boxes: {string.Join(", ", _slots.Select((s, i) => $"{i}=#{s.Input.NativeHandle:X} row=#{s.Row.NativeHandle:X}"))}");
+
         IUiControl suggestionsHost = root.Require<IUiControl>("suggestions_host");
         _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", SuggestionsWidth, SuggestionsHeight, small: true);
         _suggestions.RowSelected += OnSuggestionSelected;

@@ -86,6 +86,7 @@ public sealed class GmCommandsTab : ITabPage
 
         _search = _layout.Require<ITextBox>("search_box");
         _search.MaxLength = 64;
+        _context.Logger.Info($"[params] tab=#{_layout.NativeHandle:X} search=#{_search.NativeHandle:X}");
         _search.TextChanged += _ => _searchDelay = SearchDelay;
         _search.Submitted += _ => { _searchDelay = -1f; Refilter(); };
 

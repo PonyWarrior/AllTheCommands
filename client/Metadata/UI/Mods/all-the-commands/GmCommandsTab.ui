@@ -202,7 +202,6 @@ begin Frame
 			id = param_row_0;
 			location = 18, 222;
 			size = 370, 54;
-			visible = false;
 
 			begin Label
 				id = param_label_0;
@@ -250,7 +249,6 @@ begin Frame
 			id = param_row_1;
 			location = 18, 276;
 			size = 370, 54;
-			visible = false;
 
 			begin Label
 				id = param_label_1;
@@ -298,7 +296,6 @@ begin Frame
 			id = param_row_2;
 			location = 18, 330;
 			size = 370, 54;
-			visible = false;
 
 			begin Label
 				id = param_label_2;
@@ -346,7 +343,6 @@ begin Frame
 			id = param_row_3;
 			location = 18, 384;
 			size = 370, 54;
-			visible = false;
 
 			begin Label
 				id = param_label_3;
@@ -394,7 +390,6 @@ begin Frame
 			id = param_row_4;
 			location = 18, 438;
 			size = 370, 54;
-			visible = false;
 
 			begin Label
 				id = param_label_4;

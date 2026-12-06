@@ -1,3 +1,4 @@
+using DualMod.AllTheCommands.Shared;
 using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
 
@@ -32,8 +33,23 @@ internal sealed class UiProbe
         return new UiProbe(context, list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
+    private (string Id, ITextBox Box)[]? _typing;
+    private string[] _typingLast = [];
+    private int _typingFrames;
+
     public void OnFrame()
     {
+        if (_typing is { } typing && ++_typingFrames % 30 == 0)
+        {
+            for (int i = 0; i < typing.Length; i++)
+            {
+                string now = typing[i].Box.Text;
+                if (now == _typingLast[i]) continue;
+                _typingLast[i] = now;
+                _context.Logger.Info($"[probe] typing {typing[i].Id} read='{now}'");
+            }
+        }
+
         if (_pending is { } q && ++_pendingFrames == 30)
             _context.Logger.Info($"[probe] list later: {q.List.Describe()}");
         // The probe list stays on screen for a while so it can be looked at, then goes away.
@@ -53,6 +69,53 @@ internal sealed class UiProbe
         int failed = 0;
         foreach (string name in _names)
         {
+            if (name == "textbox")
+            {
+                // The tab layout with its search box and a parameter box: vtables, then a write and read-back each.
+                IUiControl tbHost = ui.CreateFrame(root, "atc_probe_tb_host");
+                tbHost.Visible = false;
+                IUiWindow tab = ui.CreateWindowInto(tbHost, AllTheCommandsProtocol.GmTabUiPath, "atc_probe_tab");
+                foreach (string id in new[] { "search_box", "param_input_0", "param_input_1" })
+                {
+                    ITextBox? box = tab.Find<ITextBox>(id);
+                    if (box is null) { _context.Logger.Info($"[probe] textbox {id}: not found"); continue; }
+                    string before = box.Text;
+                    box.Text = "probe42";
+                    string after = box.Text;
+                    _context.Logger.Info($"[probe] textbox {id}: type={box.ControlType} handle=#{box.NativeHandle:X} vt=0x{box.VtableAddress:X} before='{before}' after='{after}'");
+                }
+                IUiControl? row = tab.Find<IUiControl>("param_row_0");
+                _context.Logger.Info($"[probe] textbox param_row_0: type={row?.ControlType} handle=#{row?.NativeHandle ?? 0:X} vt=0x{row?.VtableAddress ?? 0:X}");
+                tbHost.Destroy();
+                continue;
+            }
+
+            if (name == "typing")
+            {
+                // The tab layout on screen: param_input_0 gets an empty set_text (what ShowEntry does), param_input_1 and
+                // the search box are never written. Their reads are logged whenever one changes, while someone types.
+                IUiControl typingHost = ui.CreateFrame(root, "atc_probe_typing_host");
+                typingHost.SetSize(1100f, 600f);
+                IUiWindow tab = ui.CreateWindowInto(typingHost, AllTheCommandsProtocol.GmTabUiPath, "atc_probe_typing");
+                foreach (string rowId in new[] { "param_row_0", "param_row_1" })
+                    if (tab.Find<IUiControl>(rowId) is { } r) r.Visible = true;
+                var boxes = new[] { "search_box", "param_input_0", "param_input_1" }
+                    .Select(id => (Id: id, Box: tab.Find<ITextBox>(id)))
+                    .Where(b => b.Box is not null)
+                    .Select(b => (b.Id, Box: b.Box!))
+                    .ToArray();
+                if (boxes.FirstOrDefault(b => b.Id == "param_input_0").Box is { } setBox) setBox.Text = string.Empty;
+                foreach (var b in boxes)
+                {
+                    string id = b.Id;
+                    b.Box.TextChanged += t => _context.Logger.Info($"[probe] typing {id} changed='{t}'");
+                }
+                _typing = boxes;
+                _typingLast = new string[boxes.Length];
+                _context.Logger.Info($"[probe] typing ready: {string.Join(", ", boxes.Select(b => $"{b.Id}=#{b.Box.NativeHandle:X}"))}");
+                continue;
+            }
+
             if (name == "list")
             {
                 // A real ScrollingList on the root with a few rows, plus a plain label beside it; their native state is
