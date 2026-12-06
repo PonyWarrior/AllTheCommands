@@ -45,6 +45,15 @@ public sealed class GmCommandsTab : ITabPage
     public void Build(IUiControl page)
     {
         _layout = _context.Game.Ui.CreateWindowInto(page, AllTheCommandsProtocol.GmTabUiPath, "atc_gm_tab");
+        if (_layout.NativeHandle == nint.Zero)
+        {
+            // The game refused the layout (its .ui parser threw; LECE logs it in nativemods-shim.log): say so instead of
+            // showing an empty page.
+            _context.Logger.Error($"The game could not load {AllTheCommandsProtocol.GmTabUiPath}; see nativemods-shim.log.");
+            _main.SetStatus("The GM Commands layout failed to load (see logs/nativemods-shim.log).", Theme.Error);
+            _layout = null;
+            return;
+        }
 
         _search = _layout.Require<ITextBox>("search_box");
         _search.TextChanged += _ => _searchDelay = SearchDelay;

@@ -38,7 +38,6 @@ begin Frame
 			foreground_colour = rgb( 236, 230, 218 );
 			background_colour = argb( 236, 6, 6, 8 );
 			pixel_border_colour = rgb( 92, 76, 56 );
-			caret_colour = rgb( 220, 190, 140 );
 			text = "";
 		end
 
@@ -235,7 +234,6 @@ begin Frame
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );
-				caret_colour = rgb( 220, 190, 140 );
 				text = "";
 			end
 
@@ -284,7 +282,6 @@ begin Frame
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );
-				caret_colour = rgb( 220, 190, 140 );
 				text = "";
 			end
 
@@ -333,7 +330,6 @@ begin Frame
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );
-				caret_colour = rgb( 220, 190, 140 );
 				text = "";
 			end
 
@@ -382,7 +378,6 @@ begin Frame
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );
-				caret_colour = rgb( 220, 190, 140 );
 				text = "";
 			end
 
@@ -431,7 +426,6 @@ begin Frame
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );
-				caret_colour = rgb( 220, 190, 140 );
 				text = "";
 			end
 
@@ -451,7 +445,6 @@ begin Frame
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormalSC;
 			foreground_colour = rgb( 150, 92, 70 );
-			visible = false;
 			text = "Suggestions";
 		end
 
