@@ -1,5 +1,6 @@
 // All The Commands - GM Commands tab layout, loaded into the tab's page with IUiService.CreateWindowInto.
 // The category combo box, the command list and the suggestion list are created at runtime inside their *_host frames.
+// TextBox: no max_length here (3.29 rejects it; MaxLength is set in code).
 // Stock 3.29 controls only, unique sibling ids, no margin on Picture inside StackLayout.
 
 <DEFINITIONS>
@@ -33,8 +34,8 @@ begin Frame
 			id = search_box;
 			location = 0, 22;
 			size = 300, 34;
-			max_length = 64;
-			font = Fonts.Normal;
+			font = Fonts[ "TextBox" ].Normal;
+			caret_colour = Colours.White;
 			foreground_colour = rgb( 236, 230, 218 );
 			background_colour = argb( 236, 6, 6, 8 );
 			pixel_border_colour = rgb( 92, 76, 56 );
@@ -229,8 +230,8 @@ begin Frame
 				id = param_input_0;
 				location = 0, 22;
 				size = 390, 32;
-				max_length = 200;
-				font = Fonts.Normal;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );
@@ -277,8 +278,8 @@ begin Frame
 				id = param_input_1;
 				location = 0, 22;
 				size = 390, 32;
-				max_length = 200;
-				font = Fonts.Normal;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );
@@ -325,8 +326,8 @@ begin Frame
 				id = param_input_2;
 				location = 0, 22;
 				size = 390, 32;
-				max_length = 200;
-				font = Fonts.Normal;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );
@@ -373,8 +374,8 @@ begin Frame
 				id = param_input_3;
 				location = 0, 22;
 				size = 390, 32;
-				max_length = 200;
-				font = Fonts.Normal;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );
@@ -421,8 +422,8 @@ begin Frame
 				id = param_input_4;
 				location = 0, 22;
 				size = 390, 32;
-				max_length = 200;
-				font = Fonts.Normal;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
 				foreground_colour = rgb( 236, 230, 218 );
 				background_colour = argb( 236, 6, 6, 8 );
 				pixel_border_colour = rgb( 92, 76, 56 );

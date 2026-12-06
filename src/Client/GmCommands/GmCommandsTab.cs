@@ -45,7 +45,6 @@ public sealed class GmCommandsTab : ITabPage
     /// <summary>
     /// Loads the tab layout into <paramref name="page"/>. The page a TabContainer hands out is created at runtime, so
     /// when the game will not load a layout straight into it, the layout goes into a plain Frame made inside the page.
-    /// If that fails too, the layout is loaded on its own once to tell a broken file from a parent the game rejects.
     /// </summary>
     private IUiWindow? LoadLayout(IUiControl page)
     {
@@ -67,12 +66,9 @@ public sealed class GmCommandsTab : ITabPage
             return hosted;
         }
 
-        IUiWindow standalone = ui.Load(path, "atc_gm_tab_probe");
-        bool fileLoads = standalone.NativeHandle != nint.Zero;
-        ui.CloseWindow("atc_gm_tab_probe");
-        _context.Logger.Error(fileLoads
-            ? $"{path} loads as a window of its own, but the game refuses it inside the tab page."
-            : $"The game cannot parse {path} at all; see nativemods-shim.log.");
+        // A failed load can leave a half-built window behind: hide it rather than leave debris on the page.
+        host.Visible = false;
+        _context.Logger.Error($"The game could not load {path}; see nativemods-shim.log.");
         return null;
     }
 
@@ -88,6 +84,7 @@ public sealed class GmCommandsTab : ITabPage
         }
 
         _search = _layout.Require<ITextBox>("search_box");
+        _search.MaxLength = 64;
         _search.TextChanged += _ => _searchDelay = SearchDelay;
         _search.Submitted += _ => { _searchDelay = -1f; Refilter(); };
 

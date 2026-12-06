@@ -70,6 +70,7 @@ public sealed class CommandDetailView : IDisposable
                 root.Require<ITextBox>($"param_input_{i}"),
                 choiceHost,
                 combo);
+            _slots[i].Input.MaxLength = 200; // set here: the 3.29 .ui parser rejects max_length on a TextBox
             _slots[i].Input.TextChanged += text => OnInputChanged(index, text);
             _slots[i].Input.Submitted += _ => OnExecuteClicked();
             combo.SelectionChanged += _ => Disarm();

@@ -16,6 +16,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
     private IClientContext? _context;
     private CommandClient? _client;
     private MainWindow? _window;
+    private UiProbe? _probe;
     private bool _unloading;
 
     private IEnumerable<Func<MainWindow, ITabPage>> TabFactories(IClientContext context, CommandClient client) =>
@@ -50,6 +51,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
             allowWhenTextInputFocused: false,
             suppressGameInput: true));
 
+        _probe = UiProbe.CreateIfEnabled(context);
         context.Game.Frame += OnFrame;
         context.Logger.Info("Loaded all-the-commands client module.");
     }
@@ -95,6 +97,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
     private void OnFrame(float deltaSeconds)
     {
         if (_unloading) return;
+        _probe?.OnFrame();
         _window?.OnFrame(deltaSeconds);
     }
 
