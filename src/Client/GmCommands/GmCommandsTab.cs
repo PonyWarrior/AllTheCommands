@@ -32,6 +32,7 @@ public sealed class GmCommandsTab : ITabPage
     private CommandEntry? _selected;
     private float _searchDelay = -1f;
     private bool _catalogRequested;
+    private bool _listDescribed;
 
     public GmCommandsTab(IClientContext context, CommandClient client, MainWindow main)
     {
@@ -203,6 +204,7 @@ public sealed class GmCommandsTab : ITabPage
         }
 
         _list.SetRows(rows, selectRow);
+        if (!_listDescribed) { _listDescribed = true; _context.Logger.Info($"[list] {_list.Describe()}"); }
         if (selectRow >= 0) _list.ScrollTo(selectRow);
         if (_count is not null)
             _count.Text = visible.Count == _entries.Count

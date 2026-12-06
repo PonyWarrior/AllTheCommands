@@ -9,6 +9,7 @@ public static class AllTheCommandsProtocol
     public const string ChannelName = "all-the-commands";
     public const string PanelUiPath = "Metadata/UI/Mods/all-the-commands/Panel.ui";
     public const string GmTabUiPath = "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui";
+    public const string ListRowUiPath = "Metadata/UI/Mods/all-the-commands/ListRow.ui";
     public const string PanelWindowId = "all_the_commands_panel";
     public const string SlotButtonId = "all-the-commands.panel";
     public const string ToggleKeybindId = "all-the-commands.toggle_panel";

@@ -16,6 +16,8 @@ internal sealed class UiProbe
     private readonly string[] _names;
     private int _frames;
     private bool _done;
+    private (ScrollingList List, ILabel Plain, IUiControl Frame)? _pending;
+    private int _pendingFrames;
 
     private UiProbe(IClientContext context, string[] names)
     {
@@ -32,6 +34,16 @@ internal sealed class UiProbe
 
     public void OnFrame()
     {
+        if (_pending is { } q && ++_pendingFrames == 30)
+            _context.Logger.Info($"[probe] list later: {q.List.Describe()}");
+        // The probe list stays on screen for a while so it can be looked at, then goes away.
+        if (_pending is { } p && _pendingFrames == 6000)
+        {
+            p.List.Dispose();
+            p.Frame.Destroy();
+            _pending = null;
+            _context.Logger.Info("[probe] list done");
+        }
         if (_done || ++_frames < 180) return;
         IUiControl? root = _context.Game.Ui.GetRootControl();
         if (root is null) return;
@@ -41,6 +53,23 @@ internal sealed class UiProbe
         int failed = 0;
         foreach (string name in _names)
         {
+            if (name == "list")
+            {
+                // A real ScrollingList on the root with a few rows, plus a plain label beside it; their native state is
+                // logged now and again some frames later (layout may only settle on a later frame).
+                IUiControl frame = ui.CreateFrame(root, "atc_probe_list_host");
+                frame.SetPosition(100f, 100f);
+                frame.SetSize(800f, 300f);
+                var list = new ScrollingList(_context, frame, "atc_probe", 388f, 300f);
+                list.SetRows([new ListRow("Header", Theme.Accent, Selectable: false), new ListRow("Row one", Theme.Text), new ListRow("Row two", Theme.Gold), new ListRow("Row three", Theme.Text)]);
+                ILabel plain = ui.CreateLabel(frame, "Plain label", "atc_probe_plain");
+                plain.SetPosition(400f, 0f);
+                plain.SetSize(300f, 30f);
+                _context.Logger.Info($"[probe] list now: {list.Describe()} plain=({plain.Rect.Width:0}x{plain.Rect.Height:0})");
+                _pending = (list, plain, frame);
+                continue;
+            }
+
             // One hidden host per probe, so a probe never meets a sibling (or the debris of a failed load) of another.
             IUiControl host = ui.CreateFrame(root, "atc_probe_host_" + name);
             host.Visible = false;

@@ -1,3 +1,4 @@
+using DualMod.AllTheCommands.Shared;
 using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
 
@@ -11,9 +12,9 @@ namespace DualMod.AllTheCommands.Client.Ui;
 public sealed record ListRow(string Text, string Colour, bool Selectable = true, Func<TooltipContent?>? Tooltip = null);
 
 /// <summary>
-/// A selectable, scrollable list of text rows: a native <c>ScrollableFrame</c> holding a <c>ControlListBox</c> of
-/// <c>Label</c>s, the composition LECE's Idols &amp; Gear Vault example uses. Rows are rebuilt as a whole; every row gets a
-/// fresh id so sibling ids stay unique across rebuilds.
+/// A selectable, scrollable list of text rows: a native <c>ScrollableFrame</c> holding a <c>ControlListBox</c>. Each row
+/// is a Frame made in code with ListRow.ui loaded into it: a Label made in code has no font and draws nothing, so the
+/// row's Label has to come from a .ui. Rows are rebuilt as a whole; every row gets fresh ids so they stay unique.
 /// </summary>
 public sealed class ScrollingList : IDisposable
 {
@@ -24,6 +25,7 @@ public sealed class ScrollingList : IDisposable
     private readonly float _width;
     private readonly float _height;
     private readonly List<IDisposable> _tooltips = [];
+    private readonly List<string> _rowWindows = [];
     private IReadOnlyList<ListRow> _rows = [];
     private int _serial;
     private int _selected = -1;
@@ -55,19 +57,35 @@ public sealed class ScrollingList : IDisposable
         _suppress = true;
         try
         {
+            CloseRowWindows();
             _list.ClearItems();
             _rows = rows;
             _selected = -1;
+            IUiService ui = _context.Game.Ui;
+            float rowWidth = _width - 20f;
             for (int i = 0; i < rows.Count; i++)
             {
                 ListRow row = rows[i];
-                ILabel label = _context.Game.Ui.CreateLabel(_scroll.ContentContainer, row.Text, $"{_idPrefix}_row_{_serial++}");
-                label.SetPosition(4f, i * Theme.RowHeight);
-                label.SetSize(_width - 28f, Theme.RowHeight);
-                label.ForegroundColor = row.Colour;
-                if (row.Tooltip is { } tooltip)
-                    _tooltips.Add(_context.Game.Tooltips.AttachTooltip(label, tooltip));
-                _list.InsertItem(i, label, (ulong)i);
+                int serial = _serial++;
+                IUiControl frame = ui.CreateFrame(_scroll.ContentContainer, $"{_idPrefix}_row_{serial}");
+                frame.SetPosition(0f, i * Theme.RowHeight);
+                frame.SetSize(rowWidth, Theme.RowHeight);
+
+                string windowId = $"{_idPrefix}_rowwin_{serial}";
+                IUiWindow window = ui.CreateWindowInto(frame, AllTheCommandsProtocol.ListRowUiPath, windowId);
+                _rowWindows.Add(windowId);
+                if (window.Find<IUiControl>("row_root") is { } rowRoot)
+                    rowRoot.SetSize(rowWidth, Theme.RowHeight);
+                if (window.Find<ILabel>("row_label") is { } label)
+                {
+                    label.SetSize(rowWidth - 8f, Theme.RowHeight);
+                    label.Text = row.Text;
+                    label.ForegroundColor = row.Colour;
+                    if (row.Tooltip is { } tooltip)
+                        _tooltips.Add(_context.Game.Tooltips.AttachTooltip(label, tooltip));
+                }
+
+                _list.InsertItem(i, frame, (ulong)i);
             }
 
             float content = rows.Count * Theme.RowHeight;
@@ -88,6 +106,16 @@ public sealed class ScrollingList : IDisposable
         {
             _suppress = false;
         }
+    }
+
+    /// <summary>One line of native state (handles, rects, item count) for the log, to debug a list that shows nothing.</summary>
+    public string Describe()
+    {
+        static string C(IUiControl? c) => c is null ? "null"
+            : $"{c.ControlType}#{c.NativeHandle:X} vis={c.Visible} rect=({c.Rect.X:0},{c.Rect.Y:0},{c.Rect.Width:0}x{c.Rect.Height:0}) parent=#{c.Parent?.NativeHandle ?? 0:X}";
+        IReadOnlyList<IUiControl> items = _list.Items;
+        string first = items.Count > 0 ? C(items[0]) + $" text='{items[0].Text}'" : "none";
+        return $"rows={_rows.Count} items={_list.ItemCount} scroll=[{C(_scroll)}] content=[{C(_scroll.ContentContainer)}] list=[{C(_list)}] first=[{first}] maxScroll={_scroll.MaxScrollOffset:0}";
     }
 
     /// <summary>Scrolls so the row is visible.</summary>
@@ -121,6 +149,13 @@ public sealed class ScrollingList : IDisposable
         RowSelected?.Invoke(index);
     }
 
+    private void CloseRowWindows()
+    {
+        foreach (string id in _rowWindows)
+            _context.Game.Ui.CloseWindow(id);
+        _rowWindows.Clear();
+    }
+
     private void ClearTooltips()
     {
         foreach (IDisposable tooltip in _tooltips)
@@ -133,5 +168,6 @@ public sealed class ScrollingList : IDisposable
         _list.SelectionChanged -= OnSelectionChanged;
         RowSelected = null;
         ClearTooltips();
+        CloseRowWindows();
     }
 }

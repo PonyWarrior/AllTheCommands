@@ -25,7 +25,8 @@
     "payloadDir": "client",
     "overlays": [
       "Metadata/UI/Mods/all-the-commands/Panel.ui",
-      "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui"
+      "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui",
+      "Metadata/UI/Mods/all-the-commands/ListRow.ui"
     ],
     "replaces": [],
     "rawAccess": false,
