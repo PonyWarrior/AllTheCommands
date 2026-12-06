@@ -1,0 +1,137 @@
+namespace DualMod.AllTheCommands.Client.GmCommands;
+
+/// <summary>How a parameter is edited.</summary>
+public enum ParamKind
+{
+    /// <summary>Free text (one or more words).</summary>
+    Text,
+    /// <summary>A whole number, optionally bounded.</summary>
+    Number,
+    /// <summary>One of fixed options (combo box).</summary>
+    Choice,
+    /// <summary>Free text with suggestions from a server catalog (item, monster, area, gem, stat, npc, quest_flag).</summary>
+    Lookup,
+}
+
+/// <summary>One choice of a <see cref="ParamKind.Choice"/> parameter.</summary>
+/// <param name="Display">What the combo box shows.</param>
+/// <param name="Token">What goes into the command line; empty leaves the argument out.</param>
+public sealed record ChoiceOption(string Display, string Token);
+
+/// <summary>One argument of a command, in command-line order.</summary>
+public sealed record ParamSpec(string Label, ParamKind Kind)
+{
+    /// <summary>Optional arguments may stay empty and are then left out.</summary>
+    public bool Optional { get; init; }
+
+    /// <summary>Short hint shown next to the label (for example "1-100" or "optional").</summary>
+    public string? Hint { get; init; }
+
+    /// <summary>The catalog of a <see cref="ParamKind.Lookup"/> parameter.</summary>
+    public string? LookupKind { get; init; }
+
+    /// <summary>The options of a <see cref="ParamKind.Choice"/> parameter; the first is the default.</summary>
+    public IReadOnlyList<ChoiceOption> Choices { get; init; } = [];
+
+    /// <summary>Glued to the previous argument with this text instead of a space (for example <c>@</c> in
+    /// <c>/spawn_mob Zombie@68</c>).</summary>
+    public string? JoinWithPrevious { get; init; }
+
+    /// <summary>Inclusive bounds of a <see cref="ParamKind.Number"/> parameter.</summary>
+    public int? Min { get; init; }
+
+    /// <summary>Inclusive bounds of a <see cref="ParamKind.Number"/> parameter.</summary>
+    public int? Max { get; init; }
+
+    /// <summary>Text put into the editor when the command is selected.</summary>
+    public string? Default { get; init; }
+
+    public static ParamSpec Text(string label, bool optional = false, string? hint = null) =>
+        new(label, ParamKind.Text) { Optional = optional, Hint = hint ?? (optional ? "optional" : null) };
+
+    public static ParamSpec Number(string label, bool optional = false, int? min = null, int? max = null, string? hint = null) =>
+        new(label, ParamKind.Number)
+        {
+            Optional = optional,
+            Min = min,
+            Max = max,
+            Hint = hint ?? RangeHint(min, max, optional),
+        };
+
+    public static ParamSpec Lookup(string label, string kind, bool optional = false, string? hint = null) =>
+        new(label, ParamKind.Lookup) { LookupKind = kind, Optional = optional, Hint = hint ?? (optional ? "optional" : "type to search") };
+
+    public static ParamSpec Choice(string label, params ChoiceOption[] choices) =>
+        new(label, ParamKind.Choice) { Choices = choices, Optional = choices.Any(c => c.Token.Length == 0) };
+
+    /// <summary>A choice whose first option leaves the argument out.</summary>
+    public static ParamSpec OptionalChoice(string label, string noneLabel, params string[] tokens) =>
+        Choice(label, [new ChoiceOption(noneLabel, string.Empty), .. tokens.Select(t => new ChoiceOption(Capitalize(t), t))]);
+
+    /// <summary>A choice that always sends one of the tokens.</summary>
+    public static ParamSpec RequiredChoice(string label, params string[] tokens) =>
+        Choice(label, [.. tokens.Select(t => new ChoiceOption(Capitalize(t), t))]);
+
+    private static string? RangeHint(int? min, int? max, bool optional)
+    {
+        string? range = (min, max) switch
+        {
+            ({ } a, { } b) => $"{a} - {b}",
+            ({ } a, null) => $"{a} or more",
+            (null, { } b) => $"up to {b}",
+            _ => null,
+        };
+        return optional ? (range is null ? "optional" : $"optional, {range}") : range;
+    }
+
+    internal static string Capitalize(string token) =>
+        token.Length == 0 ? token : char.ToUpperInvariant(token[0]) + token[1..];
+}
+
+/// <summary>Hand-written presentation of one GM command: where it is listed, how it is called and how it is edited.</summary>
+public sealed record CommandMeta(string Category, string Title)
+{
+    /// <summary>One or two sentences; when null the usage line's own explanation is shown.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>The arguments in order; null means "unknown": one free-text arguments box.</summary>
+    public IReadOnlyList<ParamSpec>? Params { get; init; }
+
+    /// <summary>Asks for a second click before running (it removes, resets or overwrites something).</summary>
+    public bool Destructive { get; init; }
+
+    /// <summary>Extra check on the edited values, returning an error message or null.</summary>
+    public Func<IReadOnlyList<string>, string?>? Validate { get; init; }
+}
+
+/// <summary>A command the server reported, with its presentation.</summary>
+public sealed record CommandEntry(
+    string Name,
+    string Usage,
+    IReadOnlyList<string> ArgumentKinds,
+    string Category,
+    string Title,
+    string Description,
+    IReadOnlyList<ParamSpec> Params,
+    bool Destructive,
+    Func<IReadOnlyList<string>, string?>? Validate)
+{
+    /// <summary>The usage without its explanation, e.g. <c>/item &lt;name&gt; [count]</c>.</summary>
+    public string ShortUsage => UsageText.ShortUsage(Usage);
+
+    /// <summary>Whether the command matches every word of a search query (name, title, category, description).</summary>
+    public bool Matches(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return true;
+        foreach (string word in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string w = word.TrimStart('/');
+            if (!Name.Contains(w, StringComparison.OrdinalIgnoreCase)
+                && !Title.Contains(w, StringComparison.OrdinalIgnoreCase)
+                && !Category.Contains(w, StringComparison.OrdinalIgnoreCase)
+                && !Description.Contains(w, StringComparison.OrdinalIgnoreCase))
+                return false;
+        }
+        return true;
+    }
+}

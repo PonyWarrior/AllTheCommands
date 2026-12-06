@@ -8,11 +8,47 @@ public static class AllTheCommandsProtocol
     public const string ModId = "all-the-commands";
     public const string ChannelName = "all-the-commands";
     public const string PanelUiPath = "Metadata/UI/Mods/all-the-commands/Panel.ui";
+    public const string GmTabUiPath = "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui";
     public const string PanelWindowId = "all_the_commands_panel";
     public const string SlotButtonId = "all-the-commands.panel";
     public const string ToggleKeybindId = "all-the-commands.toggle_panel";
+
+    /// <summary>The server mod whose chat commands the GM Commands tab drives.</summary>
+    public const string GmCommandsModId = "gm-commands";
+
+    /// <summary>Longest argument string the server accepts for one command.</summary>
+    public const int MaxArgumentsLength = 512;
+
+    /// <summary>Most completion values returned for one <see cref="ValuesRequest"/>.</summary>
+    public const int MaxValuesPerRequest = 40;
 }
 
-public sealed record AllTheCommandsPingRequest(string Note);
+/// <summary>One chat command as the server registered it.</summary>
+/// <param name="Name">Command name without the slash (for example <c>item</c>).</param>
+/// <param name="Usage">The full usage line the command registered (<c>/item &lt;name&gt; [count] … (explanation)</c>).</param>
+/// <param name="ArgumentKinds">What each leading argument names (<c>item</c>, <c>monster</c>, <c>area</c>, <c>gem</c>, <c>stat</c>, <c>npc</c>, <c>quest_flag</c>).</param>
+public sealed record CommandInfo(string Name, string Usage, IReadOnlyList<string> ArgumentKinds);
 
-public sealed record AllTheCommandsPingResponse(string Reply, int RequestCount);
+/// <summary>C→S: asks for the commands of <see cref="AllTheCommandsProtocol.GmCommandsModId"/>.</summary>
+public sealed record CatalogRequest(int RequestId);
+
+/// <summary>S→C: the commands the GM Commands mod currently registers for this player.</summary>
+/// <param name="Available">False when the mod is not loaded (then <paramref name="Error"/> says why).</param>
+public sealed record CatalogResponse(int RequestId, bool Available, string? Error, IReadOnlyList<CommandInfo> Commands);
+
+/// <summary>C→S: runs <c>/<paramref name="Command"/> <paramref name="Arguments"/></c> through the player's chat commands.</summary>
+public sealed record ExecuteRequest(int RequestId, string Command, string Arguments);
+
+/// <summary>S→C: what running a command did.</summary>
+/// <param name="Success">False when the command was refused, unknown, failed or reported a usage error.</param>
+/// <param name="Replies">The chat lines the command answered with (also shown in the chat panel).</param>
+public sealed record ExecuteResponse(int RequestId, string Command, bool Success, string Message, IReadOnlyList<string> Replies);
+
+/// <summary>C→S: completion values of one argument kind that contain <paramref name="Query"/>.</summary>
+public sealed record ValuesRequest(int RequestId, string Kind, string Query, int Limit);
+
+/// <summary>One completion value: what to type, and a detail line (an Id, a name or where it comes from).</summary>
+public sealed record ValueOption(string Value, string Detail);
+
+/// <summary>S→C: matching completion values, best matches first.</summary>
+public sealed record ValuesResponse(int RequestId, string Kind, string Query, IReadOnlyList<ValueOption> Values, int TotalMatches);

@@ -1,105 +1,109 @@
-// All The Commands (all-the-commands) — Native 3.29.3d UI Panel.
-// Validated with UiLayoutLinter (0 diagnostics).
+// All The Commands - main window chrome (header, tab host, status bar).
+// Tabs are created at runtime inside tabs_host (ITabContainer); each tab loads its own layout into its page.
+// Stock 3.29 controls only, unique sibling ids, no margin on Picture inside StackLayout.
 
 <DEFINITIONS>
 
-const $w = 420;
-const $inner = 380;
+const $w = 1180;
+const $inner = 1144;
 
 begin Frame
 	id = all_the_commands_panel;
 	aspect_mode = scaley;
-	size = $w, 240;
-	min_size = $w, 220;
+	size = $w, 880;
+	min_size = $w, 860;
 	auto_size = false, true;
 	float = centre;
-	y = 140;
+	y = 70;
 	visible = true;
 	mouse_enabled = true;
 	propagate_properties = false;
 
-	background_colour = argb( 236, 12, 14, 20 );
-	pixel_border_colour = rgb( 137, 100, 64 );
+	background_colour = argb( 244, 9, 9, 11 );
+	pixel_border_colour = rgb( 96, 76, 50 );
 
 	begin StackLayout
 		id = body;
 		auto_size = true, true;
-		margin = 20, 14, 20, 16;
+		margin = 18, 12, 18, 12;
 		float = centre;
 
 		begin Frame
-			id = title_bar;
-			size = $inner, 40;
-			margin = 0, 0, 0, 10;
+			id = header_bar;
+			size = $inner, 66;
 
 			begin Label
 				id = title_label;
-				location = 40, 0;
-				size = $inner - 80, 40;
+				location = 4, 2;
+				size = 760, 36;
 				auto_size = false;
-				text_align = MiddleCentre;
+				text_align = MiddleLeft;
 				font = Fonts.LargeSC;
-				foreground_colour = rgb( 227, 194, 146 );
+				foreground_colour = rgb( 200, 164, 104 );
 				outline_colour = rgb( 0, 0, 0 );
 				text = "All The Commands";
 			end
 
+			begin Label
+				id = subtitle_label;
+				location = 6, 38;
+				size = 760, 22;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 128, 114, 94 );
+				text = "LocalExile Extension  -  powered by LECE";
+			end
+
 			begin BasicButton
 				id = close_button;
-				location = $inner - 36, 2;
-				size = 36, 36;
+				location = $inner - 42, 10;
+				size = 40, 40;
 				mouse_enabled = true;
-				background_colour = argb( 230, 62, 28, 28 );
-				pixel_border_colour = rgb( 170, 96, 86 );
-
-				begin Label
-					id = close_label;
-					location = 0, 0;
-					size = 36, 36;
-					auto_size = false;
-					text_align = MiddleCentre;
-					font = Fonts.SmallNormalSC;
-					foreground_colour = rgb( 245, 220, 215 );
-					mouse_enabled = false;
-					text = "X";
-				end
+				background = "Art/2DArt/UIImages/Common/ButtonCloseNormal", stretch;
 			end
 		end
 
-		begin Label
-			id = status_label;
-			size = $inner, 48;
-			auto_size = false;
-			text_align = MiddleCentre;
-			font = Fonts.Normal;
-			foreground_colour = rgb( 212, 220, 232 );
-			text = "Connected to All The Commands.";
+		begin Frame
+			id = header_divider;
+			float = centre;
+			background = "Art/2DArt/UIImages/InGame/Divider", stretch;
+			size = $inner - 20, 8;
+			margin = 0, 2, 0, 10;
 		end
 
 		begin Frame
-			id = actions_row;
-			size = $inner, 44;
-			margin = 0, 10, 0, 0;
+			id = tabs_host;
+			size = $inner, 700;
+			background_colour = argb( 236, 13, 12, 14 );
+			pixel_border_colour = rgb( 64, 53, 40 );
+		end
 
-			begin BasicButton
-				id = ping_button;
-				location = 90, 0;
-				size = 200, 42;
-				mouse_enabled = true;
-				background_colour = argb( 232, 38, 66, 52 );
-				pixel_border_colour = rgb( 116, 194, 154 );
+		begin Frame
+			id = footer_bar;
+			size = $inner, 34;
+			margin = 0, 8, 0, 0;
 
-				begin Label
-					id = ping_label;
-					location = 0, 0;
-					size = 200, 42;
-					auto_size = false;
-					text_align = MiddleCentre;
-					font = Fonts.NormalSC;
-					foreground_colour = rgb( 232, 250, 240 );
-					mouse_enabled = false;
-					text = "Send Server Ping";
-				end
+			begin Label
+				id = status_label;
+				location = 4, 0;
+				size = 760, 34;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 150, 140, 122 );
+				text = "Connecting to the server...";
+			end
+
+			begin Label
+				id = hotkey_hint_label;
+				location = $inner - 380, 0;
+				size = 376, 34;
+				auto_size = false;
+				text_align = MiddleRight;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 104, 94, 80 );
+				text = "Insert - show or hide";
 			end
 		end
 	end

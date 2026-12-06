@@ -1,9 +1,9 @@
 {
   "id": "all-the-commands",
   "name": "All The Commands",
-  "description": "In-game window with all LocalExile chat commands, one click away.",
+  "description": "An in-game window that runs the GM Commands mod's chat commands from organised, searchable panels.",
   "author": "epitqvistor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "compatibleClientVersions": [
     "0.6.1-beta",
     "0.6.2-dev"
@@ -24,7 +24,8 @@
     "assembly": "all-the-commands.Client.dll",
     "payloadDir": "client",
     "overlays": [
-      "Metadata/UI/Mods/all-the-commands/Panel.ui"
+      "Metadata/UI/Mods/all-the-commands/Panel.ui",
+      "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui"
     ],
     "replaces": [],
     "rawAccess": false,
@@ -34,7 +35,7 @@
     "contentRegistries": [],
     "serverHalf": {
       "id": "all-the-commands",
-      "minVersion": "1.0.0",
+      "minVersion": "1.1.0",
       "supportsGracefulFallback": true,
       "channelName": "all-the-commands"
     }

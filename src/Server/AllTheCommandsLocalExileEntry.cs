@@ -1,7 +1,20 @@
 #nullable enable
-// LocalExile Gateway IMod entry point for dual-side mod 'all-the-commands'.
+// LocalExile Gateway IMod entry point for 'all-the-commands'. LocalExile's ModHost compiles this file at load time against
+// the live Gateway (GameServer.Modding, GameServer.Gateway, game.dll), so it is the only file that touches Gateway types.
+//
+// Gateway APIs used (all public, no LocalExile changes):
+// - GameEvents.CommandsBuilding.Subscribers(player): each mod's chat-command builder with its owner id, to list only the
+//   GM Commands mod's commands (name, usage, argument kinds) exactly as it registers them.
+// - Program.Commands(player) + GameEvents.RunCommandsBuilding + ChatCommands.RunAsync: the same path a typed chat
+//   command takes (Modules/Core/Game/Player/Messages.cs), with Reply wrapped so the window also gets the replies.
+// - Program.GameLogicOrNull.CompletionValues(kind): the catalogs the commands look their arguments up in.
 
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using DualMod.AllTheCommands.Server;
 using DualMod.AllTheCommands.Shared;
 using GameServer.Modding;
@@ -26,9 +39,9 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
                 attach: true,
                 onDispatchError: (owner, ex) => mod.Log($"[all-the-commands] bus '{owner}' failed: {ex.Message}")));
 
-        _serverMod = new AllTheCommandsServerMod(_gatewayHost.Bridge);
+        _serverMod = new AllTheCommandsServerMod(_gatewayHost.Bridge, new GatewayCommandHost(_gatewayHost), mod.Log);
         _serverMod.Attach();
-        mod.Log("Loaded dual-side mod 'all-the-commands' via LocalExileGatewayHost.");
+        mod.Log("Loaded 'all-the-commands' (GM Commands window bridge).");
     }
 
     public void Dispose()
@@ -37,5 +50,89 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
         _serverMod = null;
         _gatewayHost?.Dispose();
         _gatewayHost = null;
+    }
+
+    private sealed class GatewayCommandHost(LocalExileGatewayHost gatewayHost) : ICommandHost
+    {
+        private static readonly TimeSpan ValuesLifetime = TimeSpan.FromMinutes(2);
+        private readonly ConcurrentDictionary<string, (DateTime Built, IReadOnlyList<ValueOption> Values)> _values =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        private Player? PlayerOf(string connectionId) =>
+            gatewayHost.TryGetPlayer(connectionId, out object? obj) && obj is Player p && !p.Closed ? p : null;
+
+        public (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId, string ownerModId)
+        {
+            if (PlayerOf(connectionId) is not { } player)
+                return (null, "The character is not in game.");
+
+            // A table holding only this owner's commands: builders only capture the player in their handlers, none runs.
+            var table = new ChatCommands { Send = (_, _) => Task.CompletedTask, Reply = _ => Task.CompletedTask };
+            bool found = false;
+            foreach (var (owner, build) in GameEvents.CommandsBuilding.Subscribers(player))
+            {
+                if (!owner.Equals(ownerModId, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                found = true;
+                table = build(table, player);
+            }
+
+            if (!found)
+                return (null, $"The '{ownerModId}' mod is not loaded (Mods/Binaries/{ownerModId}).");
+
+            return ([.. table.Usages
+                .Where(c => !c.Name.Equals("commands", StringComparison.OrdinalIgnoreCase))
+                .Select(c => new CommandInfo(c.Name, c.Usage, c.Arguments ?? []))], null);
+        }
+
+        public async Task<CommandRunResult> RunAsync(string connectionId, string commandLine, CancellationToken cancellationToken)
+        {
+            if (PlayerOf(connectionId) is not { } player)
+                throw new InvalidOperationException("The character is not in game.");
+
+            // The table a typed command gets, its replies still going to chat, and also collected for the window.
+            ChatCommands typed = Program.Commands(player);
+            var replies = new List<string>();
+            var capturing = GameEvents.RunCommandsBuilding(player, new ChatCommands
+            {
+                Send = typed.Send,
+                Reply = async text =>
+                {
+                    lock (replies)
+                        replies.AddRange(text.Split('\n').Select(l => l.TrimEnd()).Where(l => l.Length > 0));
+                    await typed.Reply(text);
+                },
+            });
+
+            player.Commands = capturing;
+            bool handled;
+            try
+            {
+                handled = await capturing.RunAsync(commandLine);
+            }
+            finally
+            {
+                // What the next typed command would build anyway: no handler of this run stays reachable.
+                if (!player.Closed)
+                    player.Commands = Program.Commands(player);
+            }
+
+            lock (replies)
+                return new CommandRunResult(handled, [.. replies]);
+        }
+
+        public IEnumerable<ValueOption>? GetValues(string kind)
+        {
+            DateTime now = DateTime.UtcNow;
+            if (_values.TryGetValue(kind, out var cached) && now - cached.Built < ValuesLifetime)
+                return cached.Values;
+
+            if (Program.GameLogicOrNull?.CompletionValues(kind) is not { } values)
+                return null;
+
+            IReadOnlyList<ValueOption> list = [.. values.Select(v => new ValueOption(v.Value, v.Detail ?? string.Empty))];
+            _values[kind] = (now, list);
+            return list;
+        }
     }
 }

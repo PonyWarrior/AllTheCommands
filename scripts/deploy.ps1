@@ -24,6 +24,20 @@ Write-Host "==> Building ($cfg)" -ForegroundColor Cyan
 dotnet build (Join-Path $repo 'AllTheCommands.slnx') -c $cfg "-p:LeceRoot=$LeceRoot" --nologo -v minimal
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 
+Write-Host '==> Running tests' -ForegroundColor Cyan
+dotnet test (Join-Path $repo 'AllTheCommands.slnx') -c $cfg "-p:LeceRoot=$LeceRoot" --no-build --nologo -v quiet
+if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
+
+# The Gateway entry point is compiled by LocalExile at load time; compile it here first when a built Gateway is around.
+$gatewayBin = Join-Path $LocalExileRoot 'src\GameServer.Gateway\bin\Debug\net10.0'
+if (Test-Path (Join-Path $gatewayBin 'GameServer.Gateway.dll')) {
+    Write-Host "==> Compile-checking the Gateway entry point against $gatewayBin" -ForegroundColor Cyan
+    dotnet build (Join-Path $repo 'tools\EntryCheck\EntryCheck.csproj') -c $cfg "-p:LeceRoot=$LeceRoot" "-p:LocalExileGatewayBin=$gatewayBin" --nologo -v quiet
+    if ($LASTEXITCODE -ne 0) { throw 'The Gateway entry point does not compile against this LocalExile.' }
+} else {
+    Write-Host "==> Skipping the entry point compile check (no built Gateway in $gatewayBin)" -ForegroundColor Yellow
+}
+
 Write-Host "==> Staging package in $pkg" -ForegroundColor Cyan
 if (Test-Path $pkg) { Remove-Item $pkg -Recurse -Force }
 New-Item -ItemType Directory -Force $pkg | Out-Null

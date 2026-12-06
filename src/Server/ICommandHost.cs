@@ -1,0 +1,26 @@
+using DualMod.AllTheCommands.Shared;
+
+namespace DualMod.AllTheCommands.Server;
+
+/// <summary>
+/// What the server half needs from the LocalExile Gateway. Implemented by the Roslyn entry point
+/// (<c>AllTheCommandsLocalExileEntry.cs</c>), which compiles against the live Gateway, so this assembly stays testable.
+/// </summary>
+public interface ICommandHost
+{
+    /// <summary>The chat commands that <paramref name="ownerModId"/> registers for the player on this connection,
+    /// or null with an error when the player or the mod is not there.</summary>
+    (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId, string ownerModId);
+
+    /// <summary>Runs one chat command line for the player on this connection, as if typed in chat, and returns the
+    /// lines it replied with. Throws <see cref="InvalidOperationException"/> when the player is gone.</summary>
+    Task<CommandRunResult> RunAsync(string connectionId, string commandLine, CancellationToken cancellationToken);
+
+    /// <summary>Every completion value of an argument kind, or null for a kind the server does not know.</summary>
+    IEnumerable<ValueOption>? GetValues(string kind);
+}
+
+/// <summary>What one command run did.</summary>
+/// <param name="Handled">Whether the chat commands recognised the line.</param>
+/// <param name="Replies">The lines the command replied with.</param>
+public sealed record CommandRunResult(bool Handled, IReadOnlyList<string> Replies);

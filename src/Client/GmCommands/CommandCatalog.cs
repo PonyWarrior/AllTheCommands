@@ -1,0 +1,458 @@
+using DualMod.AllTheCommands.Shared;
+
+namespace DualMod.AllTheCommands.Client.GmCommands;
+
+/// <summary>
+/// How the GM Commands mod's commands are presented: categories, titles, descriptions and parameter editors. The list of
+/// commands itself always comes from the server (<see cref="CatalogResponse"/>); this only dresses them. Parameters follow
+/// each command's own argument parsing in LocalExile-Mods/mods/gm-commands (GmCommands.cs, Rules.*.cs). A command the
+/// server reports that is not described here still appears, under <see cref="Other"/>, with one free-text arguments box.
+/// </summary>
+public static class CommandCatalog
+{
+    public const string Character = "Character";
+    public const string Items = "Items";
+    public const string Jewels = "Jewels";
+    public const string Monsters = "Monsters & NPCs";
+    public const string Travel = "Travel & World";
+    public const string Stats = "Stats & Defences";
+    public const string TestHits = "Test Hits";
+    public const string Quests = "Quests & Progress";
+    public const string Objects = "Areas & Objects";
+    public const string Trials = "Trials Tuning";
+    public const string Diagnostics = "Diagnostics";
+    public const string Other = "Other";
+
+    /// <summary>Category display order.</summary>
+    public static readonly IReadOnlyList<string> CategoryOrder =
+        [Character, Items, Jewels, Monsters, Travel, Stats, TestHits, Quests, Objects, Trials, Diagnostics, Other];
+
+    private static readonly ParamSpec[] None = [];
+
+    private static readonly string[] DamageTypes = ["fire", "cold", "lightning", "chaos", "physical"];
+
+    private static ParamSpec Args(string hint = "optional") => ParamSpec.Text("Arguments", optional: true, hint: hint);
+
+    private static readonly Dictionary<string, CommandMeta> Meta = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // ---- Character ----
+        ["set_level"] = new(Character, "Set Level")
+        {
+            Description = "Sets the character's level; its experience and stats are sent at once and saved.",
+            Params = [ParamSpec.Number("Level", min: 1, max: 100)],
+            Destructive = true,
+        },
+        ["add_xp"] = new(Character, "Add Experience")
+        {
+            Description = "Grants experience as if from a kill: levels up and is saved.",
+            Params = [ParamSpec.Number("Amount", min: 1)],
+        },
+        ["gold"] = new(Character, "Add Gold")
+        {
+            Description = "Adds gold to the account, or takes it away with a negative amount.",
+            Params = [ParamSpec.Number("Amount", hint: "negative takes gold")],
+        },
+        ["add_passive_points"] = new(Character, "Add Passive Points")
+        {
+            Description = "Adds extra passive skill points, saved.",
+            Params = [ParamSpec.Number("Points", min: 1)],
+        },
+        ["add_refund_points"] = new(Character, "Add Refund Points")
+        {
+            Description = "Adds passive refund points, saved.",
+            Params = [ParamSpec.Number("Points", min: 1)],
+        },
+        ["add_passive"] = new(Character, "Allocate Passives")
+        {
+            Description = "Allocates a connected set of passive nodes by PassiveSkillGraphId.",
+            Params = [ParamSpec.Text("Node ids", hint: "space separated")],
+        },
+        ["reset_passives"] = new(Character, "Reset Passive Tree")
+        {
+            Description = "Refunds every allocated passive skill, saved.",
+            Params = None,
+            Destructive = true,
+        },
+        ["ascendancy"] = new(Character, "Choose Ascendancy")
+        {
+            Description = "Lists the available ascendancies, or chooses one.",
+            Params = [ParamSpec.OptionalChoice("Variant", "Normal", "phrecia"), ParamSpec.Text("Ascendancy", optional: true, hint: "empty lists them")],
+        },
+        ["descendancy"] = new(Character, "Descendancy")
+        {
+            Description = "Selects or refunds the second ascendancy layer (Wildwood specialisations and Bloodline classes).",
+            Params = [Args("name | none | open | refund ...")],
+        },
+        ["ascendancy_points"] = new(Character, "Grant Ascendancy Points")
+        {
+            Description = "Grants a Labyrinth's two ascendancy points, once per Labyrinth.",
+            Params = [ParamSpec.RequiredChoice("Labyrinth", "normal", "cruel", "merciless", "eternal", "all")],
+        },
+        ["reset_ascendancy"] = new(Character, "Reset Ascendancy")
+        {
+            Description = "Refunds all ascendancy nodes.",
+            Params = None,
+            Destructive = true,
+        },
+        ["atlas_points"] = new(Character, "Atlas Points")
+        {
+            Description = "Shows or sets the Atlas passive point budget, saved.",
+            Params = [ParamSpec.Number("Points", optional: true, min: 0, hint: "empty shows it")],
+        },
+        ["god"] = new(Character, "God Mode")
+        {
+            Description = "Huge speed, regeneration, area, life and attributes; Immune also takes no damage. Kept across areas.",
+            Params = [ParamSpec.Choice("Mode",
+                new ChoiceOption("Toggle", string.Empty), new ChoiceOption("On", "on"),
+                new ChoiceOption("Off", "off"), new ChoiceOption("Immune", "immune"))],
+        },
+        ["heal"] = new(Character, "Full Heal")
+        {
+            Description = "Restores full life; also revives a dead character.",
+            Params = None,
+        },
+        ["death_screen"] = new(Character, "Show Death Screen")
+        {
+            Params = [ParamSpec.Text("Hex flags", optional: true)],
+        },
+
+        // ---- Items ----
+        ["item"] = new(Items, "Create Item")
+        {
+            Description = "Puts an item into the inventory by base type, Id, name or unique name.",
+            Params =
+            [
+                ParamSpec.Lookup("Item", "item"),
+                ParamSpec.Number("Count", optional: true, min: 1, max: 60),
+                ParamSpec.OptionalChoice("Rarity", "As generated", "magic", "rare"),
+                ParamSpec.Choice("Rolls", new ChoiceOption("Random", string.Empty), new ChoiceOption("Best possible", "max")),
+            ],
+        },
+        ["gem"] = new(Items, "Create Gem")
+        {
+            Description = "Puts a skill or support gem into the inventory at a level and quality.",
+            Params =
+            [
+                ParamSpec.Lookup("Gem", "gem"),
+                ParamSpec.Number("Level", optional: true, min: 1, max: 40),
+                ParamSpec.Number("Quality", optional: true, min: 0, max: 100),
+            ],
+            Validate = v => v[1].Length == 0 && v[2].Length > 0 ? "Quality needs a level too." : null,
+        },
+        ["gem_xp"] = new(Items, "Set Gem Experience")
+        {
+            Description = "Sets the experience of every gem in the inventory and sockets.",
+            Params = [ParamSpec.Text("Amount", hint: "number or near")],
+        },
+        ["item_tab"] = new(Items, "Fill Stash Tab")
+        {
+            Params = [ParamSpec.Text("Stash tab name"), ParamSpec.Number("Count", min: 1, max: 1000)],
+        },
+        ["item_give"] = new(Items, "Give Crafted Item (JSON)")
+        {
+            Params = [ParamSpec.Text("Item JSON")],
+        },
+        ["stash_add"] = new(Items, "Add Stash Tabs")
+        {
+            Description = "Appends general stash tabs; re-enter the area or relog to see them.",
+            Params = [ParamSpec.RequiredChoice("Tab type", "normal", "premium", "quad"), ParamSpec.Number("Count", optional: true, min: 1, max: 10)],
+        },
+        ["stash"] = new(Items, "Open Stash")
+        {
+            Description = "Opens the stash panel where the character stands.",
+            Params = None,
+        },
+        ["corrupt"] = new(Items, "Corrupt Held Item")
+        {
+            Description = "Marks the item on the cursor as corrupted.",
+            Params = None,
+            Destructive = true,
+        },
+        ["item_mod"] = new(Items, "Edit Held Item Mods")
+        {
+            Params = [Args("[section] <mod> [values] | set | remove | clear")],
+        },
+        ["roll"] = new(Items, "Reroll Held Item")
+        {
+            Description = "New affixes and name for the item on the cursor.",
+            Params = [ParamSpec.RequiredChoice("Rarity", "magic", "rare"), ParamSpec.Number("Item level", optional: true, min: 1, max: 100)],
+        },
+        ["item_max"] = new(Items, "Max-Roll Held Item")
+        {
+            Description = "Rolls every value of the item on the cursor at the top of its range, with best tiers.",
+            Params = None,
+        },
+        ["item_mods"] = new(Items, "Show Held Item Mods")
+        {
+            Description = "Lists the rarity and mods of the item on the cursor.",
+            Params = None,
+        },
+        ["base_defence"] = new(Items, "Base Defence Roll")
+        {
+            Params = [ParamSpec.Number("Roll", optional: true, min: 0, max: 31, hint: "empty shows it")],
+        },
+        ["item_state"] = new(Items, "Held Item State")
+        {
+            Description = "Switches an influence or state on the item on the cursor; nothing chosen shows them.",
+            Params = [ParamSpec.OptionalChoice("State", "Show current", "corrupted", "mirrored", "split", "synthesised",
+                "shaper", "elder", "crusader", "redeemer", "hunter", "warlord", "clear")],
+        },
+        ["rarity"] = new(Items, "Set Held Item Rarity")
+        {
+            Params =
+            [
+                ParamSpec.RequiredChoice("Rarity", "normal", "magic", "rare", "unique"),
+                ParamSpec.Choice("Identified", new ChoiceOption("Identified", string.Empty), new ChoiceOption("Unidentified", "unid")),
+            ],
+        },
+        ["sockets"] = new(Items, "Set Held Item Sockets")
+        {
+            Description = "R G B W per socket, linked within a word: RRGBBB is a 6-link, RRG B a 3-link and a single.",
+            Params = [ParamSpec.Text("Sockets", optional: true, hint: "empty shows them")],
+        },
+        ["cosmetic"] = new(Items, "Portal Cosmetic")
+        {
+            Params = [Args("portal <name> | list [filter] | off")],
+        },
+
+        // ---- Jewels ----
+        ["adorned"] = new(Jewels, "The Adorned")
+        {
+            Params = [ParamSpec.Number("Roll", optional: true, min: 0, max: 1000)],
+        },
+        ["unique_jewel"] = new(Jewels, "Unique Jewel") { Params = [ParamSpec.Text("Jewel", hint: "name or list")] },
+        ["radius_jewel"] = new(Jewels, "Radius Jewel") { Params = [ParamSpec.Text("Jewel", hint: "name or list")] },
+        ["impossible_escape"] = new(Jewels, "Impossible Escape") { Params = [ParamSpec.Text("Keystone", hint: "name or list")] },
+        ["timeless"] = new(Jewels, "Timeless Jewel") { Params = [ParamSpec.Text("Jewel", hint: "<name> [seed] [conqueror] | list")] },
+        ["voices"] = new(Jewels, "Voices")
+        {
+            Params = [ParamSpec.OptionalChoice("Passives", "Default", "1", "3", "5", "7")],
+        },
+        ["cluster_jewel"] = new(Jewels, "Cluster Jewel")
+        {
+            Params =
+            [
+                ParamSpec.RequiredChoice("Size", "small", "medium", "large"),
+                ParamSpec.Text("Details", optional: true, hint: "[passives] [sockets] [theme] [mods]"),
+            ],
+        },
+
+        // ---- Monsters & NPCs ----
+        ["spawn_mob"] = new(Monsters, "Spawn Monster")
+        {
+            Description = "Spawns a monster next to you, optionally friendly, at a level and rarity, with a custom name.",
+            Params =
+            [
+                ParamSpec.Lookup("Monster", "monster"),
+                ParamSpec.Number("Level", optional: true, min: 1, max: 100) with { JoinWithPrevious = "@" },
+                ParamSpec.Choice("Side", new ChoiceOption("Hostile", string.Empty), new ChoiceOption("Friendly", "friendly")),
+                ParamSpec.OptionalChoice("Rarity", "Normal", "magic", "rare", "unique"),
+                ParamSpec.Text("Custom name", optional: true, hint: "needs a rarity"),
+            ],
+            Validate = v => v[4].Length > 0 && v[3].Length == 0 ? "A custom name needs a rarity (Magic, Rare or Unique)." : null,
+        },
+        ["mobs"] = new(Monsters, "List Monsters") { Description = "Lists the spawned monsters here.", Params = None },
+        ["despawn"] = new(Monsters, "Despawn Monsters")
+        {
+            Params = [ParamSpec.Choice("Target", new ChoiceOption("Last spawned", string.Empty), new ChoiceOption("All", "all"))],
+            Destructive = true,
+        },
+        ["kill"] = new(Monsters, "Kill Monsters")
+        {
+            Description = "Kills monsters through the normal death path: experience, drops and quest progress.",
+            Params = [ParamSpec.Text("Target", hint: "id | name [n] | boss | near | all")],
+            Destructive = true,
+        },
+        ["mob_mods"] = new(Monsters, "Monster Mods") { Params = [Args("[id] [mod ... | pool]")] },
+        ["mob_tp"] = new(Monsters, "Pull Monster") { Params = [ParamSpec.Text("Monster id", optional: true, hint: "default: last")] },
+        ["mob_move"] = new(Monsters, "Move Monster") { Params = [Args("[id] [speed]")] },
+        ["mob_walk"] = new(Monsters, "Walk Monster") { Params = [Args("[id] [skill hex]")] },
+        ["entity"] = new(Monsters, "Entity Drill") { Params = [ParamSpec.Text("Command", hint: "<id|nearest> <verb>")] },
+        ["anim"] = new(Monsters, "Play Animation") { Params = [ParamSpec.Number("Index", min: 0), ParamSpec.Text("Speed", optional: true)] },
+        ["ai"] = new(Monsters, "Monster AI")
+        {
+            Params = [ParamSpec.OptionalChoice("State", "Toggle", "on", "off")],
+        },
+        ["statue"] = new(Monsters, "Monster Statue")
+        {
+            Params = [ParamSpec.Lookup("Monster", "monster"), ParamSpec.Number("Variation", optional: true, min: 0)],
+        },
+        ["npc"] = new(Monsters, "Spawn NPC")
+        {
+            Description = "Spawns an NPC next to you.",
+            Params = [ParamSpec.Lookup("NPC", "npc"), ParamSpec.Number("Rotation", optional: true, min: 0, max: 359, hint: "optional, degrees")],
+        },
+        ["npcs"] = new(Monsters, "List NPCs") { Description = "Lists the NPCs here.", Params = None },
+        ["npc_place"] = new(Monsters, "Place NPC") { Params = [ParamSpec.Text("NPC name"), ParamSpec.Number("X"), ParamSpec.Number("Y"), ParamSpec.Number("Degrees")] },
+        ["npc_face"] = new(Monsters, "Turn NPC") { Params = [ParamSpec.Text("NPC name"), ParamSpec.Number("Degrees")] },
+
+        // ---- Travel & World ----
+        ["tp"] = new(Travel, "Teleport")
+        {
+            Description = "Teleports to a cell, a monster, an NPC, a transition, a waypoint or a captured object.",
+            Params = [ParamSpec.Text("Target", hint: "x y | +dx +dy | name | list")],
+        },
+        ["goto"] = new(Travel, "Go To Area")
+        {
+            Description = "Changes area as if through a transition; with a seed, a new instance at that seed.",
+            Params = [ParamSpec.Lookup("Area", "area"), ParamSpec.Number("Seed", optional: true, min: 1)],
+        },
+        ["tour"] = new(Travel, "Area Tour") { Params = [ParamSpec.Text("Command", hint: "<list file> | stop | status")] },
+        ["pos"] = new(Travel, "Current Position") { Description = "Shows the cell the character stands on.", Params = None },
+        ["waypoints"] = new(Travel, "Waypoints")
+        {
+            Description = "Lists activated waypoints, activates all of them, or keeps only the towns'.",
+            Params = [ParamSpec.Choice("Action", new ChoiceOption("List", string.Empty), new ChoiceOption("Activate all", "all"), new ChoiceOption("Reset to towns", "reset"))],
+            Destructive = true,
+        },
+        ["atlas"] = new(Travel, "Atlas Layout") { Params = [ParamSpec.Text("Layout", optional: true, hint: "empty shows it")] },
+        ["atlas_tree"] = new(Travel, "Open Atlas Tree") { Description = "Opens the Atlas passive tree.", Params = None },
+        ["lab_layout"] = new(Travel, "Labyrinth Layout")
+        {
+            Params = [ParamSpec.OptionalChoice("Tier", "Normal", "1", "2", "3", "4"), ParamSpec.Text("Day", optional: true, hint: "yyyy-mm-dd")],
+        },
+        ["map_portal"] = new(Travel, "Map Portal") { Params = [Args("[type] [created] [open ms] [model]")] },
+        ["portal_rotation"] = new(Travel, "Portal Rotation") { Params = [ParamSpec.Number("Degrees")] },
+
+        // ---- Stats & Defences ----
+        ["stat"] = new(Stats, "Read Stat") { Params = [ParamSpec.Lookup("Stat", "stat")] },
+        ["set_stat"] = new(Stats, "Set Stat")
+        {
+            Description = "Adds a value to a stat while in this area; Off takes it away.",
+            Params = [ParamSpec.Lookup("Stat", "stat"), ParamSpec.Text("Value", hint: "number or off")],
+        },
+        ["set_speed"] = new(Stats, "Movement Speed")
+        {
+            Description = "Sets movement speed in percent while in this area (100 is normal).",
+            Params = [ParamSpec.Text("Percent", hint: "e.g. 300, or off")],
+        },
+        ["set_aoe"] = new(Stats, "Area of Effect")
+        {
+            Description = "Adds increased area of effect in percent while in this area.",
+            Params = [ParamSpec.Text("Percent", hint: "e.g. 100, or off")],
+        },
+        ["charges"] = new(Stats, "Charges") { Params = [Args()] },
+        ["auras"] = new(Stats, "Auras & Reservations") { Params = [Args("off <name|id|all>")] },
+        ["resistances"] = new(Stats, "Resistances") { Params = None },
+        ["crit"] = new(Stats, "Critical Strike") { Params = None },
+        ["block"] = new(Stats, "Block Chance") { Params = None },
+        ["accuracy"] = new(Stats, "Accuracy") { Params = [ParamSpec.Number("Monster level", optional: true, min: 1, max: 100)] },
+        ["defences"] = new(Stats, "Defences") { Params = [ParamSpec.Number("Monster level", optional: true, min: 1, max: 100)] },
+        ["suppression"] = new(Stats, "Spell Suppression") { Params = None },
+
+        // ---- Test Hits ----
+        ["hit"] = new(TestHits, "Incoming Hit")
+        {
+            Params = [ParamSpec.RequiredChoice("Damage type", DamageTypes), ParamSpec.Number("Damage", min: 0), ParamSpec.Text("Options", optional: true, hint: "ranged freeze")],
+        },
+        ["spellhit"] = new(TestHits, "Incoming Spell Hit")
+        {
+            Params = [ParamSpec.RequiredChoice("Damage type", DamageTypes), ParamSpec.Number("Damage", min: 0)],
+        },
+        ["blockhit"] = new(TestHits, "Hit Through Block")
+        {
+            Params = [ParamSpec.RequiredChoice("Hit kind", "attack", "spell"), ParamSpec.RequiredChoice("Damage type", DamageTypes), ParamSpec.Number("Damage", min: 0)],
+        },
+        ["blind"] = new(TestHits, "Apply Blind") { Params = [ParamSpec.Number("Seconds", optional: true, min: 1)] },
+        ["block_luck"] = new(TestHits, "Lucky Block") { Params = [ParamSpec.RequiredChoice("Mode", "attack", "spell", "both", "off")] },
+        ["suppression_luck"] = new(TestHits, "Suppression Luck") { Params = [ParamSpec.RequiredChoice("Mode", "lucky", "unlucky", "off")] },
+
+        // ---- Quests & Progress ----
+        ["quest_flag"] = new(Quests, "Quest Flag")
+        {
+            Description = "Lists, sets or clears quest flags.",
+            Params = [ParamSpec.Lookup("Quest flag", "quest_flag", optional: true, hint: "empty lists them"),
+                ParamSpec.Choice("Action", new ChoiceOption("Set", string.Empty), new ChoiceOption("Clear", "off"))],
+            Validate = v => v[0].Length == 0 && v[1].Length > 0 ? "Choose a quest flag to clear." : null,
+        },
+        ["league_flag"] = new(Quests, "League Flag")
+        {
+            Params = [ParamSpec.Text("Flag id", optional: true, hint: "empty lists them"),
+                ParamSpec.Choice("Action", new ChoiceOption("Set", string.Empty), new ChoiceOption("Clear", "off"))],
+        },
+        ["trials"] = new(Quests, "Trials of Ascendancy")
+        {
+            Params = [ParamSpec.OptionalChoice("State", "On", "on", "off"), ParamSpec.OptionalChoice("Labyrinth", "All", "1", "2", "3", "4")],
+        },
+        ["quest_preset"] = new(Quests, "Quest Preset")
+        {
+            Description = "Adds a preset's quest flags and the earlier acts', e.g. Act1Complete.",
+            Params = [ParamSpec.Text("Preset id")],
+        },
+
+        // ---- Areas & Objects ----
+        ["stash_place"] = new(Objects, "Place Stash") { Params = [ParamSpec.Number("X"), ParamSpec.Number("Y"), ParamSpec.Number("Degrees")] },
+        ["guild_stash_place"] = new(Objects, "Place Guild Stash") { Params = [ParamSpec.Number("X"), ParamSpec.Number("Y"), ParamSpec.Number("Degrees")] },
+        ["wp_place"] = new(Objects, "Place Waypoint") { Params = [Args("x y degrees, empty shows it")] },
+        ["wp_state"] = new(Objects, "Waypoint State") { Params = [Args("active <n> | bits ... | model <.ao>")] },
+        ["transition"] = new(Objects, "Edit Transition") { Params = [Args()] },
+        ["hideout_keys"] = new(Objects, "Hideout Keys") { Params = [ParamSpec.Text("Key A"), ParamSpec.Text("Key B")] },
+
+        // ---- Trials Tuning ----
+        ["trial_spike_hit"] = new(Trials, "Spike Hit Window") { Params = [Args("<from ms> <to ms>")] },
+        ["trial_spike_step"] = new(Trials, "Spike Wave Step") { Params = [ParamSpec.Number("Milliseconds", optional: true, min: 0)] },
+        ["trial_spike_anim"] = new(Trials, "Spike Animation") { Params = [ParamSpec.Number("Milliseconds", optional: true, min: 0)] },
+        ["trial_roomba_damage"] = new(Trials, "Roomba Damage") { Params = [Args("<life %> <es %> [radius]")] },
+        ["trial_saw_damage"] = new(Trials, "Sawblade Damage") { Params = [Args("<life %> <es %> [radius]")] },
+        ["trial_dart_poison"] = new(Trials, "Dart Poison") { Params = [ParamSpec.Number("Percent", optional: true, min: 0)] },
+        ["trial_lava"] = new(Trials, "Hot Plate Lava") { Params = [Args("<life %> <es %> [peak s] [cold s]")] },
+
+        // ---- Diagnostics ----
+        ["state"] = new(Diagnostics, "Campaign State")
+        {
+            Params = [ParamSpec.OptionalChoice("Detail", "Default", "brief", "all")],
+        },
+        ["raw"] = new(Diagnostics, "Send Raw Message") { Params = [ParamSpec.Text("Hex bytes")], Destructive = true },
+        ["ui"] = new(Diagnostics, "Open UI Kind") { Params = [ParamSpec.Text("Kind hex"), ParamSpec.Text("Extra", optional: true, hint: "[a] [b] [c] [d]")] },
+    };
+
+    /// <summary>The command names this catalog describes by hand.</summary>
+    public static IReadOnlyCollection<string> DescribedNames => Meta.Keys;
+
+    /// <summary>Dresses the server's commands, sorted by category order, then title.</summary>
+    public static IReadOnlyList<CommandEntry> Build(IEnumerable<CommandInfo> commands) =>
+        [.. commands
+            .Select(Describe)
+            .OrderBy(e => CategoryIndex(e.Category))
+            .ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase)];
+
+    public static int CategoryIndex(string category)
+    {
+        for (int i = 0; i < CategoryOrder.Count; i++)
+            if (CategoryOrder[i] == category) return i;
+        return CategoryOrder.Count;
+    }
+
+    /// <summary>One command's entry: the hand-written presentation where there is one, else one built from its usage.</summary>
+    public static CommandEntry Describe(CommandInfo info)
+    {
+        ArgumentNullException.ThrowIfNull(info);
+        string explanation = UsageText.Explanation(info.Usage);
+        Meta.TryGetValue(info.Name, out CommandMeta? meta);
+
+        IReadOnlyList<ParamSpec> parameters = meta?.Params ?? GenericParams(info);
+        return new CommandEntry(
+            info.Name,
+            info.Usage,
+            info.ArgumentKinds,
+            meta?.Category ?? Other,
+            meta?.Title ?? UsageText.TitleFromName(info.Name),
+            meta?.Description ?? (explanation.Length > 0 ? explanation : UsageText.ShortUsage(info.Usage)),
+            parameters,
+            meta?.Destructive ?? false,
+            meta?.Validate);
+    }
+
+    /// <summary>Editors for a command described nowhere here: a search box for its first argument when the server says
+    /// what that names, then a free-text box for the rest.</summary>
+    private static IReadOnlyList<ParamSpec> GenericParams(CommandInfo info)
+    {
+        string shortUsage = UsageText.ShortUsage(info.Usage);
+        bool takesArguments = shortUsage.Contains(' ');
+        if (!takesArguments)
+            return None;
+        if (info.ArgumentKinds.Count > 0 && info.ArgumentKinds[0] is { Length: > 0 } kind)
+            return [ParamSpec.Lookup(UsageText.TitleFromName(kind), kind), ParamSpec.Text("More arguments", optional: true)];
+        return [ParamSpec.Text("Arguments", optional: shortUsage.Contains('[') && !shortUsage.Contains('<'))];
+    }
+}

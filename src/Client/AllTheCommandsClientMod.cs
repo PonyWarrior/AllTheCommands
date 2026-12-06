@@ -1,3 +1,6 @@
+using DualMod.AllTheCommands.Client.GmCommands;
+using DualMod.AllTheCommands.Client.Net;
+using DualMod.AllTheCommands.Client.Ui;
 using DualMod.AllTheCommands.Shared;
 using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
@@ -5,128 +8,108 @@ using LocalExile.Client.Sdk.Engine;
 namespace DualMod.AllTheCommands.Client;
 
 /// <summary>
-/// Client half of <c>all-the-commands</c> implementing <see cref="IClientMod"/>.
+/// Client half of <c>all-the-commands</c>: the HUD button and the Insert hotkey that toggle the window, the protocol
+/// client, and the list of tabs. To add a tab, add its factory to <see cref="TabFactories"/>.
 /// </summary>
 public sealed class AllTheCommandsClientMod : IClientMod
 {
     private IClientContext? _context;
-    private IUiWindow? _panel;
+    private CommandClient? _client;
+    private MainWindow? _window;
     private bool _unloading;
+
+    private IEnumerable<Func<MainWindow, ITabPage>> TabFactories(IClientContext context, CommandClient client) =>
+    [
+        main => new GmCommandsTab(context, client, main),
+    ];
 
     public void Load(IClientContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         _context = context;
         _unloading = false;
+        _client = new CommandClient(context);
+        context.TrackDisposable(_client);
 
         context.TrackDisposable(context.Game.Screens.RegisterSlotButton(
             ScreenSlot.HudTopRight,
             AllTheCommandsProtocol.SlotButtonId,
-            "All The Commands",
-            TogglePanel,
-            new SlotAttachmentOptions(Order: 50, Width: 108f, Height: 26f, Tooltip: "Open All The Commands panel (Insert).")));
+            "Commands",
+            ToggleWindow,
+            new SlotAttachmentOptions(Order: 50, Width: 108f, Height: 26f, Tooltip: "All The Commands (Insert)")));
 
         context.TrackDisposable(context.Game.Input.Keybinds.Register(
             AllTheCommandsProtocol.ToggleKeybindId,
-            "Toggle All The Commands Panel",
+            "Toggle All The Commands",
             KeyChord.FromKey(0x2D), // VK_INSERT
             () =>
             {
                 if (!_unloading && _context is { Game.Input.IsTextInputFocused: false })
-                {
-                    TogglePanel();
-                }
+                    ToggleWindow();
             },
             allowWhenTextInputFocused: false,
             suppressGameInput: true));
 
-        context.TrackDisposable(context.Net.On<AllTheCommandsPingResponse>(response =>
-            DispatchOnGameThread(() =>
-            {
-                if (_unloading || _context is not { } ctx)
-                {
-                    return;
-                }
-
-                if (_panel is { IsOpen: true } win && win.Find<ILabel>("status_label") is { } label)
-                {
-                    label.Text = $"{response.Reply} (#{response.RequestCount})";
-                }
-
-                ctx.Game.Toasts.Show("All The Commands", response.Reply, ToastSeverity.Success);
-            })));
-
+        context.Game.Frame += OnFrame;
         context.Logger.Info("Loaded all-the-commands client module.");
     }
 
     public void Unload()
     {
         _unloading = true;
-        ClosePanel();
+        if (_context is { } context)
+            context.Game.Frame -= OnFrame;
+        CloseWindow();
+        _client = null;
         _context = null;
     }
 
-    public void TogglePanel()
+    private void ToggleWindow() => OnGameThread(() =>
     {
-        DispatchOnGameThread(() =>
+        if (_unloading || _context is not { } context || _client is not { } client)
+            return;
+
+        if (_window is { IsOpen: true })
         {
-            if (_unloading || _context is not { } ctx)
-            {
-                return;
-            }
-
-            if (_panel is { IsOpen: true })
-            {
-                ClosePanel();
-                return;
-            }
-
-            IUiWindow window = ctx.Game.Ui.Load(AllTheCommandsProtocol.PanelUiPath, AllTheCommandsProtocol.PanelWindowId);
-            _panel = window;
-            window.Closed += () =>
-            {
-                if (ReferenceEquals(_panel, window))
-                {
-                    _panel = null;
-                }
-            };
-
-            if (window.Find<IButton>("close_button") is { } closeBtn)
-            {
-                closeBtn.Clicked += ClosePanel;
-            }
-
-            if (window.Find<IButton>("ping_button") is { } pingBtn)
-            {
-                pingBtn.Clicked += () => ctx.Net.Send(new AllTheCommandsPingRequest("hello from client"));
-            }
-        });
-    }
-
-    private void ClosePanel()
-    {
-        IUiWindow? win = _panel;
-        _panel = null;
-        if (win is { IsOpen: true })
-        {
-            win.Close();
-        }
-    }
-
-    private void DispatchOnGameThread(Action action)
-    {
-        if (_context is not { } ctx)
-        {
+            CloseWindow();
             return;
         }
 
-        if (ctx.Scheduler.IsOnGameThread)
+        try
         {
-            action();
+            var window = new MainWindow(context, TabFactories(context, client));
+            window.Closed += () =>
+            {
+                if (ReferenceEquals(_window, window)) _window = null;
+            };
+            _window = window;
         }
-        else
+        catch (Exception ex)
         {
-            ctx.Scheduler.RunOnGameThread(action);
+            context.Logger.Error($"All The Commands window failed to open: {ex}");
+            context.Game.Toasts.Show("All The Commands", "The window failed to open; see the client log.", ToastSeverity.Error);
+            CloseWindow();
         }
+    });
+
+    private void OnFrame(float deltaSeconds)
+    {
+        if (_unloading) return;
+        _window?.OnFrame(deltaSeconds);
+    }
+
+    private void CloseWindow()
+    {
+        MainWindow? window = _window;
+        _window = null;
+        window?.Close();
+        window?.Dispose();
+    }
+
+    private void OnGameThread(Action action)
+    {
+        if (_context is not { } context) return;
+        if (context.Scheduler.IsOnGameThread) action();
+        else context.Scheduler.RunOnGameThread(action);
     }
 }

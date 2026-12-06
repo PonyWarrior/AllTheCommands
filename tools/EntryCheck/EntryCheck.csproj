@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Compile check for src/Server/AllTheCommandsLocalExileEntry.cs. LocalExile's ModHost compiles that file at load time
+    against the live Gateway; this project compiles it the same way ahead of time, so a wrong Gateway API is a build
+    error here instead of a failed mod load in game. Point LocalExileGatewayBin at a built Gateway output folder.
+  -->
+  <PropertyGroup>
+    <LocalExileGatewayBin Condition="'$(LocalExileGatewayBin)' == ''">$(MSBuildThisFileDirectory)..\..\..\LocalExile-src\src\GameServer.Gateway\bin\Debug\net10.0</LocalExileGatewayBin>
+    <OutputType>Library</OutputType>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- The Gateway's own global usings, as ModHost provides them. -->
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\Server\AllTheCommandsLocalExileEntry.cs" Link="AllTheCommandsLocalExileEntry.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Server\DualMod.AllTheCommands.Server.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="GameServer.Gateway"><HintPath>$(LocalExileGatewayBin)\GameServer.Gateway.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="GameServer.Modding"><HintPath>$(LocalExileGatewayBin)\GameServer.Modding.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="GameServer.Core"><HintPath>$(LocalExileGatewayBin)\GameServer.Core.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>

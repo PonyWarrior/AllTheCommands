@@ -27,4 +27,16 @@ scripts/deploy.ps1        build + walidacja + instalacja
 ./scripts/deploy.ps1              # instalacja do D:\LocalExile-src (instalacja z włączonym LECE)
 ```
 
-W grze okno otwiera się przyciskiem **All The Commands** (HUD, prawy górny róg) albo klawiszem **Insert**.
+W grze okno otwiera się przyciskiem **Commands** (HUD, prawy górny róg) albo klawiszem **Insert**.
+
+## Zakładka GM Commands
+
+- Lista komend przychodzi z serwera: to dokładnie te komendy, które rejestruje mod `gm-commands`. Kliknięcie uruchamia komendę tą samą drogą co wpisanie jej na czacie, a odpowiedź pojawia się w oknie, na czacie i w powiadomieniu.
+- Komendy są pogrupowane w kategorie i mają wyszukiwarkę, filtr kategorii oraz podpowiedzi po najechaniu.
+- Parametry ustawiasz w polach tekstowych i listach wyboru. Pola typu przedmiot, potwór, obszar, gem, statystyka, NPC i flaga questu podpowiadają wartości z katalogów serwera.
+- Komendy destrukcyjne (reset pasywek, kill, despawn itd.) wymagają drugiego kliknięcia.
+- Wygląd i parametry komend opisuje [CommandCatalog.cs](src/Client/GmCommands/CommandCatalog.cs). Komenda, której tam nie ma, i tak się pokaże, w kategorii „Other”.
+
+## Nowa zakładka
+
+Zaimplementuj `ITabPage` ([src/Client/Ui/ITabPage.cs](src/Client/Ui/ITabPage.cs)) i dopisz jej fabrykę w `TabFactories` w [AllTheCommandsClientMod.cs](src/Client/AllTheCommandsClientMod.cs).

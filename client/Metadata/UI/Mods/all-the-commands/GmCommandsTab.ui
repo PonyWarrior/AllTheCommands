@@ -1,0 +1,505 @@
+// All The Commands - GM Commands tab layout, loaded into the tab's page with IUiService.CreateWindowInto.
+// The category combo box, the command list and the suggestion list are created at runtime inside their *_host frames.
+// Stock 3.29 controls only, unique sibling ids, no margin on Picture inside StackLayout.
+
+<DEFINITIONS>
+
+const $w = 1110;
+
+begin Frame
+	id = gm_tab_root;
+	location = 6, 6;
+	size = $w, 636;
+	mouse_enabled = true;
+	propagate_properties = false;
+
+	begin Frame
+		id = toolbar;
+		location = 0, 0;
+		size = $w, 58;
+
+		begin Label
+			id = search_caption;
+			location = 2, 0;
+			size = 300, 20;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormalSC;
+			foreground_colour = rgb( 186, 160, 116 );
+			text = "Search commands";
+		end
+
+		begin TextBox
+			id = search_box;
+			location = 0, 22;
+			size = 300, 34;
+			max_length = 64;
+			font = Fonts.Normal;
+			foreground_colour = rgb( 236, 230, 218 );
+			background_colour = argb( 236, 6, 6, 8 );
+			pixel_border_colour = rgb( 92, 76, 56 );
+			caret_colour = rgb( 220, 190, 140 );
+			text = "";
+		end
+
+		begin BasicButton
+			id = clear_search_button;
+			location = 308, 22;
+			size = 92, 34;
+			mouse_enabled = true;
+			background_colour = argb( 236, 30, 26, 24 );
+			pixel_border_colour = rgb( 104, 86, 62 );
+
+			begin Label
+				id = clear_search_label;
+				location = 0, 0;
+				size = 92, 34;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 206, 190, 160 );
+				mouse_enabled = false;
+				text = "Clear";
+			end
+		end
+
+		begin Label
+			id = category_caption;
+			location = 416, 0;
+			size = 280, 20;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormalSC;
+			foreground_colour = rgb( 186, 160, 116 );
+			text = "Category";
+		end
+
+		begin Frame
+			id = category_host;
+			location = 414, 22;
+			size = 300, 34;
+		end
+
+		begin Label
+			id = result_count_label;
+			location = 730, 22;
+			size = $w - 730, 34;
+			auto_size = false;
+			text_align = MiddleRight;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 128, 118, 102 );
+			text = "";
+		end
+	end
+
+	begin Frame
+		id = list_panel;
+		location = 0, 68;
+		size = 400, 560;
+		background_colour = argb( 232, 7, 7, 9 );
+		pixel_border_colour = rgb( 62, 52, 40 );
+
+		begin Frame
+			id = list_host;
+			location = 6, 6;
+			size = 388, 548;
+		end
+	end
+
+	begin Frame
+		id = detail_panel;
+		location = 414, 68;
+		size = 696, 560;
+		background_colour = argb( 232, 15, 13, 13 );
+		pixel_border_colour = rgb( 80, 64, 46 );
+
+		begin Label
+			id = detail_category;
+			location = 18, 12;
+			size = 660, 20;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormalSC;
+			foreground_colour = rgb( 150, 92, 70 );
+			text = "";
+		end
+
+		begin Label
+			id = detail_title;
+			location = 18, 32;
+			size = 660, 36;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.LargeSC;
+			foreground_colour = rgb( 210, 176, 116 );
+			outline_colour = rgb( 0, 0, 0 );
+			text = "Choose a command";
+		end
+
+		begin Label
+			id = detail_usage;
+			location = 18, 70;
+			size = 660, 22;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 128, 124, 132 );
+			text = "";
+		end
+
+		begin Frame
+			id = detail_divider;
+			location = 18, 96;
+			background = "Art/2DArt/UIImages/InGame/Divider", stretch;
+			size = 660, 8;
+		end
+
+		begin Label
+			id = desc_line_0;
+			location = 18, 110;
+			size = 660, 22;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.Normal;
+			foreground_colour = rgb( 196, 188, 172 );
+			text = "";
+		end
+
+		begin Label
+			id = desc_line_1;
+			location = 18, 132;
+			size = 660, 22;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.Normal;
+			foreground_colour = rgb( 196, 188, 172 );
+			text = "";
+		end
+
+		begin Label
+			id = desc_line_2;
+			location = 18, 154;
+			size = 660, 22;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.Normal;
+			foreground_colour = rgb( 196, 188, 172 );
+			text = "";
+		end
+
+		begin Label
+			id = params_caption;
+			location = 18, 186;
+			size = 390, 20;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormalSC;
+			foreground_colour = rgb( 150, 92, 70 );
+			text = "";
+		end
+
+		begin Frame
+			id = param_row_0;
+			location = 18, 208;
+			size = 390, 54;
+			visible = false;
+
+			begin Label
+				id = param_label_0;
+				location = 0, 0;
+				size = 250, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 186, 160, 116 );
+				text = "Parameter";
+			end
+
+			begin Label
+				id = param_hint_0;
+				location = 250, 0;
+				size = 140, 20;
+				auto_size = false;
+				text_align = MiddleRight;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
+			begin TextBox
+				id = param_input_0;
+				location = 0, 22;
+				size = 390, 32;
+				max_length = 200;
+				font = Fonts.Normal;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				caret_colour = rgb( 220, 190, 140 );
+				text = "";
+			end
+
+			begin Frame
+				id = param_choice_host_0;
+				location = 0, 22;
+				size = 390, 32;
+				visible = false;
+			end
+		end
+
+		begin Frame
+			id = param_row_1;
+			location = 18, 264;
+			size = 390, 54;
+			visible = false;
+
+			begin Label
+				id = param_label_1;
+				location = 0, 0;
+				size = 250, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 186, 160, 116 );
+				text = "Parameter";
+			end
+
+			begin Label
+				id = param_hint_1;
+				location = 250, 0;
+				size = 140, 20;
+				auto_size = false;
+				text_align = MiddleRight;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
+			begin TextBox
+				id = param_input_1;
+				location = 0, 22;
+				size = 390, 32;
+				max_length = 200;
+				font = Fonts.Normal;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				caret_colour = rgb( 220, 190, 140 );
+				text = "";
+			end
+
+			begin Frame
+				id = param_choice_host_1;
+				location = 0, 22;
+				size = 390, 32;
+				visible = false;
+			end
+		end
+
+		begin Frame
+			id = param_row_2;
+			location = 18, 320;
+			size = 390, 54;
+			visible = false;
+
+			begin Label
+				id = param_label_2;
+				location = 0, 0;
+				size = 250, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 186, 160, 116 );
+				text = "Parameter";
+			end
+
+			begin Label
+				id = param_hint_2;
+				location = 250, 0;
+				size = 140, 20;
+				auto_size = false;
+				text_align = MiddleRight;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
+			begin TextBox
+				id = param_input_2;
+				location = 0, 22;
+				size = 390, 32;
+				max_length = 200;
+				font = Fonts.Normal;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				caret_colour = rgb( 220, 190, 140 );
+				text = "";
+			end
+
+			begin Frame
+				id = param_choice_host_2;
+				location = 0, 22;
+				size = 390, 32;
+				visible = false;
+			end
+		end
+
+		begin Frame
+			id = param_row_3;
+			location = 18, 376;
+			size = 390, 54;
+			visible = false;
+
+			begin Label
+				id = param_label_3;
+				location = 0, 0;
+				size = 250, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 186, 160, 116 );
+				text = "Parameter";
+			end
+
+			begin Label
+				id = param_hint_3;
+				location = 250, 0;
+				size = 140, 20;
+				auto_size = false;
+				text_align = MiddleRight;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
+			begin TextBox
+				id = param_input_3;
+				location = 0, 22;
+				size = 390, 32;
+				max_length = 200;
+				font = Fonts.Normal;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				caret_colour = rgb( 220, 190, 140 );
+				text = "";
+			end
+
+			begin Frame
+				id = param_choice_host_3;
+				location = 0, 22;
+				size = 390, 32;
+				visible = false;
+			end
+		end
+
+		begin Frame
+			id = param_row_4;
+			location = 18, 432;
+			size = 390, 54;
+			visible = false;
+
+			begin Label
+				id = param_label_4;
+				location = 0, 0;
+				size = 250, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 186, 160, 116 );
+				text = "Parameter";
+			end
+
+			begin Label
+				id = param_hint_4;
+				location = 250, 0;
+				size = 140, 20;
+				auto_size = false;
+				text_align = MiddleRight;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
+			begin TextBox
+				id = param_input_4;
+				location = 0, 22;
+				size = 390, 32;
+				max_length = 200;
+				font = Fonts.Normal;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				caret_colour = rgb( 220, 190, 140 );
+				text = "";
+			end
+
+			begin Frame
+				id = param_choice_host_4;
+				location = 0, 22;
+				size = 390, 32;
+				visible = false;
+			end
+		end
+
+		begin Label
+			id = suggestions_caption;
+			location = 422, 186;
+			size = 256, 20;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormalSC;
+			foreground_colour = rgb( 150, 92, 70 );
+			visible = false;
+			text = "Suggestions";
+		end
+
+		begin Frame
+			id = suggestions_panel;
+			location = 420, 208;
+			size = 260, 280;
+			visible = false;
+			background_colour = argb( 236, 7, 7, 9 );
+			pixel_border_colour = rgb( 62, 52, 40 );
+
+			begin Frame
+				id = suggestions_host;
+				location = 4, 4;
+				size = 252, 272;
+			end
+		end
+
+		begin BasicButton
+			id = execute_button;
+			location = 18, 502;
+			size = 240, 44;
+			mouse_enabled = true;
+			background_colour = argb( 240, 52, 30, 22 );
+			pixel_border_colour = rgb( 168, 122, 72 );
+
+			begin Label
+				id = execute_label;
+				location = 0, 0;
+				size = 240, 44;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.NormalSC;
+				foreground_colour = rgb( 236, 214, 170 );
+				mouse_enabled = false;
+				text = "Execute";
+			end
+		end
+
+		begin Label
+			id = result_label;
+			location = 272, 502;
+			size = 408, 44;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 150, 140, 122 );
+			text = "";
+		end
+	end
+end

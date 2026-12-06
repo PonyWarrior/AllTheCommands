@@ -1,0 +1,373 @@
+using DualMod.AllTheCommands.Client.Net;
+using DualMod.AllTheCommands.Client.Ui;
+using DualMod.AllTheCommands.Shared;
+using LocalExile.Client.Sdk;
+using LocalExile.Client.Sdk.Engine;
+
+namespace DualMod.AllTheCommands.Client.GmCommands;
+
+/// <summary>
+/// The right-hand panel of the GM Commands tab: the chosen command's name, usage and description, one editor per
+/// parameter (text box or combo box), server suggestions for lookup parameters, and the Execute button with its
+/// confirmation, busy and result states.
+/// </summary>
+public sealed class CommandDetailView : IDisposable
+{
+    public const int SlotCount = 5;
+    private const int DescriptionLines = 3;
+    private const int DescriptionWidth = 74;
+    private const float ConfirmWindow = 4f;
+    private const float LookupDelay = 0.3f;
+
+    private readonly IClientContext _context;
+    private readonly CommandClient _client;
+    private readonly MainWindow _main;
+    private readonly ILabel _category, _title, _usage, _paramsCaption, _result, _executeLabel, _suggestionsCaption;
+    private readonly ILabel[] _description = new ILabel[DescriptionLines];
+    private readonly ParamSlot[] _slots = new ParamSlot[SlotCount];
+    private readonly IButton _execute;
+    private readonly IUiControl _suggestionsPanel;
+    private readonly ScrollingList _suggestions;
+    private readonly List<IDisposable> _tooltips = [];
+    private IDisposable? _resultTooltip;
+
+    private CommandEntry? _entry;
+    private IReadOnlyList<ValueOption> _suggestionValues = [];
+    private int _lookupSlot = -1;
+    private float _lookupDelay = -1f;
+    private float _confirmRemaining;
+    private bool _armed;
+
+    public CommandDetailView(IClientContext context, CommandClient client, MainWindow main, IUiControl root)
+    {
+        _context = context;
+        _client = client;
+        _main = main;
+
+        _category = root.Require<ILabel>("detail_category");
+        _title = root.Require<ILabel>("detail_title");
+        _usage = root.Require<ILabel>("detail_usage");
+        _paramsCaption = root.Require<ILabel>("params_caption");
+        _result = root.Require<ILabel>("result_label");
+        _execute = root.Require<IButton>("execute_button");
+        _executeLabel = root.Require<ILabel>("execute_label");
+        _suggestionsCaption = root.Require<ILabel>("suggestions_caption");
+        _suggestionsPanel = root.Require<IUiControl>("suggestions_panel");
+        for (int i = 0; i < DescriptionLines; i++)
+            _description[i] = root.Require<ILabel>($"desc_line_{i}");
+
+        for (int i = 0; i < SlotCount; i++)
+        {
+            int index = i;
+            IUiControl choiceHost = root.Require<IUiControl>($"param_choice_host_{i}");
+            IComboBox combo = context.Game.Ui.CreateComboBox(choiceHost, $"param_choice_{i}");
+            combo.SetPosition(0f, 0f);
+            combo.SetSize(390f, 32f);
+            _slots[i] = new ParamSlot(
+                root.Require<IUiControl>($"param_row_{i}"),
+                root.Require<ILabel>($"param_label_{i}"),
+                root.Require<ILabel>($"param_hint_{i}"),
+                root.Require<ITextBox>($"param_input_{i}"),
+                choiceHost,
+                combo);
+            _slots[i].Input.TextChanged += text => OnInputChanged(index, text);
+            _slots[i].Input.Submitted += _ => OnExecuteClicked();
+            combo.SelectionChanged += _ => Disarm();
+        }
+
+        IUiControl suggestionsHost = root.Require<IUiControl>("suggestions_host");
+        _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", 252f, 272f);
+        _suggestions.RowSelected += OnSuggestionSelected;
+
+        _execute.Clicked += OnExecuteClicked;
+        _client.ValuesReceived += OnValuesReceived;
+        _client.ExecuteCompleted += OnExecuteCompleted;
+
+        ShowEntry(null);
+    }
+
+    public void ShowEntry(CommandEntry? entry)
+    {
+        _entry = entry;
+        Disarm();
+        HideSuggestions();
+        SetResult(string.Empty, Theme.TextMuted, []);
+
+        if (entry is null)
+        {
+            _category.Text = string.Empty;
+            _title.Text = "Choose a command";
+            _usage.Text = string.Empty;
+            SetDescription("Pick a command on the left. Hover one to read what it does.");
+            _paramsCaption.Text = string.Empty;
+            foreach (ParamSlot slot in _slots) slot.Row.Visible = false;
+            _execute.Visible = false;
+            return;
+        }
+
+        _category.Text = entry.Category.ToUpperInvariant();
+        _title.Text = entry.Title;
+        _usage.Text = entry.ShortUsage;
+        SetDescription(entry.Description);
+        _paramsCaption.Text = entry.Params.Count == 0 ? "No parameters needed" : "Parameters";
+        _execute.Visible = true;
+        UpdateExecuteState();
+
+        for (int i = 0; i < SlotCount; i++)
+        {
+            ParamSlot slot = _slots[i];
+            if (i >= entry.Params.Count)
+            {
+                slot.Row.Visible = false;
+                continue;
+            }
+
+            ParamSpec spec = entry.Params[i];
+            slot.Row.Visible = true;
+            slot.Label.Text = spec.Label;
+            slot.Hint.Text = spec.Hint ?? string.Empty;
+
+            bool isChoice = spec.Kind == ParamKind.Choice;
+            slot.Input.Visible = !isChoice;
+            slot.ChoiceHost.Visible = isChoice;
+            if (isChoice)
+            {
+                slot.Combo.ClearItems();
+                foreach (ChoiceOption option in spec.Choices)
+                    slot.Combo.AddItem(option.Display);
+                slot.Combo.SelectedIndex = spec.Choices.Count > 0 ? 0 : -1;
+            }
+            else
+            {
+                slot.SetTextSilently(spec.Default ?? string.Empty);
+            }
+        }
+
+        if (entry.Params.Count > SlotCount)
+            _context.Logger.Warn($"/{entry.Name} has {entry.Params.Count} parameters; only {SlotCount} are shown.");
+
+        // A lookup parameter shows its catalog's first values straight away.
+        int lookup = FirstLookupSlot(entry);
+        if (lookup >= 0)
+            BeginLookup(lookup, immediately: true);
+    }
+
+    public void OnFrame(float deltaSeconds)
+    {
+        if (_armed)
+        {
+            _confirmRemaining -= deltaSeconds;
+            if (_confirmRemaining <= 0f) Disarm();
+        }
+
+        if (_lookupDelay >= 0f)
+        {
+            _lookupDelay -= deltaSeconds;
+            if (_lookupDelay < 0f && _entry is { } entry && _lookupSlot >= 0 && _lookupSlot < entry.Params.Count
+                && entry.Params[_lookupSlot].LookupKind is { } kind)
+            {
+                _client.RequestValues(kind, _slots[_lookupSlot].Input.Text);
+            }
+        }
+    }
+
+    private void OnInputChanged(int index, string text)
+    {
+        if (_slots[index].Suppress) return;
+        Disarm();
+        if (_entry is { } entry && index < entry.Params.Count && entry.Params[index].Kind == ParamKind.Lookup)
+            BeginLookup(index, immediately: false);
+    }
+
+    /// <summary>Asks for this slot's suggestions after a short pause (the text is read when the request goes out).</summary>
+    private void BeginLookup(int index, bool immediately)
+    {
+        if (_entry is not { } entry || entry.Params[index].LookupKind is null) return;
+        _lookupSlot = index;
+        _lookupDelay = immediately ? 0f : LookupDelay;
+        _suggestionsCaption.Text = $"Suggestions - {entry.Params[index].Label}";
+        _suggestionsCaption.Visible = true;
+        _suggestionsPanel.Visible = true;
+    }
+
+    private void OnValuesReceived(ValuesResponse response)
+    {
+        if (_entry is not { } entry || _lookupSlot < 0 || _lookupSlot >= entry.Params.Count
+            || !string.Equals(entry.Params[_lookupSlot].LookupKind, response.Kind, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        _suggestionValues = response.Values;
+        var rows = response.Values
+            .Select(v => new ListRow(
+                v.Detail.Length > 0 ? $"{v.Value}   {v.Detail}" : v.Value,
+                Theme.Text,
+                Tooltip: () => TooltipContent.FromLines(v.Value,
+                    v.Detail.Length > 0 ? [new TooltipLine(v.Detail, Theme.TextMuted)] : [],
+                    titleColor: Theme.Gold)))
+            .ToList();
+        if (rows.Count == 0)
+            rows.Add(new ListRow(response.Query.Length > 0 ? $"Nothing matches \"{response.Query}\"" : "No values", Theme.TextFaint, Selectable: false));
+        _suggestions.SetRows(rows);
+        _suggestionsCaption.Text = response.TotalMatches > response.Values.Count
+            ? $"Suggestions - {response.Values.Count} of {response.TotalMatches}"
+            : $"Suggestions - {response.TotalMatches}";
+    }
+
+    private void OnSuggestionSelected(int index)
+    {
+        if (_lookupSlot < 0 || index < 0 || index >= _suggestionValues.Count) return;
+        _slots[_lookupSlot].SetTextSilently(_suggestionValues[index].Value);
+        Disarm();
+    }
+
+    private void HideSuggestions()
+    {
+        _lookupSlot = -1;
+        _lookupDelay = -1f;
+        _suggestionValues = [];
+        _suggestionsCaption.Visible = false;
+        _suggestionsPanel.Visible = false;
+    }
+
+    private void OnExecuteClicked()
+    {
+        if (_entry is not { } entry || _client.IsExecuting) return;
+
+        var values = new List<string>(entry.Params.Count);
+        for (int i = 0; i < entry.Params.Count && i < SlotCount; i++)
+        {
+            ParamSpec spec = entry.Params[i];
+            if (spec.Kind == ParamKind.Choice)
+            {
+                int selected = _slots[i].Combo.SelectedIndex;
+                values.Add(selected >= 0 && selected < spec.Choices.Count ? spec.Choices[selected].Token : string.Empty);
+            }
+            else
+            {
+                values.Add(_slots[i].Input.Text);
+            }
+        }
+
+        var (arguments, error) = CommandLineBuilder.Build(entry, values);
+        if (error is not null || arguments is null)
+        {
+            Disarm();
+            SetResult(error ?? "The parameters are not valid.", Theme.Warning, []);
+            return;
+        }
+
+        string line = CommandLineBuilder.ChatLine(entry, arguments);
+        if (entry.Destructive && !_armed)
+        {
+            _armed = true;
+            _confirmRemaining = ConfirmWindow;
+            _executeLabel.Text = "Click to confirm";
+            _executeLabel.ForegroundColor = Theme.Warning;
+            SetResult($"{line} changes things that cannot be undone. Click again to run it.", Theme.Warning, []);
+            return;
+        }
+
+        Disarm();
+        if (!_client.Execute(entry.Name, arguments))
+        {
+            SetResult("Another command is still running.", Theme.Warning, []);
+            return;
+        }
+
+        SetResult($"Running {line}", Theme.TextMuted, []);
+        _main.SetStatus($"Running {line}");
+        UpdateExecuteState();
+    }
+
+    private void OnExecuteCompleted(ExecuteResponse response)
+    {
+        UpdateExecuteState();
+        string colour = response.Success ? Theme.Success : Theme.Error;
+        SetResult(response.Message, colour, response.Replies);
+        _main.SetStatus($"/{response.Command}: {(response.Success ? "done" : "failed")}", colour);
+        _context.Game.Toasts.Show(
+            $"/{response.Command}",
+            response.Message,
+            response.Success ? ToastSeverity.Success : ToastSeverity.Error);
+    }
+
+    private void UpdateExecuteState()
+    {
+        bool busy = _client.IsExecuting;
+        _execute.Enabled = !busy;
+        if (!_armed)
+        {
+            _executeLabel.Text = busy ? "Running..." : "Execute";
+            _executeLabel.ForegroundColor = busy ? Theme.TextMuted : "rgb(236, 214, 170)";
+        }
+    }
+
+    private void Disarm()
+    {
+        if (!_armed) return;
+        _armed = false;
+        _confirmRemaining = 0f;
+        UpdateExecuteState();
+    }
+
+    private void SetDescription(string text)
+    {
+        IReadOnlyList<string> lines = UsageText.Wrap(text, DescriptionWidth, DescriptionLines);
+        for (int i = 0; i < DescriptionLines; i++)
+            _description[i].Text = i < lines.Count ? lines[i] : string.Empty;
+    }
+
+    private void SetResult(string message, string colour, IReadOnlyList<string> replies)
+    {
+        IReadOnlyList<string> shown = UsageText.Wrap(message, 60, 1);
+        _result.Text = shown.Count > 0 ? shown[0] : string.Empty;
+        _result.ForegroundColor = colour;
+
+        _resultTooltip?.Dispose();
+        _resultTooltip = null;
+        if (replies.Count > 1 || message.Length > 60)
+        {
+            IReadOnlyList<string> lines = replies.Count > 0 ? replies : [message];
+            _resultTooltip = _context.Game.Tooltips.AttachTooltip(_result, () => TooltipContent.FromLines(
+                "Server reply",
+                [.. lines.Take(16).Select(l => new TooltipLine(l, Theme.Text))],
+                titleColor: Theme.Gold));
+        }
+    }
+
+    private static int FirstLookupSlot(CommandEntry entry)
+    {
+        for (int i = 0; i < entry.Params.Count && i < SlotCount; i++)
+            if (entry.Params[i].Kind == ParamKind.Lookup) return i;
+        return -1;
+    }
+
+    public void Dispose()
+    {
+        _client.ValuesReceived -= OnValuesReceived;
+        _client.ExecuteCompleted -= OnExecuteCompleted;
+        _execute.Clicked -= OnExecuteClicked;
+        _suggestions.Dispose();
+        _resultTooltip?.Dispose();
+        foreach (IDisposable tooltip in _tooltips) tooltip.Dispose();
+        _tooltips.Clear();
+    }
+
+    private sealed class ParamSlot(IUiControl row, ILabel label, ILabel hint, ITextBox input, IUiControl choiceHost, IComboBox combo)
+    {
+        public IUiControl Row { get; } = row;
+        public ILabel Label { get; } = label;
+        public ILabel Hint { get; } = hint;
+        public ITextBox Input { get; } = input;
+        public IUiControl ChoiceHost { get; } = choiceHost;
+        public IComboBox Combo { get; } = combo;
+        public bool Suppress { get; private set; }
+
+        public void SetTextSilently(string text)
+        {
+            Suppress = true;
+            try { Input.Text = text; }
+            finally { Suppress = false; }
+        }
+    }
+}
