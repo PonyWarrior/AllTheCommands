@@ -87,12 +87,23 @@ begin Frame
 			begin Label
 				id = status_label;
 				location = 4, 0;
-				size = 760, 34;
+				size = 560, 34;
 				auto_size = false;
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 150, 140, 122 );
 				text = "Connecting to the server...";
+			end
+
+			begin Label
+				id = author_label;
+				location = 570, 0;
+				size = 190, 34;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 150, 120, 84 );
+				text = "Author: epitqvist";
 			end
 
 			begin Label

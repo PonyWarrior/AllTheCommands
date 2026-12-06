@@ -149,15 +149,15 @@ begin Frame
 
 		begin Frame
 			id = detail_divider;
-			location = 18, 96;
+			location = 18, 100;
 			background = "Art/2DArt/UIImages/InGame/Divider", stretch;
 			size = 660, 8;
 		end
 
 		begin Label
 			id = desc_line_0;
-			location = 18, 110;
-			size = 660, 22;
+			location = 18, 112;
+			size = 660, 28;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.Normal;
@@ -167,8 +167,8 @@ begin Frame
 
 		begin Label
 			id = desc_line_1;
-			location = 18, 132;
-			size = 660, 22;
+			location = 18, 140;
+			size = 660, 28;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.Normal;
@@ -178,8 +178,8 @@ begin Frame
 
 		begin Label
 			id = desc_line_2;
-			location = 18, 154;
-			size = 660, 22;
+			location = 18, 168;
+			size = 660, 28;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.Normal;
@@ -189,7 +189,7 @@ begin Frame
 
 		begin Label
 			id = params_caption;
-			location = 18, 186;
+			location = 18, 200;
 			size = 390, 20;
 			auto_size = false;
 			text_align = MiddleLeft;
@@ -200,7 +200,7 @@ begin Frame
 
 		begin Frame
 			id = param_row_0;
-			location = 18, 208;
+			location = 18, 222;
 			size = 390, 54;
 			visible = false;
 
@@ -248,7 +248,7 @@ begin Frame
 
 		begin Frame
 			id = param_row_1;
-			location = 18, 264;
+			location = 18, 276;
 			size = 390, 54;
 			visible = false;
 
@@ -296,7 +296,7 @@ begin Frame
 
 		begin Frame
 			id = param_row_2;
-			location = 18, 320;
+			location = 18, 330;
 			size = 390, 54;
 			visible = false;
 
@@ -344,7 +344,7 @@ begin Frame
 
 		begin Frame
 			id = param_row_3;
-			location = 18, 376;
+			location = 18, 384;
 			size = 390, 54;
 			visible = false;
 
@@ -392,7 +392,7 @@ begin Frame
 
 		begin Frame
 			id = param_row_4;
-			location = 18, 432;
+			location = 18, 438;
 			size = 390, 54;
 			visible = false;
 
@@ -440,7 +440,7 @@ begin Frame
 
 		begin Label
 			id = suggestions_caption;
-			location = 422, 186;
+			location = 422, 200;
 			size = 256, 20;
 			auto_size = false;
 			text_align = MiddleLeft;
@@ -451,7 +451,7 @@ begin Frame
 
 		begin Frame
 			id = suggestions_panel;
-			location = 420, 208;
+			location = 420, 222;
 			size = 260, 280;
 			visible = false;
 			background_colour = argb( 236, 7, 7, 9 );

@@ -21,6 +21,7 @@ public sealed class ScrollingList : IDisposable
     private readonly IScrollableFrame _scroll;
     private readonly IListBox _list;
     private readonly string _idPrefix;
+    private readonly float _width;
     private readonly float _height;
     private readonly List<IDisposable> _tooltips = [];
     private IReadOnlyList<ListRow> _rows = [];
@@ -35,6 +36,7 @@ public sealed class ScrollingList : IDisposable
     {
         _context = context;
         _idPrefix = idPrefix;
+        _width = width;
         _height = height;
         _scroll = context.Game.Ui.CreateScrollableFrame(host, $"{idPrefix}_scroll");
         _scroll.SetPosition(0f, 0f);
@@ -61,7 +63,7 @@ public sealed class ScrollingList : IDisposable
                 ListRow row = rows[i];
                 ILabel label = _context.Game.Ui.CreateLabel(_scroll.ContentContainer, row.Text, $"{_idPrefix}_row_{_serial++}");
                 label.SetPosition(4f, i * Theme.RowHeight);
-                label.SetSize(_list.Rect.Width > 0 ? _list.Rect.Width - 8f : 360f, Theme.RowHeight);
+                label.SetSize(_width - 28f, Theme.RowHeight);
                 label.ForegroundColor = row.Colour;
                 if (row.Tooltip is { } tooltip)
                     _tooltips.Add(_context.Game.Tooltips.AttachTooltip(label, tooltip));
@@ -69,7 +71,9 @@ public sealed class ScrollingList : IDisposable
             }
 
             float content = rows.Count * Theme.RowHeight;
-            _list.SetSize(_list.Rect.Width, Math.Max(_height, content));
+            // Sizes come from the constructor, never from Rect: a native rect that cannot be read comes back as 0
+            // and would collapse the list to nothing.
+            _list.SetSize(_width - 20f, Math.Max(_height, content));
             _scroll.SetMaxScrollOffset(Math.Max(0f, content - _height));
             _scroll.SetScrollOffset(0f);
             _scroll.UpdateContentBounds();
