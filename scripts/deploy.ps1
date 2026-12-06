@@ -3,14 +3,18 @@
   Builds All The Commands, stages a Waypoint-style package and installs it into LocalExile.
 
 .EXAMPLE
-  ./scripts/deploy.ps1                         # build + validate + install into D:\LocalExile-src
+  ./scripts/deploy.ps1                         # build + validate + install into D:\LocalExile-src, then restart the game
+  ./scripts/deploy.ps1 -NoRestart              # install without touching the running game
   ./scripts/deploy.ps1 -AuditOnly              # build + validate, show what would be installed
   ./scripts/deploy.ps1 -LocalExileRoot E:\LE   # different install
 #>
 param(
     [string]$LocalExileRoot = 'D:\LocalExile-src',
     [string]$LeceRoot = (Join-Path $PSScriptRoot '..\..\LocalExile-ClientExtender'),
-    [switch]$AuditOnly
+    [switch]$AuditOnly,
+    # The server half hot-reloads by itself; only the game client has to restart to pick up .ui/DLL changes.
+    [switch]$NoRestart,
+    [string]$PatchingServer = '127.0.0.1:12995'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -64,3 +68,21 @@ if ($AuditOnly) { $installArgs += '--audit-only' }
 Write-Host "==> $(if ($AuditOnly) { 'Auditing' } else { 'Installing' }) into $LocalExileRoot" -ForegroundColor Cyan
 dotnet (Join-Path $repo "tools\Installer\bin\$cfg\$tfm\atc-install.dll") @installArgs
 if ($LASTEXITCODE -ne 0) { throw 'Install failed.' }
+
+if ($AuditOnly -or $NoRestart) { return }
+
+Write-Host '==> Restarting the game client' -ForegroundColor Cyan
+$client = Join-Path $LocalExileRoot 'Client'
+$exe = Join-Path $client 'Game.patched.exe'
+$running = Get-CimInstance Win32_Process -Filter "Name = 'Game.patched.exe'" -ErrorAction SilentlyContinue
+foreach ($proc in $running) {
+    # Reuse the patching server the running game was started with.
+    if ($proc.CommandLine -match '--patching-server\s+(\S+)') { $PatchingServer = $Matches[1] }
+    Stop-Process -Id $proc.ProcessId -Force
+}
+if ($running) { Wait-Process -Id $running.ProcessId -Timeout 15 -ErrorAction SilentlyContinue }
+
+# Same log Waypoint uses, so logs/nativemods-shim.log keeps reporting UI load errors.
+$env:LECE_LOG_PATH = Join-Path $LocalExileRoot 'logs/nativemods-shim.log'
+$game = Start-Process -FilePath $exe -ArgumentList '--patching-server', $PatchingServer -WorkingDirectory $client -PassThru
+Write-Host "    started Game.patched.exe (PID $($game.Id), patching server $PatchingServer)"

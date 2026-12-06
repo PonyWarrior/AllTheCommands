@@ -24,8 +24,11 @@ scripts/deploy.ps1        build + walidacja + instalacja
 
 ```powershell
 ./scripts/deploy.ps1 -AuditOnly   # sam build i walidacja, bez zmian w grze
-./scripts/deploy.ps1              # instalacja do D:\LocalExile-src (instalacja z włączonym LECE)
+./scripts/deploy.ps1              # instalacja do D:\LocalExile-src (instalacja z włączonym LECE) + restart gry
+./scripts/deploy.ps1 -NoRestart   # instalacja bez zamykania gry
 ```
+
+Serwer przeładowuje moda sam (hot reload), więc skrypt restartuje tylko klienta (`Game.patched.exe`) z tym samym `--patching-server`, co działająca gra.
 
 W grze okno otwiera się przyciskiem **Commands** (HUD, prawy górny róg) albo klawiszem **Insert**.
 
