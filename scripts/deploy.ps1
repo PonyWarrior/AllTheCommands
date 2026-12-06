@@ -3,12 +3,12 @@
   Builds All The Commands, stages a Waypoint-style package and installs it into LocalExile.
 
 .EXAMPLE
-  ./scripts/deploy.ps1                         # build + validate + install into D:\LocalExile
+  ./scripts/deploy.ps1                         # build + validate + install into D:\LocalExile-src
   ./scripts/deploy.ps1 -AuditOnly              # build + validate, show what would be installed
   ./scripts/deploy.ps1 -LocalExileRoot E:\LE   # different install
 #>
 param(
-    [string]$LocalExileRoot = 'D:\LocalExile',
+    [string]$LocalExileRoot = 'D:\LocalExile-src',
     [string]$LeceRoot = (Join-Path $PSScriptRoot '..\..\LocalExile-ClientExtender'),
     [switch]$AuditOnly
 )

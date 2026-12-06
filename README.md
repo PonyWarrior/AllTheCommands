@@ -24,7 +24,7 @@ scripts/deploy.ps1        build + walidacja + instalacja
 
 ```powershell
 ./scripts/deploy.ps1 -AuditOnly   # sam build i walidacja, bez zmian w grze
-./scripts/deploy.ps1              # instalacja do D:\LocalExile
+./scripts/deploy.ps1              # instalacja do D:\LocalExile-src (instalacja z włączonym LECE)
 ```
 
 W grze okno otwiera się przyciskiem **All The Commands** (HUD, prawy górny róg) albo klawiszem **Insert**.
