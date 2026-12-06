@@ -1,36 +1,43 @@
 // All The Commands - one row of a ScrollingList, loaded once per row into the row's own frame.
-// A Label made in code has no font and draws nothing, so rows come from this .ui. The row is a BasicButton so a click
-// selects it; row_highlight is shown on the selected row.
+// A Label made in code has no font and draws nothing, so rows come from this .ui. row_button takes the click (it is
+// not the root: a window's root is merged into the window, so code could not find it); row_highlight marks the
+// selected row.
 
 <DEFINITIONS>
 
-begin BasicButton
+begin Frame
 	id = row_root;
 	location = 0, 0;
-	size = 340, 30;
-	mouse_enabled = true;
+	size = 344, 30;
 	propagate_properties = false;
-	background_colour = argb( 0, 0, 0, 0 );
 
-	begin Frame
-		id = row_highlight;
-		location = 0, 1;
-		size = 340, 28;
-		visible = false;
-		mouse_enabled = false;
-		background_colour = argb( 150, 92, 52, 30 );
-		pixel_border_colour = rgb( 150, 112, 70 );
-	end
+	begin BasicButton
+		id = row_button;
+		location = 0, 0;
+		size = 344, 30;
+		mouse_enabled = true;
+		background_colour = argb( 0, 0, 0, 0 );
 
-	begin Label
-		id = row_label;
-		location = 6, 0;
-		size = 330, 30;
-		auto_size = false;
-		text_align = MiddleLeft;
-		font = Fonts.Normal;
-		foreground_colour = rgb( 214, 206, 190 );
-		mouse_enabled = false;
-		text = "";
+		begin Frame
+			id = row_highlight;
+			location = 0, 1;
+			size = 344, 28;
+			visible = false;
+			mouse_enabled = false;
+			background_colour = argb( 150, 92, 52, 30 );
+			pixel_border_colour = rgb( 150, 112, 70 );
+		end
+
+		begin Label
+			id = row_label;
+			location = 6, 0;
+			size = 334, 30;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.Normal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			text = "";
+		end
 	end
 end

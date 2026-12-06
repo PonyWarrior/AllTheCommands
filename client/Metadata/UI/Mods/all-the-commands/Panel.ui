@@ -87,7 +87,7 @@ begin Frame
 			begin Label
 				id = status_label;
 				location = 4, 0;
-				size = 560, 34;
+				size = 550, 34;
 				auto_size = false;
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormal;
@@ -97,8 +97,8 @@ begin Frame
 
 			begin Label
 				id = author_label;
-				location = 570, 0;
-				size = 190, 34;
+				location = 560, 0;
+				size = 276, 34;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -108,8 +108,8 @@ begin Frame
 
 			begin Label
 				id = hotkey_hint_label;
-				location = $inner - 380, 0;
-				size = 376, 34;
+				location = $inner - 304, 0;
+				size = 300, 34;
 				auto_size = false;
 				text_align = MiddleRight;
 				font = Fonts.SmallNormalSC;

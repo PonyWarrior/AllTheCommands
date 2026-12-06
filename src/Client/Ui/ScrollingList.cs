@@ -41,6 +41,7 @@ public sealed class ScrollingList : IDisposable
     private int _selected = -1;
     private float _lastOffset = -1f;
     private int _stableFrames;
+    private bool _warned;
 
     /// <summary>Raised with the clicked row index (never a header).</summary>
     public event Action<int>? RowSelected;
@@ -83,9 +84,15 @@ public sealed class ScrollingList : IDisposable
 
             string windowId = $"{_idPrefix}_rowwin_{serial}";
             IUiWindow window = ui.CreateWindowInto(frame, _rowUi, windowId);
-            IButton? button = window.Find<IButton>("row_root");
+            IButton? button = window.Find<IButton>("row_button");
             IUiControl? highlight = window.Find<IUiControl>("row_highlight");
+            window.SetSize(_rowWidth, Theme.RowHeight); // the window is the row_root frame
             button?.SetSize(_rowWidth, Theme.RowHeight);
+            if (button is null && !_warned)
+            {
+                _warned = true;
+                _context.Logger.Warn($"{_rowUi} has no row_button; list rows cannot be clicked.");
+            }
             highlight?.SetSize(_rowWidth, Theme.RowHeight - 2f);
             if (window.Find<ILabel>("row_label") is { } label)
             {
