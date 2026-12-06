@@ -190,6 +190,7 @@ public sealed class CommandDetailView : IDisposable
 
     private void OnInputChanged(int index, string text)
     {
+        _slots[index].LastText = text;
         if (_slots[index].Suppress) return;
         Disarm();
         if (_entry is { } entry && index < entry.Params.Count && entry.Params[index].Kind == ParamKind.Lookup)
@@ -261,7 +262,7 @@ public sealed class CommandDetailView : IDisposable
             }
             else
             {
-                values.Add(_slots[i].Input.Text);
+                values.Add(_slots[i].CurrentText(_context.Logger, entry.Name, i));
             }
         }
 
@@ -389,11 +390,26 @@ public sealed class CommandDetailView : IDisposable
         public IComboBox Combo { get; } = combo;
         public bool Suppress { get; private set; }
 
+        /// <summary>The text last reported by the box's TextChanged event.</summary>
+        public string LastText { get; set; } = string.Empty;
+
         public void SetTextSilently(string text)
         {
             Suppress = true;
+            LastText = text;
             try { Input.Text = text; }
             finally { Suppress = false; }
+        }
+
+        /// <summary>
+        /// The box's text: read from the game, or, when that read comes back empty but the player typed something,
+        /// the text the last TextChanged event carried. Both are logged, to find out which one is wrong.
+        /// </summary>
+        public string CurrentText(IModLogger logger, string command, int slot)
+        {
+            string read = Input.Text;
+            logger.Info($"[exec] /{command} param {slot}: read='{read}' changed='{LastText}' box=#{Input.NativeHandle:X}");
+            return read.Length > 0 ? read : LastText;
         }
     }
 }
