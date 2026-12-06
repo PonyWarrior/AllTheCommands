@@ -101,8 +101,8 @@ begin Frame
 
 		begin Frame
 			id = list_host;
-			location = 6, 6;
-			size = 388, 548;
+			location = 6, 10;
+			size = 388, 540;
 		end
 	end
 
@@ -459,8 +459,8 @@ begin Frame
 
 			begin Frame
 				id = suggestions_host;
-				location = 4, 4;
-				size = 272, 272;
+				location = 4, 5;
+				size = 272, 270;
 			end
 		end
 

@@ -32,6 +32,8 @@ public sealed class ScrollingList : IDisposable
     private int _serial;
     private int _selected = -1;
     private bool _suppress;
+    private float _lastOffset = -1f;
+    private int _stableFrames;
 
     /// <summary>Raised with the selected row index (never a header).</summary>
     public event Action<int>? RowSelected;
@@ -123,13 +125,33 @@ public sealed class ScrollingList : IDisposable
         return $"rows={_rows.Count} items={_list.ItemCount} scroll=[{C(_scroll)}] content=[{C(_scroll.ContentContainer)}] list=[{C(_list)}] first=[{first}] maxScroll={_scroll.MaxScrollOffset:0}";
     }
 
+    /// <summary>
+    /// Call every frame. Once the scroll position has stopped moving it is snapped to a whole row, so no row is ever
+    /// shown cut in half at the top or bottom edge (the list's height is a whole number of rows too).
+    /// </summary>
+    public void OnFrame()
+    {
+        float offset = _scroll.ScrollOffset;
+        if (Math.Abs(offset - _lastOffset) > 0.01f)
+        {
+            _lastOffset = offset;
+            _stableFrames = 0;
+            return;
+        }
+        if (++_stableFrames != 3) return;
+
+        float snapped = Math.Clamp(MathF.Round(offset / Theme.RowHeight) * Theme.RowHeight, 0f, _scroll.MaxScrollOffset);
+        if (Math.Abs(snapped - offset) > 0.5f)
+            _scroll.SetScrollOffset(snapped);
+    }
+
     /// <summary>Scrolls so the row is visible.</summary>
     public void ScrollTo(int index)
     {
         if (index < 0 || index >= _rows.Count) return;
         float top = index * Theme.RowHeight;
         if (top < _scroll.ScrollOffset || top + Theme.RowHeight > _scroll.ScrollOffset + _height)
-            _scroll.SetScrollOffset(Math.Max(0f, top - _height / 3f));
+            _scroll.SetScrollOffset(Math.Max(0f, MathF.Floor((top - _height / 3f) / Theme.RowHeight) * Theme.RowHeight));
     }
 
     private void OnSelectionChanged(int index)

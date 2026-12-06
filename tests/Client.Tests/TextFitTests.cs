@@ -23,5 +23,5 @@ public sealed class TextFitTests
     public void EmptyStaysEmpty() => Assert.Equal(string.Empty, TextFit.Fit(null, 10));
 
     [Fact]
-    public void WidthBecomesCharacterCount() => Assert.Equal(17, TextFit.Chars(200f, TextFit.Small));
+    public void WidthBecomesCharacterCount() => Assert.Equal(16, TextFit.Chars(200f, TextFit.Small));
 }

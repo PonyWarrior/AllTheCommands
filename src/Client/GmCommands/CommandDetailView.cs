@@ -21,7 +21,7 @@ public sealed class CommandDetailView : IDisposable
     private const float ParamHintWidth = 200f;
     private const float ParamInputWidth = 370f;
     private const float SuggestionsWidth = 272f;
-    private const float SuggestionsHeight = 272f;
+    private const float SuggestionsHeight = 9 * Theme.RowHeight;
     private const float SuggestionsCaptionWidth = 276f;
     private const float ResultWidth = 400f;
     private static readonly int DescriptionWidth = TextFit.Chars(TextWidth, TextFit.Normal);
@@ -170,6 +170,7 @@ public sealed class CommandDetailView : IDisposable
 
     public void OnFrame(float deltaSeconds)
     {
+        _suggestions.OnFrame();
         if (_armed)
         {
             _confirmRemaining -= deltaSeconds;

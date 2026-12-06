@@ -103,7 +103,7 @@ public sealed class GmCommandsTab : ITabPage
         _category.SelectionChanged += _ => Refilter();
 
         IUiControl listHost = _layout.Require<IUiControl>("list_host");
-        _list = new ScrollingList(_context, listHost, "atc_cmd", 388f, 548f);
+        _list = new ScrollingList(_context, listHost, "atc_cmd", 388f, 18 * Theme.RowHeight);
         _list.RowSelected += OnRowSelected;
 
         _detail = new CommandDetailView(_context, _client, _main, _layout.Require<IUiControl>("detail_panel"));
@@ -130,6 +130,7 @@ public sealed class GmCommandsTab : ITabPage
     {
         _client.OnFrame(deltaSeconds);
         _detail?.OnFrame(deltaSeconds);
+        _list?.OnFrame();
         if (_searchDelay >= 0f)
         {
             _searchDelay -= deltaSeconds;
