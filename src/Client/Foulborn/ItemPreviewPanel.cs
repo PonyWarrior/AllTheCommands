@@ -14,10 +14,12 @@ namespace DualMod.AllTheCommands.Client.Foulborn;
 /// </summary>
 public sealed class ItemPreviewPanel : IDisposable
 {
-    private const float ListWidth = 512f;
+    private const float ListWidth = 480f;
     private static readonly string[] Rarities = ["Rare", "Magic", "Normal"];
 
     private readonly IClientContext _context;
+    private readonly ILabel? _volatileCaption;
+    private readonly IUiControl? _volatileButton;
     private readonly ScrollingList _list;
     private readonly ILabel? _name, _base, _props, _flags, _status, _corruptCaption, _generateCaption;
     private readonly PolledTextBox _itemLevel, _quality;
@@ -30,6 +32,7 @@ public sealed class ItemPreviewPanel : IDisposable
     public event Action? RefreshClicked;
     public event Action? ResetClicked;
     public event Action? CorruptToggled;
+    public event Action? VolatileToggled;
     /// <summary>The player applied an item level and quality (already parsed).</summary>
     public event Action<int, int>? PropertiesApplied;
     public event Action<string>? RarityChanged;
@@ -43,6 +46,8 @@ public sealed class ItemPreviewPanel : IDisposable
         _flags = layout.Find<ILabel>("preview_flags");
         _status = layout.Find<ILabel>("preview_status");
         _corruptCaption = UiBits.CaptionOf(layout, "corrupt_button");
+        _volatileCaption = UiBits.CaptionOf(layout, "volatile_button");
+        _volatileButton = layout.Find<IUiControl>("volatile_button");
         _generateCaption = UiBits.CaptionOf(layout, "generate_button");
         _rarityHost = layout.Find<IUiControl>("rarity_host");
 
@@ -50,7 +55,7 @@ public sealed class ItemPreviewPanel : IDisposable
         _quality = new PolledTextBox(layout.Require<ITextBox>("quality_box"), 2, delay: 0.8f);
         _itemLevel.Settled += _ => ApplyProperties();
         _quality.Settled += _ => ApplyProperties();
-        _rarity = UiBits.Combo(context.Game.Ui, layout.Require<IUiControl>("rarity_host"), "atc_fb_rarity_combo", 110f, 30f, Rarities);
+        _rarity = UiBits.Combo(context.Game.Ui, layout.Require<IUiControl>("rarity_host"), "atc_fb_rarity_combo", 230f, 30f, Rarities);
         _rarity.SelectionChanged += _ => RarityChanged?.Invoke((_rarity.SelectedText ?? "Rare").ToLowerInvariant());
 
         void On(string id, Action action)
@@ -61,13 +66,14 @@ public sealed class ItemPreviewPanel : IDisposable
         On("preview_refresh_button", () => RefreshClicked?.Invoke());
         On("reset_button", () => ResetClicked?.Invoke());
         On("corrupt_button", () => CorruptToggled?.Invoke());
+        On("volatile_button", () => VolatileToggled?.Invoke());
         On("apply_props_button", ApplyProperties);
 
         // The whole item as one native tooltip, in the game's unique/rare frame, over the name plate.
         if (layout.Find<IUiControl>("preview_header") is { } header)
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(header, () => _preview is null ? null : WholeTooltip(_preview)));
 
-        _list = new ScrollingList(context, layout.Require<IUiControl>("preview_list_host"), "atc_fb_prev", ListWidth, 14 * Theme.RowHeight, small: true);
+        _list = new ScrollingList(context, layout.Require<IUiControl>("preview_list_host"), "atc_fb_prev", ListWidth, 12 * Theme.RowHeight, small: true);
         Clear("Choose a unique or a base to begin.");
     }
 
@@ -79,7 +85,13 @@ public sealed class ItemPreviewPanel : IDisposable
         if (_rarityHost is not null) _rarityHost.Visible = draft.Mode == FoulbornMode.Base;
         int rarity = Array.FindIndex(Rarities, r => r.Equals(draft.Rarity, StringComparison.OrdinalIgnoreCase));
         if (rarity >= 0 && _rarity.SelectedIndex != rarity) _rarity.SelectedIndex = rarity;
+        if (_volatileButton is not null) _volatileButton.Visible = draft.Mode == FoulbornMode.Unique;
         if (_corruptCaption is not null) _corruptCaption.Text = draft.Corrupted ? "Corrupted: yes" : "Corrupted: no";
+        if (_volatileCaption is not null)
+        {
+            _volatileCaption.Text = draft.Volatile ? "Volatile: on" : "Volatile: off";
+            _volatileCaption.ForegroundColor = draft.Volatile ? FoulbornColours.Corrupted : Theme.Text;
+        }
     }
 
     public void SetGenerating(bool busy)
@@ -87,31 +99,31 @@ public sealed class ItemPreviewPanel : IDisposable
         if (_generateCaption is not null) _generateCaption.Text = busy ? "GENERATING..." : "GENERATE ITEM";
     }
 
-    public void Status(string text, string colour) => UiBits.Set(_status, text, 500f, TextFit.Small, colour);
+    public void Status(string text, string colour) => UiBits.Set(_status, text, 468f, TextFit.Small, colour);
 
     /// <summary>The item exactly as the server built it.</summary>
     public void Show(FbItemPreview preview)
     {
         _preview = preview;
         string rarityColour = FoulbornColours.ForRarity(preview.Rarity);
-        UiBits.Set(_name, Title(preview), 500f, TextFit.Normal * 1.3f, rarityColour);
-        UiBits.Set(_base, preview.BaseName, 500f, TextFit.Normal, rarityColour);
+        UiBits.Set(_name, Title(preview), 468f, TextFit.Normal * 1.3f, rarityColour);
+        UiBits.Set(_base, preview.BaseName, 468f, TextFit.Normal, rarityColour);
         string quality = preview.Quality > 0 ? $" | Quality +{preview.Quality}%" : "";
-        UiBits.Set(_props, $"Item Level {preview.ItemLevel}{quality}", 500f, TextFit.Small, FoulbornColours.Property);
+        UiBits.Set(_props, $"Item Level {preview.ItemLevel}{quality}", 468f, TextFit.Small, FoulbornColours.Property);
         var flags = new List<string>();
         if (preview.Foulborn) flags.Add("Foulborn");
         if (preview.Fractured > 0) flags.Add($"{preview.Fractured} fractured");
         if (preview.Corrupted) flags.Add("Corrupted");
-        UiBits.Set(_flags, string.Join("  -  ", flags), 500f, TextFit.SmallCaps,
+        UiBits.Set(_flags, string.Join("  -  ", flags), 468f, TextFit.SmallCaps,
             preview.Corrupted && !preview.Foulborn ? FoulbornColours.Corrupted : FoulbornColours.Mutated);
 
         var rows = new List<ListRow>();
         foreach (FbPreviewLine line in preview.Implicits)
-            rows.Add(Row(line));
+            rows.AddRange(Rows(line));
         if (preview.Implicits.Count > 0 && preview.Explicits.Count > 0)
-            rows.Add(new ListRow("--------------------------------------------", Theme.TextFaint, Selectable: false));
+            rows.Add(new ListRow(new string('-', Math.Min(44, _list.RowChars)), Theme.TextFaint, Selectable: false));
         foreach (FbPreviewLine line in preview.Explicits)
-            rows.Add(Row(line));
+            rows.AddRange(Rows(line));
         if (preview.Corrupted)
             rows.Add(new ListRow("Corrupted", FoulbornColours.Corrupted, Selectable: false));
         if (rows.Count == 0) rows.Add(new ListRow("No modifiers", Theme.TextFaint, Selectable: false));
@@ -122,19 +134,20 @@ public sealed class ItemPreviewPanel : IDisposable
     public void ShowErrors(IReadOnlyList<string> errors)
     {
         _preview = null;
-        UiBits.Set(_flags, "This item cannot be made as it is", 500f, TextFit.SmallCaps, Theme.Error);
-        _list.SetRows([.. errors.Select(e => new ListRow(e, Theme.Error, Selectable: false,
-            Tooltip: () => TooltipContent.FromLines("Not allowed", [new TooltipLine(e, Theme.Text)])))]);
+        UiBits.Set(_flags, "This item cannot be made as it is", 468f, TextFit.SmallCaps, Theme.Error);
+        // Each reason wrapped over as many rows as it needs, so none is cut.
+        _list.SetRows([.. errors.SelectMany(e => TextFit.Wrap(e, _list.RowChars).Select(part => new ListRow(part, Theme.Error, Selectable: false,
+            Tooltip: () => TooltipContent.FromLines("Not allowed", [new TooltipLine(e, Theme.Text)]))))]);
     }
 
     public void Clear(string message)
     {
         _preview = null;
-        UiBits.Set(_name, "", 500f, TextFit.Normal);
-        UiBits.Set(_base, "", 500f, TextFit.Normal);
-        UiBits.Set(_props, "", 500f, TextFit.Small);
-        UiBits.Set(_flags, "", 500f, TextFit.Small);
-        _list.SetRows([new ListRow(message, Theme.TextFaint, Selectable: false)]);
+        UiBits.Set(_name, "", 468f, TextFit.Normal);
+        UiBits.Set(_base, "", 468f, TextFit.Normal);
+        UiBits.Set(_props, "", 468f, TextFit.Small);
+        UiBits.Set(_flags, "", 468f, TextFit.Small);
+        _list.SetRows([.. TextFit.Wrap(message, _list.RowChars).Select(part => new ListRow(part, Theme.TextFaint, Selectable: false))]);
     }
 
     public void OnFrame(float deltaSeconds)
@@ -163,15 +176,17 @@ public sealed class ItemPreviewPanel : IDisposable
     private static string Title(FbItemPreview preview) =>
         preview.Foulborn && preview.Rarity == "unique" ? $"Foulborn {preview.Name}" : preview.Name;
 
-    private static ListRow Row(FbPreviewLine line) =>
-        new(line.Text, FoulbornColours.ForKind(line.Kind), Selectable: false,
-            Tooltip: () => TooltipContent.FromLines(KindName(line.Kind), [new TooltipLine(line.Text, FoulbornColours.ForKind(line.Kind))]));
+    /// <summary>One modifier line of the item, wrapped over as many rows as it needs (the preview cuts nothing).</summary>
+    private IEnumerable<ListRow> Rows(FbPreviewLine line) =>
+        TextFit.Wrap(line.Text, _list.RowChars).Select(part => new ListRow(part, FoulbornColours.ForKind(line.Kind), Selectable: false,
+            Tooltip: () => TooltipContent.FromLines(KindName(line.Kind), [new TooltipLine(line.Text, FoulbornColours.ForKind(line.Kind))])));
 
     private static string KindName(string kind) => kind switch
     {
         "mutated" => "Foulborn (mutated) modifier",
         "fractured" => "Fractured modifier",
         "empowered" => "Empowered modifier",
+        "volatile" => "Changed by the Volatile Vaal Orb (past its roll)",
         "unique_implicit" => "Unique implicit",
         "implicit" => "Implicit modifier",
         "enchant" => "Enchantment",
@@ -207,6 +222,7 @@ public sealed class ItemPreviewPanel : IDisposable
         RefreshClicked = null;
         ResetClicked = null;
         CorruptToggled = null;
+        VolatileToggled = null;
         PropertiesApplied = null;
         RarityChanged = null;
         _list.Dispose();

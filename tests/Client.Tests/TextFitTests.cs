@@ -24,4 +24,12 @@ public sealed class TextFitTests
 
     [Fact]
     public void WidthBecomesCharacterCount() => Assert.Equal(16, TextFit.Chars(200f, TextFit.Small));
+
+    [Fact]
+    public void Wrap_breaks_at_spaces_and_cuts_long_words()
+    {
+        Assert.Equal(["Adds 10 to 20", "Physical Damage"], TextFit.Wrap("Adds 10 to 20 Physical Damage", 15));
+        Assert.Equal(["abcdef", "ghij"], TextFit.Wrap("abcdefghij", 6));
+        Assert.Empty(TextFit.Wrap("  ", 10));
+    }
 }

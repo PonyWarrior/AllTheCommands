@@ -55,7 +55,7 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
         _serverMod.AttachRolls(new UniqueRollsGatewayHost(
             connectionId => host.TryGetPlayer(connectionId, out object? obj) && obj is Player p && !p.Closed ? p : null,
             mod.Log));
-        mod.Log("Loaded 'all-the-commands' (GM Commands window bridge, Foulborn Creator).");
+        mod.Log("Loaded 'all-the-commands' (GM Commands window bridge, Item Creator).");
     }
 
     public void Dispose()

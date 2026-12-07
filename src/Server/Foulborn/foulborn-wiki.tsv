@@ -1,0 +1,369 @@
+# Which original modifier each Foulborn (MutatedUnique*) modifier replaces. The game files do not say (Mods has no link
+# between the two); this is the table of https://www.poewiki.net/wiki/Foulborn_unique_item (PoE Wiki, CC BY-NC-SA 3.0),
+# read on 2026-12-07. Columns: kind (current / mirage: not from the Genesis Tree / legacy: no longer generated), unique,
+# original modifier, Foulborn modifier. Lines of one modifier are joined with " | ". Numbers do not matter for matching.
+# Changed from the wiki to the 3.29 client's wording (the wiki's text no longer matches the game's): Ylfeban's
+# Trickery's and The Embalmer's (legacy) Foulborn modifiers.
+current	Voll's Devotion	30% reduced Power Charge Duration	Gain a Power Charge every Second if you haven't lost Power Charges Recently
+current	Voll's Devotion	30% reduced Endurance Charge Duration	Lose all Power Charges on reaching Maximum Power Charges
+current	Warped Timepiece	(10-15)% increased Movement Speed	(20-30)% increased Temporal Chains Curse Effect
+current	The Aylardex	+(30-50) to maximum Life	Eldritch Battery
+current	Xoph's Heart	Nearby Enemies are Covered in Ash	Nearby Enemies are Debilitated
+current	Xoph's Heart	+(20-40)% to Fire Resistance	(5-15)% of Physical Damage from Hits taken as Fire Damage
+current	Xoph's Blood	+(20-40)% to Fire Resistance	(5-15)% of Physical Damage from Hits taken as Fire Damage
+current	Xoph's Blood	Avatar of Fire	Elemental Overload
+current	The Halcyon	60% increased Damage if you've Frozen an Enemy Recently	Cannot be Frozen
+current	The Halcyon	+(35-40)% to Cold Resistance	(5-15)% of Physical Damage from Hits taken as Cold Damage
+current	The Pandemonius	+(35-40)% to Cold Resistance	(5-15)% of Physical Damage from Hits taken as Cold Damage
+current	The Pandemonius	(20-30)% increased Cold Damage	Cannot be Chilled
+current	Voice of the Storm	Lightning Damage with Non-Critical Strikes is Lucky	Damage of Enemies Hitting you is Unlucky
+current	Voice of the Storm	(10-20)% increased maximum Mana	+3% to maximum Lightning Resistance
+current	Choir of the Storm	(10-20)% increased maximum Mana	+3% to maximum Lightning Resistance
+current	Choir of the Storm	Critical Strike Chance is increased by Overcapped Lightning Resistance	Mana is increased by 1% per 4% Overcapped Lightning Resistance
+current	Eye of Chayula	20% reduced maximum Life	20% reduced maximum Mana
+current	Eye of Chayula	30% increased Rarity of Items found	20% increased Quantity of Gold Dropped by Slain Enemies
+current	Presence of Chayula	20% of Maximum Life Converted to Energy Shield	Recoup Energy Shield instead of Life
+current	Presence of Chayula	+60% to Chaos Resistance	50% of Chaos Damage taken Recouped as Life
+current	Maligaro's Restraint	Adds 1 to (30-50) Lightning Damage to Attacks	40% of Lightning Damage Converted to Chaos Damage
+current	Belt of the Deceiver	You take 30% reduced Extra Damage from Critical Strikes	20% reduced Effect of Curses on you
+current	Belt of the Deceiver	Nearby Enemies are Intimidated	Nearby Enemies are Unnerved
+current	Dyadian Dawn	Ignites you inflict with Attacks deal Damage 35% faster	All Damage can Ignite
+current	Dyadian Dawn	1% of Attack Damage Leeched as Life against Chilled Enemies	Recover 2% of Life when you Chill a non-Chilled Enemy
+current	Umbilicus Immortalis	Regenerate 2% of Life per second	Flasks gain a Charge every 3 seconds
+current	Umbilicus Immortalis	Flasks do not apply to you	100% increased Flask Charges used
+current	Soul Tether	Gain (4-6)% of Maximum Life as Extra Maximum Energy Shield	(8-12)% of Leech is Instant
+current	Soul Tether	Immortal Ambition	Everlasting Sacrifice
+current	Meginord's Girdle	25% increased Flask Life Recovery rate	(5-15)% increased Strength
+current	Headhunter	(20-30)% increased Damage with Hits against Rare monsters	Culling Strike
+current	Headhunter	When you Kill a Rare monster, you gain its Modifiers for 60 seconds	Eat a Soul when you Hit a Rare or Unique Enemy, no more than once every 0.25 seconds
+current	The Snowblind Grace	(80-100)% increased Evasion Rating	+6 to Evasion Rating per 10 Player Maximum Life
+current	The Snowblind Grace	50% increased Arctic Armour Buff Effect	Purity of Ice has no Reservation
+current	The Perfect Form	(150-200)% increased Evasion Rating	+8 to Evasion Rating per 10 Player Maximum Life
+current	The Perfect Form	Acrobatics	Ghost Dance
+current	Ashrend	(75-150)% increased Physical Damage with Ranged Weapons	(75-150)% increased Melee Fire Damage
+current	Bronn's Lithe	10% increased Attack Speed	(20-40)% increased Cooldown Recovery Rate of Movement Skills
+current	Queen of the Forest	25% reduced Movement Speed	25% increased Damage taken
+current	Queen of the Forest	1% increased Movement Speed per 600 Evasion Rating, up to 75%	1% increased Projectile Speed per 600 Evasion Rating, up to 75%
+current	Kintsugi	100% increased Evasion Rating if you have been Hit Recently	+(20-30)% chance to Suppress Spell Damage if you've Suppressed Spell Damage Recently
+current	Kintsugi	35% less Damage taken if you have not been Hit Recently	Prevent +35% of Suppressed Spell Damage if you have not Suppressed Spell Damage Recently
+current	Carcass Jack	(40-50)% increased Area Damage	(15-30)% increased Effect of Non-Curse Auras from your Skills on Enemies
+current	Carcass Jack	(40-50)% increased Area of Effect	Socketed Gems are Supported by Level 20 Intensify
+current	Cloak of Defiance	+(100-150) to maximum Mana	Eldritch Battery
+current	Cloak of Defiance	(300-400)% increased Evasion and Energy Shield	Gain (15-20)% of Maximum Mana as Extra Maximum Energy Shield
+current	Victario's Influence	(20-40)% increased Area of Effect of Aura Skills	Non-Curse Aura Skills have (40-80)% increased Duration
+current	The Coming Calamity	Mana Reservation of Herald Skills is always 45%	(80-100)% increased Effect of Herald Buffs on you
+current	The Coming Calamity	35% chance to avoid being Stunned for each Herald Buff affecting you	Lone Messenger
+current	Skin of the Loyal	+1 to Level of Socketed Gems	+20% to Quality of Socketed Gems
+current	Skin of the Loyal	100% increased Global Defences	50% increased Elemental and Chaos Resistances
+current	Skin of the Lords	100% increased Global Defences	50% increased Elemental and Chaos Resistances
+current	Skin of the Lords	+2 to Level of Socketed Gems	+30% to Quality of Socketed Gems
+current	Dialla's Malefaction	Gems Socketed in Blue Sockets gain 100% increased Experience	Ignore Attribute Requirements of Gems Socketed in Blue Sockets
+current	Dialla's Malefaction	Gems Socketed always have the Quality bonus from Socket Colour	+1 to Level of Socketed Gems
+current	Ghostwrithe	+50% to Chaos Resistance	50% of Chaos Damage taken Recouped as Life
+current	Ghostwrithe	50% of Maximum Life Converted to Energy Shield	Your Maximum Energy Shield is Equal to 35% of Your Maximum Life
+current	Cloak of Flame	(40-75)% increased Ignite Duration on Enemies	(50-100)% increased Damage while Ignited
+current	Cloak of Flame	+(50-75)% to Fire Resistance	(5-7)% of Fire Damage Leeched as Life
+current	The Covenant	Skills gain a Base Life Cost equal to 100% of Base Mana Cost	Blood Magic
+current	Soul Mantle	Socketed Gems are Supported by Level 20 Spell Totem	Socketed Gems are Supported by Level 20 Flamewood
+current	Vis Mortis	Minions gain (15-20)% of Elemental Damage as Extra Chaos Damage	Minions have Unholy Might
+current	Bramblejack	+(30-60) to maximum Life	+(500-800) to Armour
+current	Solaris Lorica	-(40-30) Chaos Damage taken	25% of Elemental Damage from Hits taken as Chaos Damage
+current	Greed's Embrace	100% increased Rarity of Items found	5% increased Experience gain
+current	Lioneye's Vision	Socketed Gems are Supported by Level 15 Pierce	25% chance to avoid Projectiles
+current	The Brass Dome	Strength provides no bonus to Maximum Life	Gain no inherent bonuses from Strength
+current	The Brass Dome	+(1-5)% to all maximum Elemental Resistances	Transcendence
+current	Cherrubim's Maleficence	100% increased total Recovery per second from Life Leech	20% of Physical Damage from Hits taken as Chaos Damage
+current	Gruthkul's Pelt	Your Spells are disabled	Your Warcries are disabled
+current	Gruthkul's Pelt	100% increased Global Physical Damage	100% increased Attack Damage
+current	Ambu's Charge	+15% to all Elemental Resistances	+1 to Maximum Endurance Charges
+current	Goldwyrm	(20-40)% increased Rarity of Items found	(20-30)% increased Quantity of Gold Dropped by Slain Enemies
+current	Victario's Flight	(10-20)% increased Movement Speed	(12-6)% increased Action Speed
+current	Skyforth	25% chance to gain a Power Charge on Critical Strike	+(3-5)% to Critical Strike Multiplier per Power Charge
+current	The Infinite Pursuit	Cannot be Stunned while Bleeding	Immune to Elemental Ailments while Bleeding
+current	The Infinite Pursuit	Moving while Bleeding doesn't cause you to take extra Damage	(50-100)% increased Armour while Bleeding
+current	The Red Trail	Gain a Frenzy Charge on Hit while Bleeding	Gain a Power Charge on Hit while Bleeding
+current	The Red Trail	10% additional Physical Damage Reduction while stationary	Gain an Endurance Charge each second while Stationary
+current	Darkray Vectors	10% increased Evasion Rating per Frenzy Charge	(4-8)% increased Accuracy Rating per Frenzy Charge
+current	Alberon's Warpath	(15-18)% increased Strength	(15-18)% increased Intelligence
+current	Null's Inclination	Trigger Socketed Minion Spells on Kill with this Weapon | Minion Spells Triggered by this Item have a 0.25 second Cooldown with 5 Uses	Socketed Gems are Supported by Level 20 Summon Phantasm
+current	Null's Inclination	Adds (50-80) to (130-180) Chaos Damage	Minions deal (25-35) to (50-65) additional Chaos Damage
+current	Null's Inclination	+(7-11)% to Chaos Resistance	An Enemy Writhing Worm spawns every 2 seconds
+current	Xoph's Inception	Projectiles Pierce all Burning Enemies	Socketed Gems are Supported by Level 20 Returning Projectiles
+current	Xoph's Inception	Gain 20% of Physical Damage as Extra Fire Damage	Ignites you inflict deal Damage (20-40)% faster
+current	Xoph's Nurture	50% of Physical Damage Converted to Fire Damage	All Damage can Ignite
+current	Xoph's Nurture	Socketed Gems are Supported by Level 20 Ignite Proliferation	Socketed Gems are Supported by Level 30 Immolate
+current	Quill Rain	(50-100)% increased Projectile Speed	(40-60)% increased Area of Effect
+current	Quill Rain	Grants 2 Mana per Enemy Hit	Insufficient Mana doesn't prevent your Bow Attacks
+current	Chin Sol	50% more Damage with Arrow Hits at Close Range	50% more Damage with Arrow Hits not at Close Range
+current	Chin Sol	Bow Knockback at Close Range	Projectiles Pierce all nearby Targets
+current	Rive	25% chance to cause Bleeding on Hit	25% chance to Crush on Hit
+current	Rive	1% increased Bleeding Duration per 12 Intelligence	Physical Skills have 1% increased Duration per 12 Intelligence
+current	Hand of Thought and Motion	5% increased Critical Strike Chance per 25 Intelligence	3% increased Accuracy Rating per 25 Intelligence
+current	Hand of Thought and Motion	Recover 1% of Life on Kill	(8-12)% increased Strength
+current	Hand of Wisdom and Action	1% increased Attack Speed per 25 Dexterity	+3% to Critical Strike Multiplier per 25 Dexterity
+current	Hand of Wisdom and Action	1% of Attack Damage Leeched as Life	(8-12)% increased Strength
+current	Al Dhih	(100-120)% increased Physical Damage	(100-120)% increased Chaos Damage
+current	The Consuming Dark	Your Chaos Damage has 60% chance to Poison Enemies	Your Chaos Damage can Ignite
+current	Song of the Sirens	Siren Worm Bait	Wombgift Bait
+current	Song of the Sirens	You can catch Exotic Fish	You can catch Foulborn Fish
+current	Reefbane	(30-40)% increased Cast Speed	(30-40)% chance to Ignore Stuns while Casting
+current	Reefbane	Thaumaturgical Lure	Otherworldly Lure
+current	Maligaro's Virtuosity	Your Critical Strike Multiplier is 300%	Your Action Speed is at least 90% of base value
+current	Maligaro's Virtuosity	50% increased Global Critical Strike Chance	50% increased Effect of non-Damaging Ailments you inflict with Critical Strikes
+current	Facebreaker	+30% to Global Critical Strike Multiplier	(20-30)% increased Area of Effect while Unarmed
+current	Snakebite	+(60-70) to maximum Life	+(100-130) to maximum Energy Shield
+current	Shadows and Dust	0.2% of Attack Damage Leeched as Mana	(20-30)% increased Blind Effect
+current	The Embalmer	Socketed Gems are Supported by Level 20 Vile Toxins	Poisons you inflict deal Damage (15-20)% faster
+current	Sadima's Touch	(5-15)% increased Rarity of Items found	(5-15)% increased Quantity of Gold Dropped by Slain Enemies
+current	Kalisa's Grace	Socketed Gems are Supported by Level 18 Faster Casting	Socketed Gems are Supported by Level 18 Focused Channelling
+current	Kalisa's Grace	Gain +2% to Critical Strike Chance for 2 seconds after Spending a total of 800 Mana	100% increased Mana Cost Efficiency for 2 seconds after Spending a total of 800 Mana
+current	Voidbringer	(125-150)% increased Spell Critical Strike Chance	(10-15)% increased Chaos Damage for each Corrupted Item Equipped
+current	Kaom's Spirit	+(20-30)% to Fire Resistance	Inherent Rage Loss starts 2 seconds later
+current	Flesh and Spirit	Recover 20% of Life on Rampage	Vaal Skills have (20-40)% increased Skill Effect Duration
+current	Wyrmsign	Socketed Gems are Supported by Level 5 Concentrated Effect	Socketed Gems are Supported by Level 5 Manaforged Arrows
+current	Shackles of the Wretched	(40-60)% increased Stun and Block Recovery	(-30-30)% increased Duration of Curses on you
+current	Null and Void	(20-40)% increased Mana Regeneration Rate	(15-25)% increased Life Regeneration rate
+current	Goldrim	+(30-40)% to all Elemental Resistances	+(50-75)% to Chaos Resistance
+current	Starkonja's Head	+(80-100) to maximum Life	+(100-200) to maximum Mana
+current	Alpha's Howl	16% increased Mana Reservation Efficiency of Skills	32% increased Life Reservation Efficiency of Skills
+current	Alpha's Howl	+2 to Level of Socketed Aura Gems	+2 to Level of Socketed Minion Gems
+current	Malachai's Simula	Spells have a 20% chance to deal Double Damage	Minions have 20% chance to deal Double Damage
+current	The Three Dragons	Your Lightning Damage can Freeze but not Shock	Your Chaos Damage can Freeze
+current	The Three Dragons	Your Cold Damage can Ignite but not Freeze or Chill	Your Chaos Damage can Ignite
+current	The Three Dragons	Your Fire Damage can Shock but not Ignite	Your Chaos Damage can Shock
+current	Crown of the Pale King	(0.4-0.8)% of Physical Attack Damage Leeched as Life	Retaliation Skills have (25-35)% increased Cooldown Recovery Rate
+current	Doedre's Scorn	+2 to Level of Socketed Curse Gems	Socketed Gems are Supported by Level 30 Impending Doom
+current	The Formless Flame	-30% to Fire Resistance	30% of Fire Damage from Hits taken as Physical Damage
+current	The Formless Flame	Armour is increased by Overcapped Fire Resistance	Totem Life is increased by their Overcapped Fire Resistance
+current	The Formless Inferno	-30% to Fire Resistance	30% of Fire Damage from Hits taken as Physical Damage
+current	The Formless Inferno	Socketed Gems are Supported by Level 30 Infernal Legion	Socketed Gems are Supported by Level 30 Minion Life
+current	Devoto's Devotion	20% increased Movement Speed	20% increased Attack Speed with Movement Skills
+current	Devoto's Devotion	+(50-65) to Dexterity	+(10-20)% chance to Suppress Spell Damage
+current	Deidbell	Skills which Exert an Attack have (20-40)% chance to not count that Attack	(20-35)% increased Warcry Buff Effect
+current	Deidbell	+(20-30) to Dexterity	(20-40)% increased Warcry Cooldown Recovery Rate
+current	Veil of the Night	(18-22)% increased Global Defences	50% increased maximum Life
+current	Kitava's Thirst	50% chance to Trigger Socketed Spells when you Spend at least 100 Mana on an Upfront Cost to Use or Trigger a Skill, with a 0.1 second Cooldown	50% chance to Trigger Socketed Spells when you Spend at least 200 Life on an Upfront Cost to Use or Trigger a Skill, with a 0.1 second Cooldown
+current	Voll's Vision	Regenerate 400 Life per second if no Equipped Items are Corrupted	(15-20)% of Life Regeneration also applies to Energy Shield if no Equipped Items are Corrupted
+current	Voll's Vision	(8-12)% increased Maximum Life if no Equipped Items are Corrupted	Gain (8-12)% of Maximum Life as Extra Maximum Energy Shield if no Equipped Items are Corrupted
+current	Might of the Meek	50% increased Effect of non-Keystone Passive Skills in Radius | Notable Passive Skills in Radius grant nothing	75% increased Effect of non-Keystone Passive Skills in Radius | Notable Passive Skills in Radius grant nothing | Radius: Medium
+current	Might of the Meek	50% increased Effect of non-Keystone Passive Skills in Radius | Notable Passive Skills in Radius grant nothing	100% increased Effect of non-Keystone Passive Skills in Radius | Notable Passive Skills in Radius grant nothing | Radius: Small
+current	Unnatural Instinct	Allocated Small Passive Skills in Radius grant nothing	Allocated Notable Passive Skills in Radius grant nothing
+current	Unnatural Instinct	Grants all bonuses of Unallocated Small Passive Skills in Radius	Grants all bonuses of Unallocated Notable Passive Skills in Radius
+current	Stormshroud	+(10-15)% to Lightning Resistance	(10-15)% increased Shock Duration on Enemies
+current	Stormshroud	Modifiers to Chance to Avoid being Shocked apply to all Elemental Ailments	(25-50)% increased Effect of Shock
+current	Firesong	Modifiers to Ignite Duration on you apply to all Elemental Ailments	(25-50)% increased Ignite Duration on Enemies
+current	Firesong	+(10-15)% to Fire Resistance	+(10-15)% to Fire Damage over Time Multiplier
+current	Witchbane	+(5-15) to Intelligence	Curse Skills have (10-15)% increased Skill Effect Duration
+current	Witchbane	When you Kill an Enemy Cursed with a Non-Aura Hex, become Immune to Curses for remaining Hex Duration	Cursed Enemies you or your Minions Kill have a (10-15)% chance to Explode, dealing a quarter of their maximum Life as Chaos Damage
+current	Ancestral Vision	+(5-10) to Dexterity	+(5-10)% chance to Suppress Spell Damage
+current	Ancestral Vision	Modifiers to Chance to Suppress Spell Damage also apply to Chance to Avoid Elemental Ailments at 50% of their Value	Modifiers to Chance to Suppress Spell Damage also apply to Chance to Defend with 200% of Armour at 50% of their Value
+current	Ancestral Vision	Modifiers to Chance to Suppress Spell Damage also apply to Chance to Avoid Elemental Ailments at 50% of their Value	Prevent +(3-5)% of Suppressed Spell Damage
+current	Inspired Learning	With 4 Notables Allocated in Radius, When you Kill a Rare monster, you gain 1 of its Modifiers for 20 seconds	If no Notables Allocated in Radius, When you Kill a Rare monster, you gain 1 of its Modifiers for 20 seconds | Radius: Large
+current	Inspired Learning	With 4 Notables Allocated in Radius, When you Kill a Rare monster, you gain 1 of its Modifiers for 20 seconds	With (8-12) Small Passives Allocated in Radius, When you Kill a Rare monster, you gain 1 of its Modifiers for 20 seconds
+current	Lioneye's Fall	Melee and Melee Weapon Type modifiers in Radius are Transformed to Bow Modifiers	Increases and Reductions to Evasion Rating in Radius are Transformed to apply to Armour
+current	Intuitive Leap	Passive Skills in Radius can be Allocated without being connected to your tree | Passage	Keystone Passive Skills in Radius can be Allocated without being connected to your tree | Passage | Radius: Massive
+current	The Red Dream	Passives granting Fire Resistance or all Elemental Resistances in Radius also grant an equal chance to gain an Endurance Charge on Kill	Passives granting Fire Resistance or all Elemental Resistances in Radius also grant increased Maximum Life at 50% of its value
+current	The Red Dream	Gain (6-10)% of Fire Damage as Extra Chaos Damage	+4% to Chaos Resistance per Endurance Charge
+current	The Red Nightmare	Gain (6-10)% of Fire Damage as Extra Chaos Damage	+4% to Chaos Resistance per Endurance Charge
+current	The Red Dream	Gain (6-10)% of Fire Damage as Extra Chaos Damage	Fire Damage with Hits is Lucky if you've Blocked an Attack Recently
+current	The Red Nightmare	Gain (6-10)% of Fire Damage as Extra Chaos Damage	Fire Damage with Hits is Lucky if you've Blocked an Attack Recently
+current	The Red Nightmare	Passives granting Fire Resistance or all Elemental Resistances in Radius also grant Chance to Block Attack Damage at 50% of its value	Passives granting Fire Resistance or all Elemental Resistances in Radius also grant Fire Damage Converted to Chaos Damage at 100% of its value
+current	The Green Dream	Passives granting Cold Resistance or all Elemental Resistances in Radius also grant an equal chance to gain a Frenzy Charge on Kill	Passives granting Cold Resistance or all Elemental Resistances in Radius also grant increased Maximum Mana at 75% of its value
+current	The Green Dream	Gain (6-10)% of Cold Damage as Extra Chaos Damage	1% increased Movement Speed per Frenzy Charge
+current	The Green Nightmare	Gain (6-10)% of Cold Damage as Extra Chaos Damage	1% increased Movement Speed per Frenzy Charge
+current	The Green Dream	Gain (6-10)% of Cold Damage as Extra Chaos Damage	Cold Damage with Hits is Lucky if you've Suppressed Spell Damage Recently
+current	The Green Nightmare	Gain (6-10)% of Cold Damage as Extra Chaos Damage	Cold Damage with Hits is Lucky if you've Suppressed Spell Damage Recently
+current	The Green Nightmare	Passives granting Cold Resistance or all Elemental Resistances in Radius also grant Chance to Suppress Spell Damage at 70% of its value	Passives granting Cold Resistance or all Elemental Resistances in Radius also grant Cold Damage Converted to Chaos Damage at 100% of its value
+current	The Blue Dream	Passives granting Lightning Resistance or all Elemental Resistances in Radius also grant an equal chance to gain a Power Charge on Kill	Passives granting Lightning Resistance or all Elemental Resistances in Radius also grant increased Maximum Energy Shield at 75% of its value
+current	The Blue Dream	Gain (6-10)% of Lightning Damage as Extra Chaos Damage	+3% to Critical Strike Multiplier per Power Charge
+current	The Blue Nightmare	Gain (6-10)% of Lightning Damage as Extra Chaos Damage	+3% to Critical Strike Multiplier per Power Charge
+current	The Blue Dream	Gain (6-10)% of Lightning Damage as Extra Chaos Damage	Lightning Damage with Hits is Lucky if you've Blocked Spell Damage Recently
+current	The Blue Nightmare	Gain (6-10)% of Lightning Damage as Extra Chaos Damage	Lightning Damage with Hits is Lucky if you've Blocked Spell Damage Recently
+current	The Blue Nightmare	Passives granting Lightning Resistance or all Elemental Resistances in Radius also grant Chance to Block Spell Damage at 50% of its value	Passives granting Lightning Resistance or all Elemental Resistances in Radius also grant Lightning Damage Converted to Chaos Damage at 100% of its value
+current	Moonbender's Wing	(30-50)% increased Physical Damage	(30-50)% increased Attack Speed
+current	Rigwald's Savagery	40% increased Physical Attack Damage while Dual Wielding	Your Melee Hits can't be Evaded while wielding a Sword
+current	Frostbreath	(8-14)% increased Attack Speed	(60-100)% increased Critical Strike Chance
+current	Mjölner	Skills Chain +1 times	(20-30)% increased Area of Effect
+current	Mjölner	Trigger a Socketed Lightning Spell on Hit, with a 0.25 second Cooldown | Socketed Lightning Spells have no Cost if Triggered	Trigger Level 20 Lightning Bolt on Melee Hit with this Weapon, with a 0.25 second cooldown
+current	Rigwald's Command	+(350-400) to Accuracy Rating	+10% Chance to Block Spell Damage while Dual Wielding
+current	Severed in Sleep	Minions have 60% chance to inflict Withered on Hit	Minions have +5% to Critical Strike Chance
+current	Severed in Sleep	Minions have +29% to Chaos Resistance	Minions have 25% chance to gain Unholy Might for 4 seconds on Kill
+current	United in Dream	Minions Recover 10% of Life on Killing a Poisoned Enemy	+(20-30)% to Quality of all Minion Skill Gems
+current	United in Dream	Minions have +29% to Chaos Resistance	Minions have 25% chance to gain Unholy Might for 4 seconds on Kill
+current	Drillneck	(8-12)% increased Attack Speed	(20-30)% increased Impale Effect
+current	Rearguard	(20-30)% increased Projectile Speed	50% reduced Enemy Stun Threshold with Bows
+current	Soul Strike	+(100-120) to maximum Energy Shield	(10-15)% of Maximum Life Converted to Energy Shield
+current	Soul Strike	80% faster start of Energy Shield Recharge	(10-15)% chance for Energy Shield Recharge to start when you use a Skill
+current	Gifts from Above	(30-35)% increased Global Critical Strike Chance	(25-40)% increased Effect of Consecrated Ground you create
+current	Shavronne's Revelation	Left ring slot: +250 to maximum Energy Shield	Left ring slot: +1000 to Evasion Rating
+current	Shavronne's Revelation	Right ring slot: +250 to maximum Mana	Right ring slot: +1000 to Armour
+current	Ming's Heart	25% reduced maximum Life	Can't use other Rings
+current	Romira's Banquet	+333 to Accuracy Rating	+1 to Maximum Power Charges
+current	Berek's Pass	30% increased Damage while Ignited	Action Speed cannot be modified to below Base Value while Ignited
+current	Berek's Pass	+5000 to Armour while Frozen	25% of Damage taken while Frozen Recouped as Life
+current	Berek's Grip	1% of Damage Leeched as Life against Shocked Enemies	Enemies Shocked by you are Debilitated
+current	Berek's Grip	1% of Damage Leeched as Energy Shield against Frozen Enemies	Enemies Frozen by you take 10% increased Damage
+current	Berek's Respite	When you Kill a Shocked Enemy, inflict an equivalent Shock on each nearby Enemy	Shocked Enemies you Kill Explode, dealing 5% of their Life as Lightning Damage which cannot Shock
+current	Mokou's Embrace	+(25-40)% to Cold Resistance	+3% to maximum Fire Resistance
+current	Kikazaru	Regenerate 3 Life per second per Level	+2 Maximum Mana per Level
+current	Timeclasp	(-20-20)% increased Skill Effect Duration	Debuffs on you expire (-20-20)% faster
+current	Ventor's Gamble	+(0-60) to maximum Life	+(0-60) to maximum Energy Shield | +(0-60) to maximum Mana
+current	Heartbound Loop	Regenerate (10-15) Life per second	(20-30)% increased Mana Cost Efficiency of Minion Skills
+current	Le Heup of All	(10-30)% increased Damage	(10-30)% increased Global Defences
+current	Le Heup of All	(10-30)% increased Rarity of Items found	+(10-30)% to Global Critical Strike Multiplier
+current	Thief's Torment	50% reduced Effect of Curses on you	50% reduced Effect of Non-Damaging Ailments on you
+current	Lori's Lantern	Damage of Enemies Hitting you is Unlucky while you are on Low Life	Your Damage with Hits is Lucky while on Low Life
+current	Lori's Lantern	(6-8)% increased Movement Speed when on Low Life	(12-16)% increased Attack Speed when on Low Life
+current	Singularity	Adds (1-10) to (150-200) Lightning Damage to Spells	+(30-40)% to Cold Damage over Time Multiplier
+current	Chalice of Horrors	+20% Chance to Block Attack Damage from Cursed Enemies	+(23-37)% to Chaos Damage over Time Multiplier
+current	Great Old One's Ward	(8-12)% Chance to Block Spell Damage	(20-40)% chance to Impale Enemies on Hit with Attacks
+current	Kiloava's Bluster	+(3-8)% Chance to Block	(15-10)% reduced Damage taken from Damage Over Time
+current	Kiloava's Bluster	(30-40)% chance for Elemental Resistances to count as being 90% against Enemy Hits	Hits have (20-25)% chance to treat Enemy Monster Elemental Resistance values as inverted
+current	Rathpith Globe	3% increased Spell Critical Strike Chance per 100 Player Maximum Life	Deal 3% increased Damage Over Time per 100 Player Maximum Life
+current	Rathpith Globe	3% increased Spell Damage per 100 Player Maximum Life	2% increased Effect of Non-Damaging Ailments you inflict with Critical Strikes per 100 Player Maximum Life
+current	Matua Tupuna	+2 to Level of Socketed Minion Gems	+2 to Level of Socketed Aura Gems
+current	Kongming's Stratagem	(30-50)% increased Fire Damage with Hits and Ailments against Blinded Enemies	Enemies Blinded by you have 100% reduced Critical Strike Chance
+current	Malachai's Loop	(12-16)% increased Spell Damage per Power Charge	+4% chance to Suppress Spell Damage per Power Charge
+current	Esh's Mirror	Shocks you inflict spread to other Enemies within 1.5 metres	Hits always Shock Enemies that are on Low Life
+current	Esh's Mirror	+(35-40)% to Lightning Resistance	Damage cannot be Reflected
+current	Esh's Visage	Chaos Damage taken does not bypass Energy Shield while not on Low Life	Chaos Damage taken does not bypass Energy Shield while not on Low Mana
+current	Esh's Visage	+(30-40)% to Lightning Resistance	Damage cannot be Reflected
+current	The Anticipation	+(1500-3000) Armour if you've Blocked Recently	(8-12)% of Armour applies to Fire, Cold and Lightning Damage taken from Hits if you have Blocked Recently
+current	The Anticipation	+6% Chance to Block	+3% to maximum Chance to Block Attack Damage
+current	The Surrender	+6% Chance to Block	+3% to maximum Chance to Block Attack Damage
+current	The Surrender	Recover (250-500) Life when you Block	Gain (300-650) Energy Shield when you Block
+current	The Squire	All Sockets are White	Ignore Attribute Requirements of Socketed Gems
+current	The Squire	+(5-8)% to Quality of Socketed Support Gems	+1 to Level of Socketed Gems
+current	The Oppressor	-10% to amount of Suppressed Spell Damage Prevented	(10-15)% chance to Avoid All Damage from Hits
+current	The Oppressor	You take 20% of Damage from Blocked Hits	(20-30)% Chance to Block Spell Damage
+current	Rise of the Phoenix	10% increased Movement Speed when on Low Life	(10-20)% increased Cast Speed when on Low Life
+current	Rise of the Phoenix	Regenerate (100-200) Life per second	Regenerate (100-200) Energy Shield per second
+current	Sire of Shards	(60-100)% increased Projectile Damage	Socketed Gems Chain 2 additional times
+current	Uul-Netol's Kiss	Curse Enemies with Vulnerability on Hit	Warcries Exert 1 additional Attack
+current	Uul-Netol's Kiss	Exerted Attacks deal 200% increased Damage	500% increased Warcry Cooldown Recovery Rate
+current	Uul-Netol's Embrace	25% chance to cause Bleeding on Hit	Bleeding you inflict deals Damage (20-40)% faster
+current	Uul-Netol's Embrace	(30-25)% reduced Attack Speed	80% reduced Intelligence
+current	The Harvest	(120-140)% increased Physical Damage	(120-140)% increased Spell Damage
+current	Kongor's Undying Rage	Hits can't be Evaded	Battlemage
+current	Kongor's Undying Rage	Your Critical Strikes do not deal extra Damage	Lose 1% of Life when you deal a Critical Strike
+current	Jorrhast's Blacksteel	Weapons you Animate create an additional copy	Maximum number of Animated Weapons is Doubled
+current	Jorrhast's Blacksteel	(8-12)% increased Cast Speed	Minions deal (50-70)% increased Damage if you've Hit Recently
+current	Edge of Madness	+1 to Level of Socketed Skill Gems	+(6-8) to Accuracy Rating per Level
+current	Doomsower	You have Vaal Pact while all Socketed Gems are Red	You have Immortal Ambition while all Socketed Gems are Red
+current	Doomsower	Attack Skills gain 5% of Physical Damage as Extra Fire Damage per Socketed Red Gem	10% of Damage taken Recouped as Life per Socketed Red Gem
+current	The Dancing Dervish	(130-160)% increased Physical Damage	Adds 1 to 777 Lightning Damage
+current	Ashcaller	Adds (20-24) to (38-46) Fire Damage to Spells	Minions gain (20-40)% of Physical Damage as Extra Fire Damage
+current	Tulborn	Adds (120-140) to (150-170) Cold Damage to Spells	+(2-3) to Level of all Cold Spell Skill Gems
+current	Tulborn	Gain a Power Charge on Killing a Frozen Enemy	Gain a Power Charge after Spending a total of 200 Mana
+current	Tulfall	Gain a Power Charge on Killing a Frozen Enemy	Gain a Power Charge after Spending a total of 200 Mana
+current	Tulfall	Adds 50 to 70 Cold Damage to Spells per Power Charge	+(15-20)% to Cold Damage over Time Multiplier per Power Charge
+current	Midnight Bargain	Reserves 30% of Life | Cannot be used with Chaos Inoculation	Lose 0.5% Life and Energy Shield per Second per Minion
+current	Midnight Bargain	+1 to maximum number of Raised Zombies | +1 to maximum number of Skeletons | +1 to maximum number of Spectres	+2 to maximum number of Summoned Golems
+current	Piscator's Vigil	(20-30)% increased Critical Strike Chance	(30-50)% increased effect of Wishes granted by Ancient Fish
+current	Reverberation Rod	+2 to Level of Socketed Gems	Socketed Gems are Supported by Level 1 Greater Spell Cascade
+current	Abyssus	+(100-125)% to Melee Critical Strike Multiplier	+(50-75)% to Damage over Time Multiplier for Bleeding
+current	Aegis Aurora	(10-20)% increased Elemental Damage with Attack Skills	Damage cannot be Reflected
+current	Anathema	(10-20)% chance to gain a Power Charge when you Cast a Curse Spell	Curse Skills have (-30-30)% reduced Skill Effect Duration
+current	Apep's Rage	Adds (90-130) to (140-190) Chaos Damage to Spells	Skills gain Added Chaos Damage equal to (20-25)% of Mana Cost, if Mana Cost is not higher than the maximum you could spend
+current	Asenath's Gentle Touch	Curse Enemies with Temporal Chains on Hit	Curse Enemies with Punishment on Hit
+current	Asenath's Mark	(10-15)% increased Attack Speed	(10-15)% increased Cooldown Recovery Rate
+current	Astral Projector	Nova Spells have 20% less Area of Effect	(40-50)% reduced maximum Energy Shield
+current	Astramentis	-4 Physical Damage taken from Attack Hits	+(-13-13)% to Chaos Resistance
+current	Aurseize	+15% to all Elemental Resistances	15% increased Quantity of Gold Dropped by Slain Enemies
+current	Auxium	0.2% of Attack Damage Leeched as Mana per Power Charge	(4-6)% increased Energy Shield per Power Charge
+current	Badge of the Brotherhood	(7-10)% increased Cooldown Recovery Rate of Travel Skills per Frenzy Charge	2% increased Movement Speed per Frenzy Charge
+current	Belly of the Beast	+(10-15)% to all Elemental Resistances	+(8-12) to Maximum Rage
+current	Call of the Brotherhood	Your spells have 100% chance to Shock against Frozen Enemies	Gain a Power Charge on Killing a Frozen Enemy
+current	Cospri's Malice	Adds (40-60) to (90-110) Cold Damage to Spells	(80-120)% increased Elemental Damage with Attack Skills
+current	Cospri's Will	Always Poison on Hit against Cursed Enemies	(15-20)% chance to inflict Withered for 2 seconds on Hit against Cursed Enemies
+current	Cybil's Paw	Gain (15-20) Life per Enemy Hit with Spells	Recover Energy Shield equal to 1% of Evasion Rating when you Block
+current	Darkscorn	25% of Physical Damage Converted to Chaos Damage	25% chance to gain Unholy Might for 4 seconds on Critical Strike
+current	Death Rush	Recover (3-5)% of Life on Kill	(20-40)% chance to gain an additional Vaal Soul on Kill
+current	Death's Hand	30% chance to gain a Power Charge when you Stun	Gain Chaotic Might for 4 seconds on Critical Strike
+current	Death's Harp	(90-105)% increased Physical Damage	Gain (67-83)% of Physical Damage as Extra Chaos Damage
+current	Death's Oath	(10-15)% increased Attack Speed	(20-40)% increased Effect of Withered
+current	Defiance of Destiny	Gain (10-20)% of Missing Unreserved Life before being Hit by an Enemy	Gain (15-30)% of Missing Unreserved Mana before being Hit by an Enemy
+current	Doomfletch	(10-14)% increased Attack Speed	Socketed Gems are Supported by Level 25 Prismatic Burst
+current	Doon Cuebiyari	1% increased Armour per 16 Strength when in Off Hand	1% increased maximum Energy Shield per 25 Strength when in Off Hand
+current	Doon Cuebiyari	1% increased Damage per 8 Strength when in Main Hand	1% increased maximum Mana per 18 Strength when in Main Hand
+current	Doryani's Fist	30% chance to Shock	30% chance to Sap Enemies
+current	Dream Fragments	50% increased Mana Regeneration Rate	(200-300)% increased Stun and Block Recovery
+current	Dreamfeather	Adds (30-50) to (65-80) Physical Damage	1% increased Attack Speed per 150 Accuracy Rating
+current	Emperor's Vigilance	(16-22)% Chance to Block Spell Damage	+20% to Maximum Quality
+current	Fleshcrafter	Minions have (50-100)% faster start of Energy Shield Recharge	Minions Leech 5% of Elemental Damage as Energy Shield
+current	Gang's Momentum	25% increased Movement Speed	(25-50)% increased Movement Speed while Ignited
+current	Headhunter	+(40-55) to Strength	Rare and Unique Enemies within 120 metres have Minimap Icons
+current	Heatshiver	60% increased Mana Regeneration Rate	50% of Cold Damage Converted to Fire Damage
+current	Hinekora's Sight	+(600-1000) to Evasion Rating	(30-50)% increased Light Radius
+current	Hyrri's Ire	+30% chance to Suppress Spell Damage	Prevent +(8-10)% of Suppressed Spell Damage
+current	Incandescent Heart	+(80-90) to maximum Life	Increases and Reductions to Light Radius also apply to Accuracy
+current	Infernal Mantle	100% increased Global Critical Strike Chance	Gain (15-20)% of Maximum Mana as Extra Maximum Energy Shield
+current	Inpulsa's Broken Heart	(20-50)% increased Damage if you have Shocked an Enemy Recently	Purity of Lightning has no Reservation
+current	Kaom's Primacy	Culling Strike	+1 to Maximum Endurance Charges
+current	Kaom's Roots	+(150-200) to maximum Life	+(150-200) to Strength
+current	Lightning Coil	+(60-80) to maximum Life	50% of Chaos Damage taken as Lightning Damage
+current	Lioneye's Remorse	+(160-180) to maximum Life	Gain (20-25)% of Maximum Life as Extra Armour
+current	Maata's Teaching	(15-30)% increased Critical Strike Chance	Minions have +(20-40)% to Critical Strike Multiplier
+current	Mageblood	Leftmost (2-4) Magic Utility Flasks constantly apply their Flask Effects to you	Rightmost (2-4) Magic Utility Flasks constantly apply their Flask Effects to you
+current	Maloney's Mechanism	(7-12)% increased Attack Speed	Socketed Gems are Supported by Level 25 Arrow Nova
+current	Meginord's Vise	+50 to Strength	+700 Strength Requirement | (10-15)% chance to deal Triple Damage
+current	Mind of the Council	(20-30)% increased maximum Mana	30% of Physical Damage is taken from Mana before Life
+current	Ngamahu's Flame	Damage Penetrates 20% Fire Resistance	Attacks fire 3 additional Projectiles
+current	Prism Guardian	Socketed Gems have 30% increased Reservation Efficiency	+(20-30)% to Quality of Socketed Gems
+current	Pyre	(60-80)% increased Burning Damage	40% of Cold Damage from Hits taken as Fire Damage
+current	Razor of the Seventh Sun	100% increased Melee Physical Damage against Ignited Enemies	Ignites inflicted with this Weapon deal 100% more Damage
+current	Rebuke of the Vaal	(10-20)% increased Attack Speed	(20-40)% increased Trap Throwing Speed
+current	Repentance	(6-12)% increased Strength	(12-16)% increased Intelligence
+current	Rigwald's Quills	(30-50)% increased Projectile Damage	(30-50)% chance to Aggravate Bleeding on targets you Hit with Attacks
+current	Rime Gaze	Socketed Gems are Supported by Level 20 Concentrated Effect	Socketed Gems are Supported by Level 25 Frigid Bond
+current	Saffell's Frame	(20-30)% Chance to Block Spell Damage	Maximum Energy Shield is increased by Chaos Resistance
+current	Scold's Bridle	15% reduced Cast Speed	(20-30)% increased Mana Cost of Skills
+current	Seven-League Step	50% increased Movement Speed	15% increased Action Speed
+current	Shavronne's Wrappings	(20-30)% of Damage Taken Recouped as Energy Shield	Socketed Gems are Supported by Level 20 Living Lightning
+current	Soulthirst	(30-20)% reduced Flask Effect Duration	50% reduced Mana Recovery rate
+current	Sunblast	(50-75)% reduced Trap Duration	Skills used by Traps have (40-60)% increased Area of Effect
+current	The Baron	+1 to maximum number of Raised Zombies per 500 Strength	+1 to maximum number of Raised Zombies per 500 Intelligence
+current	The Baron	With at least 1000 Strength, (1.5-2)% of Damage dealt by your Raised Zombies is Leeched to you as Life	With at least 1000 Intelligence, (1.5-2)% of Damage dealt by your Raised Zombies is Leeched to you as Energy Shield
+current	The Bringer of Rain	Socketed Gems are Supported by Level 30 Faster Attacks	Socketed Gems are Supported by Level 30 Sadism
+current	The Fourth Vow	Physical Damage taken bypasses Energy Shield	40% of Non-Chaos Damage taken bypasses Energy Shield
+current	The Gull	+(60-80) to maximum Life	(15-20)% of Maximum Life Converted to Energy Shield
+current	The Iron Fortress	+1% Chance to Block Attack Damage per 50 Strength	+1% Chance to Block Spell Damage per 50 Strength
+current	The Iron Fortress	Chance to Block Spell Damage is Unlucky	Chance to Block Attack Damage is Unlucky
+current	The Magnate	50% increased Flask Charges gained	Flasks applied to you have (10-15)% increased Effect
+current	The Poet's Pen	Adds 3 to 5 Physical Damage to Attacks with this Weapon per 3 Player Levels	Adds 3 to 5 Physical Damage to Spells per 3 Player Levels
+current	The Searing Touch	(20-40)% increased Cast Speed	+(3-5) to maximum number of Summoned Searing Bond Totems
+current	The Whispering Ice	1% increased Spell Damage per 10 Intelligence	1% increased Area of Effect per 20 Intelligence
+current	Thunderfist	100% increased Effect of Lightning Ailments	Herald of Thunder has 100% increased Buff Effect
+current	Tinkerskin	15% chance to gain a Frenzy Charge when your Trap is triggered by an Enemy	Skills which Throw Traps have +2 Cooldown Uses
+current	Tremor Rod	Socketed Gems are Supported by Level 10 Blastchain Mine	(60-100)% increased Effect of Auras from Mines
+current	Utula's Hunger	+(700-1000) to maximum Life if there are no Life Modifiers on other Equipped Items	+(1200-1800) to maximum Energy Shield if there are no Defence Modifiers on other Equipped Items
+current	Vaal Caress	You gain Onslaught for 20 seconds on using a Vaal Skill	You gain Adrenaline for 3 seconds on using a Vaal Skill
+current	Veruso's Battering Rams	You cannot be Shocked while at maximum Endurance Charges	Cannot be Ignited while at maximum Endurance Charges
+current	Void Battery	(50-65)% increased Global Critical Strike Chance	3% increased Area of Effect per Power Charge
+current	Voll's Protector	50% reduced maximum Mana	-(17-13)% to Chaos Resistance
+current	Warrior's Legacy	20% less Attack Speed	(40-50)% reduced maximum Life
+current	Windscream	50% increased Area of Effect of Hex Skills	You are Immune to Curses
+current	Ylfeban's Trickery	Trigger Level 10 Shock Ground when Hit	Retaliation Skills have 200% Arcane Might
+current	Zahndethus' Cassock	25% increased Light Radius	Create Profane Ground instead of Consecrated Ground
+mirage	Khatal's Weeping	While on Low Life, Life Flasks gain (3-6) Charges every 3 seconds	Life Flasks gain (1-3) Charge every 3 seconds
+mirage	Khatal's Weeping	+(80-100) to maximum Life	(8-10)% increased maximum Life
+mirage	Khatal's Geyser	Mana Flask Effects are not removed when Unreserved Mana is Filled | Mana Flask Effects do not Queue	Mana Flasks gain (1-3) Charge every 3 seconds
+mirage	Khatal's Geyser	+(55-70) to maximum Mana	(12-14)% increased maximum Mana
+mirage	The Desecrated Chalice	(0.4-0.5)% of Chaos Damage Leeched as Life	+(25-30)% to Chaos Resistance
+mirage	The Desecrated Chalice	(20-30)% increased Critical Strike Chance	(20-22)% increased Attack Speed
+mirage	The Desecrated Chalice	Gain (40-75)% of Physical Damage as Extra Chaos Damage if you've used an Amethyst Flask Recently	Gain (35-45)% of Physical Damage as Extra Chaos Damage
+mirage	The Sacred Chalice	(20-30)% increased Critical Strike Chance	(20-22)% increased Attack Speed
+mirage	The Sacred Chalice	Gain (20-40)% of Physical Damage as Extra Cold Damage if you've used a Sapphire Flask Recently	Gain (20-25)% of Physical Damage as Extra Cold Damage
+mirage	The Sacred Chalice	Gain (20-40)% of Physical Damage as Extra Fire Damage if you've used a Ruby Flask Recently	Gain (20-25)% of Physical Damage as Extra Fire Damage
+mirage	The Sacred Chalice	Gain (20-40)% of Physical Damage as Extra Lightning Damage if you've used a Topaz Flask Recently	Gain (20-25)% of Physical Damage as Extra Lightning Damage
+mirage	Saresh's Darkness	(10-25)% increased Poison Duration	(40-60)% chance to Avoid being Poisoned
+mirage	Saresh's Darkness	+(23-37)% to Chaos Resistance	(30-50)% increased Chaos Damage
+mirage	Solerai's Radiance	+(35-50)% to Fire Resistance	(30-50)% increased Fire Damage
+mirage	Solerai's Radiance	(10-25)% increased Ignite Duration on Enemies	(40-60)% reduced Ignite Duration on you
+mirage	The Bane of Hope	+(28-35)% to Physical Damage over Time Multiplier	(14-18)% increased Attack Speed
+mirage	The Bane of Hope	(15-30)% chance to Impale Enemies on Hit with Attacks	(10-15)% chance on Hitting an Enemy for all Impales on that Enemy to last for an additional Hit
+mirage	The Flame of Hope	(90-110)% increased Fire Damage	+(28-35)% to Fire Damage over Time Multiplier
+mirage	The Flame of Hope	(14-18)% increased Attack Speed	(30-34)% increased Critical Strike Chance
+legacy	Berek's Respite	When you Kill an Ignited Enemy, inflict an equivalent Ignite on each nearby Enemy	Ignited Enemies you Kill Explode, dealing 5% of their Life as Fire Damage which cannot Ignite
+legacy	The Embalmer	(20-25)% increased Poison Duration	When you kill a Poisoned Enemy, Enemies within 1.5 metres are Poisoned
+legacy	Heartbound Loop	Regenerate (10-15) Life per second	(10-20)% reduced Mana Cost of Minion Skills

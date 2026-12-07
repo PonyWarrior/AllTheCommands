@@ -40,14 +40,14 @@ public sealed class FoulbornCreatorTab : ITabPage
         _main = main;
     }
 
-    public string Title => "Foulborn Creator";
+    public string Title => "Item Creator";
 
     public void Build(IUiControl page)
     {
         _layout = LoadLayout(page);
         if (_layout is null)
         {
-            _main.SetStatus("The Foulborn Creator layout failed to load (see logs/nativemods-shim.log).", Theme.Error);
+            _main.SetStatus("The Item Creator layout failed to load (see logs/nativemods-shim.log).", Theme.Error);
             return;
         }
 
@@ -71,7 +71,8 @@ public sealed class FoulbornCreatorTab : ITabPage
         _preview.GenerateClicked += Generate;
         _preview.RefreshClicked += () => RequestPreview(now: true);
         _preview.ResetClicked += () => SwitchMode(_draft.Mode, force: true);
-        _preview.CorruptToggled += () => { _draft.Corrupted = !_draft.Corrupted; _preview?.ShowDraft(_draft); DraftChanged(); };
+        _preview.CorruptToggled += ToggleCorrupted;
+        _preview.VolatileToggled += ToggleVolatile;
         _preview.PropertiesApplied += ApplyProperties;
         _preview.RarityChanged += ChangeRarity;
 
@@ -116,7 +117,7 @@ public sealed class FoulbornCreatorTab : ITabPage
             _classesRequested = true;
             _client.RequestClasses();
         }
-        _main.SetStatus("Foulborn Creator: pick a unique or a base, add modifiers, then Generate.", Theme.TextMuted);
+        _main.SetStatus("Pick a unique or a base, add mods, then Generate.", Theme.TextMuted);
     }
 
     public void OnFrame(float deltaSeconds)
@@ -151,7 +152,7 @@ public sealed class FoulbornCreatorTab : ITabPage
 
     private void OnClasses(FbClassesResponse response)
     {
-        if (!response.Available) Say(response.Error ?? "The Foulborn Creator is not available on this server.", Theme.Error);
+        if (!response.Available) Say(response.Error ?? "The Item Creator is not available on this server.", Theme.Error);
     }
 
     private void OnUniqueDetail(FbUniqueDetailResponse detail)
@@ -201,6 +202,26 @@ public sealed class FoulbornCreatorTab : ITabPage
         if (itemLevel == _draft.ItemLevel && quality == _draft.Quality) return;
         _draft.ItemLevel = itemLevel;
         _draft.Quality = quality;
+        DraftChanged();
+    }
+
+    /// <summary>Corrupted or not; taking corruption away also takes the Volatile Vaal Orb away.</summary>
+    private void ToggleCorrupted()
+    {
+        if (_draft.Corrupted) _draft.SetVolatile(false);
+        _draft.Corrupted = !_draft.Corrupted;
+        DraftChanged();
+    }
+
+    /// <summary>A unique corrupted by a Volatile Vaal Orb (it is then corrupted too): its own and Foulborn modifiers may be
+    /// 0.78 to 1.22 times their roll.</summary>
+    private void ToggleVolatile()
+    {
+        if (_draft.Mode != FoulbornMode.Unique) return;
+        _draft.SetVolatile(!_draft.Volatile);
+        Say(_draft.Volatile
+            ? "Volatile Vaal Orb: the unique's own and Foulborn modifiers may be 0.78-1.22 times their roll."
+            : "Volatile Vaal Orb taken off: values are back in their ranges.", Theme.TextMuted);
         DraftChanged();
     }
 
@@ -289,14 +310,14 @@ public sealed class FoulbornCreatorTab : ITabPage
         if (response.Success && response.Delivered)
         {
             Say(response.Message, Theme.Success);
-            _context.Game.Toasts.Show("Foulborn Creator", response.Message, ToastSeverity.Success);
+            _context.Game.Toasts.Show("Item Creator", response.Message, ToastSeverity.Success);
         }
         else
         {
             string reason = response.Errors.Count > 1 ? $"{response.Message}" : response.Message;
             Say(reason, Theme.Error);
             if (response.Errors.Count > 0 && response.Preview is null) _preview?.ShowErrors(response.Errors);
-            _context.Game.Toasts.Show("Foulborn Creator", reason, ToastSeverity.Error);
+            _context.Game.Toasts.Show("Item Creator", reason, ToastSeverity.Error);
         }
     }
 

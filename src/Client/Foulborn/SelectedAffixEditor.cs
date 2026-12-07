@@ -13,7 +13,7 @@ namespace DualMod.AllTheCommands.Client.Foulborn;
 /// </summary>
 public sealed class SelectedAffixEditor : IDisposable
 {
-    private const float ListWidth = 508f;
+    private const float ListWidth = 530f;
 
     private readonly IClientContext _context;
     private readonly ScrollingList _list;
@@ -109,8 +109,12 @@ public sealed class SelectedAffixEditor : IDisposable
         return $"[{Tag(m)}] {line} = {string.Join(", ", m.Values.Select(v => v.ToString(CultureInfo.InvariantCulture)))}";
     }
 
-    private static string RowColour(DraftMod m) =>
+    /// <summary>A value a Volatile Vaal Orb took past the modifier's own roll shows in the corruption colour, as the
+    /// preview shows it.</summary>
+    private string RowColour(DraftMod m) =>
         m.Empowered ? FoulbornColours.Empowered
+        : _draft?.VolatileScales(m) == true && m.Values.Where((v, i) => i < m.Info.Stats.Count
+            && (v < m.Info.Stats[i].Min || v > m.Info.Stats[i].Max)).Any() ? FoulbornColours.Corrupted
         : m.Fractured ? FoulbornColours.Fractured
         : m.Role switch
         {
@@ -119,7 +123,7 @@ public sealed class SelectedAffixEditor : IDisposable
             _ => FoulbornColours.Modifier,
         };
 
-    private static TooltipContent Tooltip(DraftMod m)
+    private TooltipContent Tooltip(DraftMod m)
     {
         TooltipContent info = AffixBrowser.Tooltip(m.Info);
         var role = new List<TooltipLine> { new(Tag(m), RowColour(m)) };
@@ -133,16 +137,17 @@ public sealed class SelectedAffixEditor : IDisposable
     {
         if (Selected is not { } mod)
         {
-            UiBits.Set(_range, _draft?.HasItem == true ? "Select a modifier to edit its values" : "Choose an item first", 500f, TextFit.Small, Theme.TextMuted);
+            UiBits.Set(_range, _draft?.HasItem == true ? "Select a modifier to edit its values" : "Choose an item first", 520f, TextFit.Small, Theme.TextMuted);
             _values.Write(string.Empty);
             return;
         }
         var ranges = mod.Info.Stats.Select((s, i) =>
         {
-            var (low, high) = FoulbornDraft.Bounds(mod, i);
+            var (low, high) = _draft!.Bounds(mod, i);
             return low == high ? low.ToString(CultureInfo.InvariantCulture) : $"{low} to {high}";
         });
-        UiBits.Set(_range, $"Range: {string.Join(" | ", ranges)}{(mod.Empowered ? " (empowered)" : "")}", 500f, TextFit.Small, Theme.Text);
+        string why = (mod.Empowered ? " (empowered)" : "") + (_draft!.VolatileScales(mod) ? " (Volatile Vaal)" : "");
+        UiBits.Set(_range, $"Range: {string.Join(" | ", ranges)}{why}", 520f, TextFit.Small, Theme.Text);
         _values.Write(string.Join(" ", mod.Values.Select(v => v.ToString(CultureInfo.InvariantCulture))));
         if (_removeCaption is not null) _removeCaption.Text = mod.Role == FoulbornRole.Mutated ? "Restore" : "Remove";
         if (_fractureCaption is not null) _fractureCaption.Text = mod.Fractured ? "Unfracture" : "Fracture";
@@ -152,23 +157,21 @@ public sealed class SelectedAffixEditor : IDisposable
     private void RollSelected(FoulbornDraft.RollKind kind)
     {
         if (Selected is not { } mod) { Say("Select a modifier first.", Theme.Warning); return; }
-        mod.Values = kind == FoulbornDraft.RollKind.Max && mod.Empowered
-            ? [.. mod.Info.Stats.Select((_, i) => FoulbornDraft.Bounds(mod, i).High)]
-            : FoulbornDraft.Roll(mod.Info, kind, _random);
+        mod.Values = _draft!.RollWithin(mod, kind, _random);
         Commit(mod);
     }
 
     private void RollAll(FoulbornDraft.RollKind kind)
     {
         if (_draft is not { HasItem: true } draft) return;
-        foreach (var mod in draft.Mods) mod.Values = FoulbornDraft.Roll(mod.Info, kind, _random);
+        foreach (var mod in draft.Mods) mod.Values = draft.RollWithin(mod, kind, _random);
         Commit(Selected);
     }
 
     private void SetTyped()
     {
         if (Selected is not { } mod) return;
-        if (FoulbornDraft.ParseValues(mod, _values.Text, out string? error) is not { } values)
+        if (_draft!.ParseValues(mod, _values.Text, out string? error) is not { } values)
         {
             Say(error ?? "Not valid values.", Theme.Error);
             return;

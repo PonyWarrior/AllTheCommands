@@ -32,6 +32,9 @@ public sealed class ScrollingList : IDisposable
     private readonly float _width;
     private readonly float _height;
     private readonly float _rowWidth;
+
+    /// <summary>How many characters one row shows before its text is cut (for wrapping long texts into rows).</summary>
+    public int RowChars => TextFit.Chars(_rowWidth - 10f, _charWidth);
     private readonly string _rowUi;
     private readonly float _charWidth;
     private readonly List<IDisposable> _tooltips = [];
