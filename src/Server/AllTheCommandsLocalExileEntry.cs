@@ -30,16 +30,27 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
 
     public void Load(IModContext mod)
     {
-        _gatewayHost = LocalExileGatewayHost.Create(mod, builder => builder
-            .WithBridgeOptions(new ClientBridgeOptions
-            {
-                ServerVersion = "LocalExile-3.29.3c",
-                HostRulesetId = IRulesetRegistry.DefaultHostChannelRulesetId,
-                DefaultChannel = AllTheCommandsProtocol.ChannelName,
-            })
-            .WithBus(
-                attach: true,
-                onDispatchError: (owner, ex) => mod.Log($"[all-the-commands] bus '{owner}' failed: {ex.Message}")));
+        // LECE's host claims every 0xA0 envelope, which hides other mods' channels from them (expandedcurrencies and
+        // others that read Client.OnRuleset themselves). The wrapper only claims the bus's own channels.
+        ChannelScopedGatewayAdapter? adapter = ChannelScopedGatewayAdapter.TryWrapDefault(typeof(GameEvents).Assembly, out string? adapterError);
+        if (adapter is null)
+            mod.Log($"[all-the-commands] could not scope the ruleset hook, other mods' 0xA0 channels may be blocked: {adapterError}");
+
+        _gatewayHost = LocalExileGatewayHost.Create(mod, builder =>
+        {
+            builder
+                .WithBridgeOptions(new ClientBridgeOptions
+                {
+                    ServerVersion = "LocalExile-3.29.3c",
+                    HostRulesetId = IRulesetRegistry.DefaultHostChannelRulesetId,
+                    DefaultChannel = AllTheCommandsProtocol.ChannelName,
+                })
+                .WithBus(
+                    attach: true,
+                    onDispatchError: (owner, ex) => mod.Log($"[all-the-commands] bus '{owner}' failed: {ex.Message}"));
+            if (adapter is not null)
+                builder.WithAdapter(adapter);
+        });
 
         _serverMod = new AllTheCommandsServerMod(_gatewayHost.Bridge, new GatewayCommandHost(_gatewayHost), mod.Log);
         _serverMod.Attach();
