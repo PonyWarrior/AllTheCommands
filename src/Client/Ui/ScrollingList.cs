@@ -17,6 +17,8 @@ public sealed record ListRow(string Text, string Colour, bool Selectable = true,
 /// rows out and clipped them its own way: the last rows of a long list were cut off). Each row is ListRow.ui loaded
 /// into a Frame made in code: a Label made in code has no font and draws nothing. A row is a BasicButton, so a click
 /// selects it, and the selected row shows its highlight. The list height should be a whole number of rows.
+/// A list made with <c>wrap</c> shows a text too long for one row over as many rows as it needs (the lines after the
+/// first indented); the lines of one entry are clicked and highlighted together, and indices stay the entries'.
 /// </summary>
 public sealed class ScrollingList : IDisposable
 {
@@ -30,7 +32,10 @@ public sealed class ScrollingList : IDisposable
     /// <summary>Where the list is on screen, in the 1600-high virtual UI space, with the pixel-to-UI scale.</summary>
     private sealed record HitArea(float X, float Y, float Width, float Height, float UiPerPixel);
 
-    private sealed record Row(IUiControl Frame, string WindowId, IUiControl? Highlight, IButton? Button);
+    private sealed record Row(IUiControl Frame, string WindowId, IUiControl? Highlight, IButton? Button, int Entry);
+
+    /// <summary>Indent of the lines after an entry's first, when wrapping.</summary>
+    private const string Continuation = "   ";
 
     private readonly IClientContext _context;
     private readonly IScrollableFrame _scroll;
@@ -43,6 +48,9 @@ public sealed class ScrollingList : IDisposable
     public int RowChars => TextFit.Chars(_rowWidth - 10f, _charWidth);
     private readonly string _rowUi;
     private readonly float _charWidth;
+    private readonly bool _wrap;
+    /// <summary>The first visual row of each entry (all of them, wrapped or not).</summary>
+    private readonly List<int> _firstLine = [];
     private readonly List<IDisposable> _tooltips = [];
     private readonly List<Row> _rowControls = [];
     private IReadOnlyList<ListRow> _rows = [];
@@ -67,8 +75,11 @@ public sealed class ScrollingList : IDisposable
     public event Action<int>? RowSelected;
 
     /// <param name="small">Rows in the small font (for long values such as suggestions).</param>
-    public ScrollingList(IClientContext context, IUiControl host, string idPrefix, float width, float height, bool small = false)
+    /// <param name="wrap">Show a text too long for one row over several rows instead of cutting it.</param>
+    public ScrollingList(IClientContext context, IUiControl host, string idPrefix, float width, float height, bool small = false,
+        bool wrap = false)
     {
+        _wrap = wrap;
         _context = context;
         _idPrefix = idPrefix;
         _width = width;
@@ -99,6 +110,17 @@ public sealed class ScrollingList : IDisposable
 
     public int Count => _rows.Count;
 
+    /// <summary>Visual rows (an entry wrapped over several rows counts each).</summary>
+    private int LineCount => _rowControls.Count;
+
+    /// <summary>The lines an entry shows: one, or with <c>wrap</c> as many as its text needs.</summary>
+    public static IReadOnlyList<string> Lines(string text, int rowChars, bool wrap)
+    {
+        if (!wrap || text.Length <= rowChars) return [text];
+        var lines = TextFit.Wrap(text, Math.Max(4, rowChars - Continuation.Length));
+        return lines.Count == 0 ? [text] : [lines[0], .. lines.Skip(1).Select(l => Continuation + l)];
+    }
+
     public void SetRows(IReadOnlyList<ListRow> rows, int selectIndex = -1)
     {
         ClearRows();
@@ -107,10 +129,17 @@ public sealed class ScrollingList : IDisposable
 
         IUiService ui = _context.Game.Ui;
         float labelWidth = _rowWidth - 10f;
-        for (int i = 0; i < rows.Count; i++)
+        _firstLine.Clear();
+        var lines = new List<(ListRow Row, string Text, int Entry)>();
+        for (int e = 0; e < rows.Count; e++)
         {
-            ListRow row = rows[i];
-            int index = i;
+            _firstLine.Add(lines.Count);
+            foreach (string text in Lines(rows[e].Text, RowChars, _wrap))
+                lines.Add((rows[e], text, e));
+        }
+        for (int i = 0; i < lines.Count; i++)
+        {
+            (ListRow row, string text, int index) = lines[i];
             int serial = _serial++;
             IUiControl frame = ui.CreateFrame(_scroll.ContentContainer, $"{_idPrefix}_row_{serial}");
             // A Frame made in code is centred in its parent and its position is an offset from there (measured in
@@ -133,7 +162,7 @@ public sealed class ScrollingList : IDisposable
             if (window.Find<ILabel>("row_label") is { } label)
             {
                 label.SetSize(labelWidth, Theme.RowHeight);
-                label.Text = TextFit.Fit(row.Text, labelWidth, _charWidth);
+                label.Text = TextFit.Fit(text, labelWidth, _charWidth);
                 label.ForegroundColor = row.Colour;
             }
             if (button is not null)
@@ -144,12 +173,12 @@ public sealed class ScrollingList : IDisposable
                     _tooltips.Add(_context.Game.Tooltips.AttachTooltip(button, tooltip));
             }
 
-            _rowControls.Add(new Row(frame, windowId, highlight, button));
+            _rowControls.Add(new Row(frame, windowId, highlight, button, index));
         }
 
         // Bounds first, then the exact range: the rows and nothing else.
         _scroll.UpdateContentBounds();
-        _scroll.SetMaxScrollOffset(Math.Max(0f, rows.Count * Theme.RowHeight - _height) / _unitsPerOffset);
+        _scroll.SetMaxScrollOffset(Math.Max(0f, lines.Count * Theme.RowHeight - _height) / _unitsPerOffset);
         _scroll.SetScrollOffset(0f);
         _lastOffset = -1f;
         _settledTop = 0f;
@@ -180,7 +209,7 @@ public sealed class ScrollingList : IDisposable
     public void OnFrame()
     {
         // The game widens the range by its own margin after a layout pass; keep it to exactly the rows.
-        float maxTop = Math.Max(0f, _rows.Count * Theme.RowHeight - _height);
+        float maxTop = Math.Max(0f, LineCount * Theme.RowHeight - _height);
         float maxOffset = maxTop / _unitsPerOffset;
         if (Math.Abs(_scroll.MaxScrollOffset - maxOffset) > 0.5f)
             _scroll.SetMaxScrollOffset(maxOffset);
@@ -267,7 +296,7 @@ public sealed class ScrollingList : IDisposable
     public void ScrollTo(int index)
     {
         if (index < 0 || index >= _rows.Count) return;
-        float top = index * Theme.RowHeight;
+        float top = _firstLine[index] * Theme.RowHeight;
         if (top < _settledTop || top + Theme.RowHeight > _settledTop + _height)
         {
             _settledTop = Math.Max(0f, MathF.Floor((top - _height / 3f) / Theme.RowHeight) * Theme.RowHeight);
@@ -282,13 +311,13 @@ public sealed class ScrollingList : IDisposable
         RowSelected?.Invoke(index);
     }
 
+    /// <summary>Highlights every line of the entry (and no other).</summary>
     private void Highlight(int index)
     {
-        if (_selected >= 0 && _selected < _rowControls.Count && _rowControls[_selected].Highlight is { } old)
-            old.Visible = false;
         _selected = index;
-        if (index >= 0 && index < _rowControls.Count && _rowControls[index].Highlight is { } now)
-            now.Visible = true;
+        foreach (Row row in _rowControls)
+            if (row.Highlight is { } highlight)
+                highlight.Visible = row.Entry == index;
     }
 
     private void ClearRows()

@@ -64,7 +64,7 @@ public sealed class AffixBrowser : IDisposable
         if (layout.Find<IButton>("browser_add_button") is { } add)
             add.Clicked += AddSelected;
 
-        _list = new ScrollingList(context, layout.Require<IUiControl>("browser_list_host"), "atc_fb_mods", ListWidth, 8 * Theme.RowHeight, small: true);
+        _list = new ScrollingList(context, layout.Require<IUiControl>("browser_list_host"), "atc_fb_mods", ListWidth, 8 * Theme.RowHeight, small: true, wrap: true);
         _list.RowSelected += i => _selected = i;
         _client.ModsReceived += OnMods;
         ShowMessage("Choose an item first.");
@@ -169,7 +169,7 @@ public sealed class AffixBrowser : IDisposable
 
     private string RowText(FbModInfo m)
     {
-        string line = m.Lines.Count == 0 ? m.Id : m.Lines.Count == 1 ? m.Lines[0] : $"{m.Lines[0]} (+{m.Lines.Count - 1})";
+        string line = m.Lines.Count == 0 ? m.Id : string.Join(" / ", m.Lines);
         string side = m.Generation switch { 1 => "P", 2 => "S", _ => "" };
         if (Pool == FoulbornPool.Essence) return $"{side} {line}";
         return Pool == FoulbornPool.Affix ? $"{side}{(m.Tier > 0 ? m.Tier.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")} {line}" : line;

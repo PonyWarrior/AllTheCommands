@@ -55,7 +55,7 @@ public sealed class SelectedAffixEditor : IDisposable
         On("editor_allrand_button", () => RollAll(FoulbornDraft.RollKind.Random));
         On("editor_clear_button", ClearAdded);
 
-        _list = new ScrollingList(context, layout.Require<IUiControl>("editor_list_host"), "atc_fb_sel", ListWidth, 6 * Theme.RowHeight, small: true);
+        _list = new ScrollingList(context, layout.Require<IUiControl>("editor_list_host"), "atc_fb_sel", ListWidth, 6 * Theme.RowHeight, small: true, wrap: true);
         _list.RowSelected += i => { _selected = i; ShowSelected(); };
         ShowRows();
     }
@@ -107,7 +107,7 @@ public sealed class SelectedAffixEditor : IDisposable
 
     private static string RowText(DraftMod m)
     {
-        string line = m.Info.Lines.Count > 0 ? m.Info.Lines[0] : m.Info.Id;
+        string line = m.Info.Lines.Count > 0 ? string.Join(" / ", m.Info.Lines) : m.Info.Id;
         return $"[{Tag(m)}] {line} = {string.Join(", ", m.Values.Select(v => v.ToString(CultureInfo.InvariantCulture)))}";
     }
 
