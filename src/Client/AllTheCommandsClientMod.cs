@@ -60,6 +60,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
             suppressGameInput: true));
 
         TextBoxText.Initialize(context);
+        Dropdowns.Initialize(context);
         _probe = UiProbe.CreateIfEnabled(context);
         context.Game.Frame += OnFrame;
         context.Logger.Info("Loaded all-the-commands client module.");
@@ -71,6 +72,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
         if (_context is { } context)
             context.Game.Frame -= OnFrame;
         CloseWindow();
+        Dropdowns.Shutdown();
         _client = null;
         _foulborn = null;
         _context = null;
@@ -129,7 +131,9 @@ public sealed class AllTheCommandsClientMod : IClientMod
         var window = new MainWindow(context, TabFactories(context, client, foulborn));
         window.Closed += () =>
         {
-            if (ReferenceEquals(_window, window)) _window = null;
+            if (!ReferenceEquals(_window, window)) return;
+            _window = null;
+            Dropdowns.Reset();
         };
         _window = window;
     }
@@ -138,6 +142,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
     {
         if (_unloading) return;
         _probe?.OnFrame();
+        Dropdowns.OnFrame();
         _window?.OnFrame(deltaSeconds);
     }
 
@@ -145,6 +150,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
     {
         MainWindow? window = _window;
         _window = null;
+        Dropdowns.Reset();
         window?.Close();
         window?.Dispose();
     }

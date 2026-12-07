@@ -53,6 +53,8 @@ public sealed class ScrollingList : IDisposable
     private readonly List<int> _firstLine = [];
     private readonly List<IDisposable> _tooltips = [];
     private readonly List<Row> _rowControls = [];
+    /// <summary>Native handles of the list's own controls, to tell from the game's hover that no dropdown covers it.</summary>
+    private readonly HashSet<nint> _owned = [];
     private IReadOnlyList<ListRow> _rows = [];
     private int _serial;
     private int _selected = -1;
@@ -102,6 +104,8 @@ public sealed class ScrollingList : IDisposable
     private void OnMouse(MouseEventArgs e)
     {
         if (e.Kind != InputEventKind.Wheel || e.WheelDelta == 0 || _hitArea is not { } area) return;
+        // An open combo dropdown may cover the list; the wheel is the dropdown's then, and the game routes it there.
+        if (Dropdowns.IsOpen) return;
         float x = e.X * area.UiPerPixel;
         float y = e.Y * area.UiPerPixel;
         if (x < area.X || x >= area.X + area.Width || y < area.Y || y >= area.Y + area.Height) return;
@@ -176,6 +180,11 @@ public sealed class ScrollingList : IDisposable
             }
 
             _rowControls.Add(new Row(frame, windowId, highlight, button, index));
+            Own(frame);
+            Own(window);
+            Own(button);
+            Own(highlight);
+            Own(window.Find<ILabel>("row_label"));
         }
 
         // Bounds first, then the exact range: the rows and nothing else.
@@ -217,6 +226,7 @@ public sealed class ScrollingList : IDisposable
             _scroll.SetMaxScrollOffset(maxOffset);
 
         UpdateHitArea();
+        Dropdowns.CloseIfHovering(_owned);
 
         int notches = Interlocked.Exchange(ref _pendingNotches, 0);
         if (notches != 0)
@@ -333,6 +343,14 @@ public sealed class ScrollingList : IDisposable
             row.Frame.Destroy();
         }
         _rowControls.Clear();
+        _owned.Clear();
+        Own(_scroll);
+        Own(_scroll.ContentContainer);
+    }
+
+    private void Own(IUiControl? control)
+    {
+        if (control is not null && control.NativeHandle != 0) _owned.Add(control.NativeHandle);
     }
 
     public void Dispose()
