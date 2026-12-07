@@ -256,9 +256,10 @@ public sealed record FbImportRequest(int RequestId, IReadOnlyList<string> Codes)
 
 /// <summary>S→C: how many of the codes became items, and what went wrong with the others. <paramref name="Remaining"/>:
 /// the codes not made because the inventory ran out of room (from the first that did not fit, in order), to send again
-/// once there is room.</summary>
+/// once there is room. <paramref name="Busy"/>: nothing was made because another item was still being made (a preview
+/// or a Generate), not for want of room: the codes come back as Remaining to send again.</summary>
 public sealed record FbImportResponse(int RequestId, int Made, int Total, IReadOnlyList<string> Problems,
-    IReadOnlyList<string>? Remaining = null);
+    IReadOnlyList<string>? Remaining = null, bool Busy = false);
 
 /// <summary>C→S: the item on the cursor, as an item code (to edit it).</summary>
 public sealed record FbHeldItemRequest(int RequestId);
@@ -281,10 +282,11 @@ public sealed record FbBuildRequest(int RequestId, FbSpec Spec, bool Deliver);
 /// empowered, enchant, crafted.</param>
 public sealed record FbPreviewLine(string Text, string Kind);
 
-/// <summary>The item exactly as the server built it.</summary>
+/// <summary>The item exactly as the server built it. <paramref name="Kept"/>: editing the held item, what it keeps that an
+/// item code does not carry (its rare name, scourge and hidden modifiers, catalyst quality, socketed gems...).</summary>
 public sealed record FbItemPreview(string Name, string BaseName, string Rarity, int ItemLevel, int Quality, bool Foulborn,
     bool Corrupted, int Fractured, IReadOnlyList<FbPreviewLine> Implicits, IReadOnlyList<FbPreviewLine> Explicits,
-    bool Vestigial = false, IReadOnlyList<string>? States = null, string? Sockets = null);
+    bool Vestigial = false, IReadOnlyList<string>? States = null, string? Sockets = null, IReadOnlyList<string>? Kept = null);
 
 /// <summary>S→C: the built item (the preview), or the reasons it cannot be built.</summary>
 /// <param name="Delivered">The item went into the inventory.</param>

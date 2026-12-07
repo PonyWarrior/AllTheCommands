@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace DualMod.AllTheCommands.Shared;
 
@@ -54,7 +56,8 @@ public sealed record FoulbornItemCode(string? Unique, string? BaseId, string Rar
             using var doc = JsonDocument.Parse(text, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             JsonElement o = doc.RootElement;
             string? Str(string name) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-            int Int(string name, int fallback) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number ? p.GetInt32() : fallback;
+            // Whole numbers written as floats ("ilvl": 84.0, as converters often write them) are read like the modifier values.
+            int Int(string name, int fallback) => o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number ? Whole(p) : fallback;
             bool? Bool(string name) => o.TryGetProperty(name, out var p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False ? p.GetBoolean() : null;
 
             string? unique = Str("unique"), baseId = Str("base");
@@ -83,7 +86,8 @@ public sealed record FoulbornItemCode(string? Unique, string? BaseId, string Rar
                     }
                     if (!m.TryGetProperty("id", out var id) || id.GetString() is not { Length: > 0 } modId) continue;
                     var values = m.TryGetProperty("v", out var v) && v.ValueKind == JsonValueKind.Array
-                        ? v.EnumerateArray().Select(x => (int)Math.Round(x.GetDouble())).ToList() : [];
+                        ? v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Number ? Whole(x)
+                            : throw new FormatException($"\"{modId}\" has a value that is not a number.")).ToList() : [];
                     string section = m.TryGetProperty("s", out var sec) ? sec.GetString() ?? "" : "";
                     bool isImplicit = section.StartsWith('i'), isEnchant = section.StartsWith('e');
                     bool fractured = m.TryGetProperty("f", out var f) && f.ValueKind == JsonValueKind.True;
@@ -101,6 +105,15 @@ public sealed record FoulbornItemCode(string? Unique, string? BaseId, string Rar
         }
     }
 
+    /// <summary>A JSON number as a whole number: rounded, and kept inside the int range (a value past it is out of every
+    /// limit anyway and is refused by the checks that follow).</summary>
+    static int Whole(JsonElement number)
+    {
+        double d = number.GetDouble();
+        if (!double.IsFinite(d)) throw new FormatException("A number is out of range.");
+        return (int)Math.Clamp(Math.Round(d, MidpointRounding.AwayFromZero), int.MinValue, int.MaxValue);
+    }
+
     /// <summary>The free-mode spec the code describes (the server builds codes straight from it).</summary>
     public FbSpec ToSpec() => new(Unique is not null ? FoulbornMode.Unique : FoulbornMode.Base, Unique ?? "", BaseId ?? "",
         Unique is not null ? "unique" : Rarity, ItemLevel, Quality, Corrupted,
@@ -109,22 +122,69 @@ public sealed record FoulbornItemCode(string? Unique, string? BaseId, string Rar
         Volatile: false, Free: true, Vestigial: Vestigial, Foulborn: Foulborn, States: States.Count > 0 ? States : null,
         Sockets: string.IsNullOrWhiteSpace(Sockets) ? null : Sockets);
 
-    /// <summary>Every item code in a text (one per line, each starting with "ATC:" or "{"), in order.</summary>
-    public static List<string> Lines(string? text)
+    /// <summary>Every item code in a text, in order: each starts a line with "ATC:" or "{" and runs to the end of its JSON
+    /// value, on one line or pretty-printed over several (both mixed in one text, with gem lines, commands and comments
+    /// around them). A start whose JSON does not end is taken as its line, so Parse says what is wrong with it.</summary>
+    public static List<string> Lines(string? text) => Scan(text).Codes;
+
+    /// <summary>The pasted slash commands: lines outside the item codes whose first word is "/name" (a "// comment" or a
+    /// path is not one).</summary>
+    public static List<string> Commands(string? text) => Scan(text).Commands;
+
+    static readonly Regex CommandLine = new(@"^/[A-Za-z_][A-Za-z0-9_]*(\s|$)", RegexOptions.CultureInvariant);
+
+    static (List<string> Codes, List<string> Commands) Scan(string? text)
     {
-        List<string> lines = [.. (text ?? "").Split('\n').Select(l => l.Trim())
-            .Where(l => l.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) || l.StartsWith('{'))];
-        // One code written over several lines (pretty-printed JSON) is not several codes: when no line is a code by
-        // itself but the whole text is one, the text is that code.
-        if (lines.Count > 1 && lines.All(l => Parse(l, out _) is null) && Parse(text, out _) is not null)
-            return [(text ?? "").Trim()];
-        return lines;
+        text ??= "";
+        var codes = new List<string>();
+        var commands = new List<string>();
+        int at = 0;
+        while (at < text.Length)
+        {
+            int end = text.IndexOf('\n', at);
+            if (end < 0) end = text.Length;
+            string line = text[at..end].Trim();
+            int start = at;
+            while (start < end && char.IsWhiteSpace(text[start])) start++;
+            bool prefixed = line.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase);
+            if (prefixed || line.StartsWith('{'))
+            {
+                int json = prefixed ? start + Prefix.Length : start;
+                while (json < text.Length && char.IsWhiteSpace(text[json])) json++;
+                int length = JsonLength(text, json);
+                if (length > 0)
+                {
+                    codes.Add(text[start..(json + length)].Trim());
+                    // Whatever follows the value on its last line (a comment) is read like any other text.
+                    at = json + length;
+                    continue;
+                }
+                codes.Add(line);
+            }
+            else if (CommandLine.IsMatch(line)) commands.Add(line);
+            at = end + 1;
+        }
+        return (codes, commands);
     }
 
-    /// <summary>The pasted slash commands: lines whose first word is "/name" (a "// comment" or a path is not one).</summary>
-    public static List<string> Commands(string? text) =>
-        [.. (text ?? "").Split('\n').Select(l => l.Trim())
-            .Where(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"^/[A-Za-z_][A-Za-z0-9_]*(\s|$)"))];
+    /// <summary>The length in characters of the JSON object starting at <paramref name="start"/>, or 0 when there is none
+    /// (or it is longer than a code may be).</summary>
+    static int JsonLength(string text, int start)
+    {
+        if (start >= text.Length || text[start] != '{') return 0;
+        byte[] bytes = Encoding.UTF8.GetBytes(text, start, Math.Min(text.Length - start, FoulbornProtocol.MaxCodeLength + 1));
+        var reader = new Utf8JsonReader(bytes, new JsonReaderOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        try
+        {
+            if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) return 0;
+            reader.Skip();
+            return Encoding.UTF8.GetCharCount(bytes, 0, (int)reader.BytesConsumed);
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
 
     /// <summary>Writes a code (what Copy puts on the clipboard).</summary>
     public string Write()

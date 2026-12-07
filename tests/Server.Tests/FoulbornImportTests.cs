@@ -112,6 +112,8 @@ public sealed class FoulbornImportTests
         var second = await server.ImportAsync("conn", new FbImportRequest(2, [Code("b"), Code("c")]), CancellationToken.None);
         Assert.Equal([Code("b"), Code("c")], second.Remaining);
         Assert.Equal(0, second.Made);
+        // Busy, not full: the client tells the player to try again rather than to make room.
+        Assert.True(second.Busy);
         gate.SetResult();
         Assert.Equal(1, (await first).Made);
     }
@@ -145,6 +147,7 @@ public sealed class FoulbornImportTests
         Assert.Equal(2, response.Made);
         Assert.Single(response.Problems);
         Assert.Equal([Code("c"), Code("d")], response.Remaining);
+        Assert.False(response.Busy);
 
         var again = await new FoulbornServer(new ClientBridgeHost(new NullSink()), new Host(room: 5))
             .ImportAsync("conn", new FbImportRequest(2, response.Remaining!), CancellationToken.None);

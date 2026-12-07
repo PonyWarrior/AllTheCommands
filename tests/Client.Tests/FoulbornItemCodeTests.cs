@@ -132,4 +132,54 @@ public sealed class FoulbornItemCodeTests
         Assert.Null(FoulbornItemCode.Parse("{\"base\":\"b\"" + new string(' ', FoulbornProtocol.MaxCodeLength) + "}", out error));
         Assert.Contains("longer than", error);
     }
+
+    [Fact]
+    public void Whole_numbers_written_as_floats_are_read()
+    {
+        var code = FoulbornItemCode.Parse("""{"base":"b","ilvl":84.0,"quality":20.0,"mods":[{"id":"Life","v":[12.6]}]}""", out var error)!;
+        Assert.Null(error);
+        Assert.Equal(84, code.ItemLevel);
+        Assert.Equal(20, code.Quality);
+        Assert.Equal([13], code.Mods[0].Values);
+        var gem = FoulbornItemCode.Parse("""{"gem":"Precision","level":21.0,"quality":20.0}""", out error)!;
+        Assert.Null(error);
+        Assert.Equal(21, gem.GemLevel);
+        Assert.Null(FoulbornItemCode.Parse("""{"base":"b","mods":[{"id":"Life","v":["x"]}]}""", out error));
+        Assert.Contains("not a number", error);
+    }
+
+    [Fact]
+    public void Pretty_printed_and_one_line_codes_mix_with_gems_commands_and_comments()
+    {
+        string text = """
+            # Body
+            ATC:{
+              "base": "Metadata/Items/Rings/Ring1",
+              "mods": [
+                {"id": "Life", "v": [5]},
+                {"id": "Mana", "v": [6]}
+              ]
+            }
+            {"base":"x","mods":[]}
+            /set_level 90
+            ATC:{"gem":"Precision"} // a gem
+
+            """.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var codes = FoulbornItemCode.Lines(text);
+        Assert.Equal(3, codes.Count);
+        Assert.Equal(2, FoulbornItemCode.Parse(codes[0], out _)!.Mods.Count);
+        Assert.Equal("x", FoulbornItemCode.Parse(codes[1], out _)!.BaseId);
+        Assert.Equal("Precision", FoulbornItemCode.Parse(codes[2], out _)!.Gem);
+        Assert.Equal(["/set_level 90"], FoulbornItemCode.Commands(text));
+    }
+
+    [Fact]
+    public void A_code_that_does_not_end_is_kept_as_its_line_so_Parse_says_why()
+    {
+        var codes = FoulbornItemCode.Lines("ATC:{\"base\":\"a\",\n{\"base\":\"b\"}");
+        Assert.Equal(2, codes.Count);
+        Assert.Null(FoulbornItemCode.Parse(codes[0], out var error));
+        Assert.NotNull(error);
+        Assert.NotNull(FoulbornItemCode.Parse(codes[1], out _));
+    }
 }

@@ -25,6 +25,8 @@ public static class FoulbornColours
     public const string Vestigial = "rgb(80, 180, 120)";
     public const string Property = "rgb(127, 127, 127)";
     public const string Eldritch = "rgb(150, 220, 200)";
+    /// <summary>Scourge modifiers: the orange the client words them in.</summary>
+    public const string Scourge = "rgb(255, 140, 40)";
 
     public static string ForKind(string kind) => kind switch
     {
@@ -36,6 +38,7 @@ public static class FoulbornColours
         "corrupted_implicit" => Corrupted,
         "eldritch_implicit" => Eldritch,
         "enchant" => Enchant,
+        "scourge" => Scourge,
         _ => Modifier,
     };
 

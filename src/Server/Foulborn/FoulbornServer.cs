@@ -122,7 +122,8 @@ public sealed class FoulbornServer : IDisposable
         var all = (request.Codes ?? []).ToList();
         var codes = all.Take(FoulbornProtocol.MaxImportCodes).ToList();
         var problems = new List<string>();
-        FbImportResponse Refused(string message) => new(request.RequestId, 0, all.Count, [message], all.Count > 0 ? all : null);
+        FbImportResponse Refused(string message, bool busy = false) =>
+            new(request.RequestId, 0, all.Count, [message], all.Count > 0 ? all : null, busy);
         IFoulbornCatalog catalog;
         try
         {
@@ -130,7 +131,7 @@ public sealed class FoulbornServer : IDisposable
             catalog = found;
         }
         catch (Exception ex) { _log($"Item code import failed: {ex}"); return Refused(ex.Message); }
-        if (!_building.TryAdd(connectionId, 0)) return Refused("Another item is still being made.");
+        if (!_building.TryAdd(connectionId, 0)) return Refused("Another item is still being made.", busy: true);
         int made = 0;
         List<string>? remaining = null;
         int next = 0;

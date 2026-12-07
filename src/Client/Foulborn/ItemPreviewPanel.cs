@@ -21,7 +21,7 @@ public sealed class ItemPreviewPanel : IDisposable
     private bool _uniqueOffered, _refillingRarity;
 
     private readonly IClientContext _context;
-    private readonly ILabel? _volatileCaption, _vestigialCaption, _foulbornCaption;
+    private readonly ILabel? _volatileCaption, _vestigialCaption, _foulbornCaption, _importCaption;
     private readonly IUiControl? _volatileButton, _vestigialButton, _foulbornButton;
     private bool _free;
     private readonly ScrollingList _list;
@@ -62,6 +62,7 @@ public sealed class ItemPreviewPanel : IDisposable
         _foulbornCaption = UiBits.CaptionOf(layout, "foulborn_button");
         _foulbornButton = layout.Find<IUiControl>("foulborn_button");
         _generateCaption = UiBits.CaptionOf(layout, "generate_button");
+        _importCaption = UiBits.CaptionOf(layout, "code_import_button");
         _rarityHost = layout.Find<IUiControl>("rarity_host");
 
         _itemLevel = new PolledTextBox(layout.Require<ITextBox>("ilvl_box"), 3, delay: 0.8f);
@@ -160,6 +161,8 @@ public sealed class ItemPreviewPanel : IDisposable
         if (!string.IsNullOrEmpty(preview.Sockets)) flags.Add(preview.Sockets);
         if (preview.Fractured > 0) flags.Add($"{preview.Fractured} fractured");
         if (preview.Corrupted) flags.Add("Corrupted");
+        // Editing the held item: what it keeps that the code does not carry (last: the line may be cut, its tooltip is whole).
+        if (preview.Kept is { Count: > 0 } kept) flags.Add("Keeps " + string.Join(", ", kept));
         UiBits.Set(_flags, string.Join("  -  ", flags), 468f, TextFit.SmallCaps,
             preview.Corrupted && !preview.Foulborn ? FoulbornColours.Corrupted : FoulbornColours.Mutated);
 
@@ -240,8 +243,15 @@ public sealed class ItemPreviewPanel : IDisposable
         "eldritch_implicit" => "Eldritch implicit (Searing Exarch / Eater of Worlds)",
         "implicit" => "Implicit modifier",
         "enchant" => "Enchantment",
+        "scourge" => "Scourge modifier (kept from the held item)",
         _ => "Modifier",
     };
+
+    /// <summary>Import waits for a second click (the paste runs chat commands): its button says so.</summary>
+    public void SetImportArmed(bool armed)
+    {
+        if (_importCaption is not null) _importCaption.Text = armed ? "Confirm" : "Import";
+    }
 
     /// <summary>The whole item as a native item tooltip (title in the rarity's colour, sections as the game splits them).</summary>
     private static TooltipContent WholeTooltip(FbItemPreview p)

@@ -129,7 +129,7 @@ public sealed class AffixBrowser : IDisposable
         if (_sideHost is not null) _sideHost.Visible = sided;
         UiBits.Set(_hint, Pool switch
         {
-            FoulbornPool.AnyExplicit or FoulbornPool.AnyImplicit => "Free: every modifier",
+            _ when FoulbornPool.IsAny(Pool) => "Free: every modifier",
             FoulbornPool.Mutated => "Each replaces its original",
             FoulbornPool.UniqueImplicit => $"Up to {FoulbornProtocol.MaxUniqueImplicits} extra",
             FoulbornPool.Corrupted => draft.Corrupted || draft.Volatile ? $"Up to {FoulbornProtocol.MaxCorruptedImplicits}" : "Corrupt the item first",

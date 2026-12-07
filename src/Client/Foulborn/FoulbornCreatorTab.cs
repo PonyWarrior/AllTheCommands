@@ -39,6 +39,11 @@ public sealed class FoulbornCreatorTab : ITabPage
     // Pasted commands wait while pasted items are being made (a command that makes an item needs room too).
     private bool _holdCommands;
     private float _commandIn;
+    // A paste with slash commands is only run on a second Import click (they can be destructive GM commands): the
+    // paste waiting for it, and how long the confirmation stays open.
+    private const float ConfirmWindow = 20f;
+    private string? _armedText;
+    private float _armedFor;
     private bool _shown;
 
     public FoulbornCreatorTab(IClientContext context, FoulbornClient client, MainWindow main)
@@ -149,6 +154,11 @@ public sealed class FoulbornCreatorTab : ITabPage
         _editor?.OnFrame(deltaSeconds);
         _preview?.OnFrame(deltaSeconds);
         _presets?.OnFrame(deltaSeconds);
+        if (_armedText is not null && (_armedFor -= deltaSeconds) <= 0f)
+        {
+            Disarm();
+            Say("Import not confirmed: nothing was made and no command was run.", Theme.TextMuted);
+        }
         // Commands pasted with item codes (/set_level, /gem, /add_passive...) go to the server one at a time.
         if (_commands.Count > 0 && !_holdCommands && (_commandIn -= deltaSeconds) <= 0f)
         {
@@ -338,11 +348,26 @@ public sealed class FoulbornCreatorTab : ITabPage
         // the pasted slash commands (/set_level, /gem, /add_passive...) are run in order. One code goes on the item to edit.
         var codes = FoulbornItemCode.Lines(text);
         var commands = FoulbornItemCode.Commands(text);
+        bool confirmed = _armedText is not null && _armedText == text;
+        Disarm();
         if (codes.Count > 1 || commands.Count > 0)
         {
+            // The commands are listed first and run only on a second click (the GM Commands tab asks the same for its
+            // destructive ones); the items wait with them, so the paste goes as a whole or not at all.
+            if (commands.Count > 0 && !confirmed)
+            {
+                Arm(text);
+                foreach (string command in commands) _context.Logger.Info($"[import] command to confirm: {command}");
+                string listed = string.Join("  ", commands.Take(4)) + (commands.Count > 4 ? $"  (+{commands.Count - 4} more, see the client log)" : "");
+                Say($"This paste runs {commands.Count} chat command(s): {listed}. Press Confirm within {ConfirmWindow:0} s to run them"
+                    + (codes.Count > 0 ? $" and make {codes.Count} item(s)." : "."), Theme.Warning);
+                return;
+            }
             if (codes.Count > 0) SendImport(codes);
             foreach (string command in commands) _commands.Enqueue(command);
-            _holdCommands = codes.Count > 0 && commands.Count > 0;
+            // Only ever set here: a paste of commands alone does not release commands still waiting for their items
+            // (OnImportCompleted releases them once no item waits).
+            if (codes.Count > 0 && commands.Count > 0) _holdCommands = true;
             _commandIn = 0f;
             Say($"Importing {codes.Count} item(s) into your inventory and running {commands.Count} command(s)...", Theme.TextMuted);
             return;
@@ -364,6 +389,21 @@ public sealed class FoulbornCreatorTab : ITabPage
         }
         _pendingHeldId = null;
         StartImport(code);
+    }
+
+    private void Arm(string text)
+    {
+        _armedText = text;
+        _armedFor = ConfirmWindow;
+        _preview?.SetImportArmed(true);
+    }
+
+    private void Disarm()
+    {
+        if (_armedText is null) return;
+        _armedText = null;
+        _armedFor = 0f;
+        _preview?.SetImportArmed(false);
     }
 
     /// <summary>Where Import reads codes from when the clipboard holds none (next to the presets).</summary>
@@ -397,14 +437,17 @@ public sealed class FoulbornCreatorTab : ITabPage
         _client.RequestImport(codes);
     }
 
-    private void OnImportCompleted(FbImportResponse response)
+    private void OnImportCompleted(FbImportResponse response, bool latest)
     {
-        _importSentAt = null;
-        _waiting = [.. response.Remaining ?? []];
-        // Every pasted item is in: the pasted commands go now. While items still wait for room, so do the commands.
-        _holdCommands = _waiting.Count > 0;
+        // A late answer (to an Import sent before the last one, past its timeout) still brings back its waiting codes.
+        if (latest) _importSentAt = null;
+        _waiting.AddRange(response.Remaining ?? []);
+        // Every pasted item is in: the pasted commands go now. While items still wait, so do the commands.
+        if (_waiting.Count == 0 && _importSentAt is null) _holdCommands = false;
         string waiting = _waiting.Count == 0 ? ""
-            : $" Inventory full: {_waiting.Count} item(s) wait. Make room (stash) and press Import again.";
+            : response.Busy
+                ? $" The server was still making another item (a preview or Generate): {_waiting.Count} item(s) wait. Press Import again in a moment."
+                : $" Inventory full: {_waiting.Count} item(s) wait. Make room (stash) and press Import again.";
         string text = $"{response.Made} item(s) made.{waiting}"
             + (response.Problems.Count > 0 ? $" {response.Problems[0]}" + (response.Problems.Count > 1 ? $" (+{response.Problems.Count - 1} more, see the client log)" : "") : "");
         foreach (string problem in response.Problems) _context.Logger.Warn($"[import] {problem}");
@@ -458,10 +501,20 @@ public sealed class FoulbornCreatorTab : ITabPage
             Say(error, Theme.Error);
             return;
         }
+        // Editing the held item: a modifier the Creator cannot set would be deleted from it by Generate. The item is
+        // loaded as a new one instead, and Generate leaves the held item alone.
+        bool editRefused = _pendingHeldId is not null && response.Missing.Count > 0;
+        if (editRefused) _pendingHeldId = null;
         _draft.ApplyCode(code, response.Mods);
         FinishImport();
         ShowFree();
         ItemChanged(newItem: true);
+        if (editRefused)
+        {
+            Say($"The held item has modifier(s) the Creator cannot set ({string.Join(", ", response.Missing)}): it cannot be edited "
+                + "without losing them. Loaded as a new item instead; Generate will not replace the held item.", Theme.Warning);
+            return;
+        }
         string missing = response.Missing.Count == 0 ? "" : $" Unknown modifier(s) left out: {string.Join(", ", response.Missing)}.";
         string what = _draft.ReplaceHeldId is null ? "Imported" : "Editing the held item:";
         string after = _draft.ReplaceHeldId is null ? "" : " Generate replaces it.";

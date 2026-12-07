@@ -30,7 +30,12 @@ public sealed class FoulbornClient : IDisposable
         _subscriptions.Add(context.Net.On<FbUniqueDetailResponse>(r => Raise(r.RequestId == _uniqueDetailId, () => UniqueDetailReceived?.Invoke(r))));
         _subscriptions.Add(context.Net.On<FbModsResponse>(r => Raise(r.RequestId == _modsId, () => ModsReceived?.Invoke(r))));
         _subscriptions.Add(context.Net.On<FbModLookupResponse>(r => Raise(r.RequestId == _lookupId, () => ModLookupReceived?.Invoke(r))));
-        _subscriptions.Add(context.Net.On<FbImportResponse>(r => Raise(r.RequestId == _importId, () => ImportCompleted?.Invoke(r))));
+        // Every Import's answer is raised, a late one (after the tab stopped waiting for it) included, so the codes it
+        // could not make are not dropped with it.
+        _subscriptions.Add(context.Net.On<FbImportResponse>(r => OnGameThread(() =>
+        {
+            if (_importIds.Remove(r.RequestId)) ImportCompleted?.Invoke(r, r.RequestId == _importId);
+        })));
         _subscriptions.Add(context.Net.On<FbHeldItemResponse>(r => Raise(r.RequestId == _heldId, () => HeldReceived?.Invoke(r))));
         _subscriptions.Add(context.Net.On<FbBuildResponse>(r => OnGameThread(() => HandleBuild(r))));
     }
@@ -42,7 +47,8 @@ public sealed class FoulbornClient : IDisposable
     public event Action<FbUniqueDetailResponse>? UniqueDetailReceived;
     public event Action<FbModsResponse>? ModsReceived;
     public event Action<FbModLookupResponse>? ModLookupReceived;
-    public event Action<FbImportResponse>? ImportCompleted;
+    /// <summary>An Import's answer, and whether it is the answer to the latest Import (false: a late one).</summary>
+    public event Action<FbImportResponse, bool>? ImportCompleted;
     public event Action<FbHeldItemResponse>? HeldReceived;
     public event Action<FbBuildResponse>? PreviewReceived;
     public event Action<FbBuildResponse>? GenerateCompleted;
@@ -64,7 +70,14 @@ public sealed class FoulbornClient : IDisposable
         _context.Net.Send(new FbUniqueDetailRequest(_uniqueDetailId = ++_nextId, name));
 
     /// <summary>Makes every item code into the inventory (server side, one after another).</summary>
-    public void RequestImport(IReadOnlyList<string> codes) => _context.Net.Send(new FbImportRequest(_importId = ++_nextId, codes));
+    public void RequestImport(IReadOnlyList<string> codes)
+    {
+        _importIds.Add(_importId = ++_nextId);
+        _context.Net.Send(new FbImportRequest(_importId, codes));
+    }
+
+    // The Imports sent and not answered yet (on the game thread only).
+    private readonly HashSet<int> _importIds = [];
 
     /// <summary>The item on the cursor as a code.</summary>
     public void RequestHeld() => _context.Net.Send(new FbHeldItemRequest(_heldId = ++_nextId));
