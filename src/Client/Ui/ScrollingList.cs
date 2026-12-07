@@ -43,6 +43,8 @@ public sealed class ScrollingList : IDisposable
     private int _serial;
     private int _selected = -1;
     private float _lastOffset = -1f;
+    /// <summary>The whole-row offset the list last settled on; the next move is measured from here.</summary>
+    private float _settledOffset;
     private int _stableFrames;
     private bool _warned;
 
@@ -119,6 +121,7 @@ public sealed class ScrollingList : IDisposable
         _scroll.SetMaxScrollOffset(Math.Max(0f, rows.Count * Theme.RowHeight - _height));
         _scroll.SetScrollOffset(0f);
         _lastOffset = -1f;
+        _settledOffset = 0f;
 
         if (selectIndex >= 0 && selectIndex < rows.Count && rows[selectIndex].Selectable)
             Highlight(selectIndex);
@@ -154,9 +157,13 @@ public sealed class ScrollingList : IDisposable
         }
         if (++_stableFrames != 3) return;
 
-        float snapped = Math.Clamp(MathF.Round(offset / Theme.RowHeight) * Theme.RowHeight, 0f, max);
+        float snapped = RowSnap.Settle(_settledOffset, offset, Theme.RowHeight, max);
+        _settledOffset = snapped;
         if (Math.Abs(snapped - offset) > 0.5f)
+        {
             _scroll.SetScrollOffset(snapped);
+            _lastOffset = snapped;
+        }
     }
 
     /// <summary>Scrolls so the row is visible.</summary>
@@ -165,7 +172,10 @@ public sealed class ScrollingList : IDisposable
         if (index < 0 || index >= _rows.Count) return;
         float top = index * Theme.RowHeight;
         if (top < _scroll.ScrollOffset || top + Theme.RowHeight > _scroll.ScrollOffset + _height)
+        {
             _scroll.SetScrollOffset(Math.Max(0f, MathF.Floor((top - _height / 3f) / Theme.RowHeight) * Theme.RowHeight));
+            _settledOffset = _scroll.ScrollOffset;
+        }
     }
 
     private void OnRowClicked(int index)

@@ -89,12 +89,19 @@ public sealed class AllTheCommandsClientMod : IClientMod
 
         try
         {
-            var window = new MainWindow(context, TabFactories(context, client, foulborn));
-            window.Closed += () =>
+            // LECE puts a window under the UI root it captured last, and only re-captures it while a layout loads. The
+            // first open after login could land under a stale root that is not drawn: the window was "open" but unseen,
+            // so the next F8 closed it and only the third showed it. Loading our own layout fixes the root, so when the
+            // root changed under us, open once more and the window goes under the live one.
+            nint rootBefore = context.Game.Ui.GetRootControl()?.NativeHandle ?? 0;
+            OpenMainWindow(context, client, foulborn);
+            nint rootAfter = context.Game.Ui.GetRootControl()?.NativeHandle ?? 0;
+            if (rootAfter != 0 && rootAfter != rootBefore)
             {
-                if (ReferenceEquals(_window, window)) _window = null;
-            };
-            _window = window;
+                context.Logger.Info("UI root changed while the window opened; reopening it under the new root.");
+                CloseWindow();
+                OpenMainWindow(context, client, foulborn);
+            }
         }
         catch (Exception ex)
         {
@@ -103,6 +110,16 @@ public sealed class AllTheCommandsClientMod : IClientMod
             CloseWindow();
         }
     });
+
+    private void OpenMainWindow(IClientContext context, CommandClient client, FoulbornClient foulborn)
+    {
+        var window = new MainWindow(context, TabFactories(context, client, foulborn));
+        window.Closed += () =>
+        {
+            if (ReferenceEquals(_window, window)) _window = null;
+        };
+        _window = window;
+    }
 
     private void OnFrame(float deltaSeconds)
     {

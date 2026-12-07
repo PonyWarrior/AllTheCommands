@@ -1,0 +1,37 @@
+using DualMod.AllTheCommands.Client.Ui;
+using Xunit;
+
+namespace AllTheCommands.Client.Tests;
+
+public sealed class RowSnapTests
+{
+    private const float Row = 30f;
+    private const float Max = 600f;
+
+    [Fact]
+    public void A_small_step_down_moves_one_whole_row_forward() =>
+        Assert.Equal(30f, RowSnap.Settle(start: 0f, offset: 10f, Row, Max));
+
+    [Fact]
+    public void A_small_step_up_moves_one_whole_row_back() =>
+        Assert.Equal(60f, RowSnap.Settle(start: 90f, offset: 80f, Row, Max));
+
+    [Fact]
+    public void A_long_move_lands_on_the_nearest_row() =>
+        Assert.Equal(210f, RowSnap.Settle(start: 0f, offset: 200f, Row, Max));
+
+    [Fact]
+    public void No_move_keeps_the_row() =>
+        Assert.Equal(90f, RowSnap.Settle(start: 90f, offset: 90f, Row, Max));
+
+    [Fact]
+    public void The_result_stays_in_range()
+    {
+        Assert.Equal(Max, RowSnap.Settle(start: Max, offset: Max + 5f, Row, Max));
+        Assert.Equal(0f, RowSnap.Settle(start: 0f, offset: 0f, Row, Max));
+    }
+
+    [Fact]
+    public void A_range_end_that_is_not_a_whole_row_is_still_reachable() =>
+        Assert.Equal(595f, RowSnap.Settle(start: 570f, offset: 595f, Row, 595f));
+}
