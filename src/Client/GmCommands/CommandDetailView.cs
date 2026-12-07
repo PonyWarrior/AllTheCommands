@@ -162,7 +162,7 @@ public sealed class CommandDetailView : IDisposable
             _previewLines[i] = root.Require<ILabel>($"preview_line_{i}");
 
         IUiControl suggestionsHost = root.Require<IUiControl>("suggestions_host");
-        _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", SuggestionsWidth, SuggestionsHeight, small: true);
+        _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", SuggestionsWidth, SuggestionsHeight, small: true, wrap: true);
         _suggestions.RowSelected += OnSuggestionSelected;
 
         _execute.Clicked += OnExecuteClicked;

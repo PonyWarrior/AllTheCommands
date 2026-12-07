@@ -119,7 +119,9 @@ public sealed record FbBaseInfo(string Id, string Name, string ClassId, string C
 
 /// <summary>One unique (one entry per variant: "Name (Variant)").</summary>
 /// <param name="Mutations">How many MutatedUnique* (Foulborn) modifiers it has; 0 means no Foulborn version exists.</param>
-public sealed record FbUniqueInfo(string Name, string BaseId, string BaseName, string ClassId, string ClassName, int Mutations);
+/// <param name="Legacy">An older version of the unique (Path of Building's legacy variants), not the one the game drops.</param>
+public sealed record FbUniqueInfo(string Name, string BaseId, string BaseName, string ClassId, string ClassName, int Mutations,
+    bool Legacy = false);
 
 /// <summary>C→S: the item classes.</summary>
 public sealed record FbClassesRequest(int RequestId);
@@ -133,7 +135,9 @@ public sealed record FbBasesRequest(int RequestId, string Query, string ClassId,
 public sealed record FbBasesResponse(int RequestId, IReadOnlyList<FbBaseInfo> Bases, int Total, int Offset);
 
 /// <summary>C→S: a page of uniques; <paramref name="FoulbornOnly"/> keeps those with a Foulborn version.</summary>
-public sealed record FbUniquesRequest(int RequestId, string Query, string ClassId, bool FoulbornOnly, int Offset, int Limit);
+/// <param name="Legacy">List the uniques' legacy versions instead of the current ones.</param>
+public sealed record FbUniquesRequest(int RequestId, string Query, string ClassId, bool FoulbornOnly, int Offset, int Limit,
+    bool Legacy = false);
 
 public sealed record FbUniquesResponse(int RequestId, IReadOnlyList<FbUniqueInfo> Uniques, int Total, int Offset);
 
