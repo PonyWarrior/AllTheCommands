@@ -35,10 +35,7 @@ public sealed class FoulbornCreatorTab : ITabPage
     private FoulbornItemCode? _pendingCode;
     private uint? _pendingHeldId;
     private List<string> _waiting = [];
-    private readonly Queue<string> _commands = new();
-    // Pasted commands wait while pasted items are being made (a command that makes an item needs room too).
-    private bool _holdCommands;
-    private float _commandIn;
+    private readonly PastedCommands _commands = new();
     // A paste with slash commands is only run on a second Import click (they can be destructive GM commands): the
     // paste waiting for it, and how long the confirmation stays open.
     private const float ConfirmWindow = 20f;
@@ -160,11 +157,16 @@ public sealed class FoulbornCreatorTab : ITabPage
             Say("Import not confirmed: nothing was made and no command was run.", Theme.TextMuted);
         }
         // Commands pasted with item codes (/set_level, /gem, /add_passive...) go to the server one at a time.
-        if (_commands.Count > 0 && !_holdCommands && (_commandIn -= deltaSeconds) <= 0f)
+        if (_commands.Next(deltaSeconds, out int dropped) is { } command)
         {
-            _context.Game.Chat.SendLine(_commands.Dequeue());
-            _commandIn = 0.35f;
+            _context.Game.Chat.SendLine(command);
             if (_commands.Count == 0) Say("Pasted commands sent.", Theme.Success);
+        }
+        if (dropped > 0)
+        {
+            string text = $"{dropped} pasted command(s) dropped: their items were not all made within {PastedCommands.HoldLimit / 60f:0} minutes. Paste them again.";
+            Say(text, Theme.Warning);
+            _context.Game.Toasts.Show("Item Creator", text, ToastSeverity.Warning);
         }
         if (_previewIn >= 0f)
         {
@@ -364,11 +366,9 @@ public sealed class FoulbornCreatorTab : ITabPage
                 return;
             }
             if (codes.Count > 0) SendImport(codes);
-            foreach (string command in commands) _commands.Enqueue(command);
-            // Only ever set here: a paste of commands alone does not release commands still waiting for their items
-            // (OnImportCompleted releases them once no item waits).
-            if (codes.Count > 0 && commands.Count > 0) _holdCommands = true;
-            _commandIn = 0f;
+            // With items, the commands wait for them (OnImportCompleted releases them once no item waits, PastedCommands
+            // drops them after its hold limit); a paste of commands alone does not release commands still waiting.
+            _commands.Add(commands, waitForItems: codes.Count > 0);
             Say($"Importing {codes.Count} item(s) into your inventory and running {commands.Count} command(s)...", Theme.TextMuted);
             return;
         }
@@ -443,11 +443,13 @@ public sealed class FoulbornCreatorTab : ITabPage
         if (latest) _importSentAt = null;
         _waiting.AddRange(response.Remaining ?? []);
         // Every pasted item is in: the pasted commands go now. While items still wait, so do the commands.
-        if (_waiting.Count == 0 && _importSentAt is null) _holdCommands = false;
+        if (_waiting.Count == 0 && _importSentAt is null) _commands.ItemsDone();
         string waiting = _waiting.Count == 0 ? ""
             : response.Busy
                 ? $" The server was still making another item (a preview or Generate): {_waiting.Count} item(s) wait. Press Import again in a moment."
                 : $" Inventory full: {_waiting.Count} item(s) wait. Make room (stash) and press Import again.";
+        if (_commands.Held)
+            waiting += $" {_commands.Count} pasted command(s) wait for these items (dropped if not made within {PastedCommands.HoldLimit / 60f:0} minutes).";
         string text = $"{response.Made} item(s) made.{waiting}"
             + (response.Problems.Count > 0 ? $" {response.Problems[0]}" + (response.Problems.Count > 1 ? $" (+{response.Problems.Count - 1} more, see the client log)" : "") : "");
         foreach (string problem in response.Problems) _context.Logger.Warn($"[import] {problem}");
