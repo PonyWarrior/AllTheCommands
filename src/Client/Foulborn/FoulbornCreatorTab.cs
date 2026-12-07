@@ -247,6 +247,8 @@ public sealed class FoulbornCreatorTab : ITabPage
         {
             _draft.Vestigial = false;
             _draft.ForceFoulborn = null;
+            // The rules make a base normal, magic or rare only.
+            if (string.Equals(_draft.Rarity, "unique", StringComparison.OrdinalIgnoreCase)) _draft.Rarity = "rare";
         }
         ShowFree();
         _browser?.SetDraft(_draft, newItem: true);

@@ -52,8 +52,8 @@ public sealed class FoulbornDraft
     /// <summary>Free mode: Foulborn forced on or off; null follows the modifiers (on with a mutated one).</summary>
     public bool? ForceFoulborn { get; set; }
 
-    /// <summary>The widest value free mode lets a stat take (the client sends 32-bit values).</summary>
-    public const int FreeValueLimit = 1_000_000_000;
+    /// <summary>The widest value free mode lets a stat take (FoulbornProtocol.FreeValueLimit, checked by the server too).</summary>
+    public const int FreeValueLimit = FoulbornProtocol.FreeValueLimit;
 
     /// <summary>Corrupted by a Volatile Vaal Orb: the unique's own and Foulborn modifiers may be 0.78 to 1.22 times their
     /// roll (<see cref="FoulbornBounds"/>).</summary>

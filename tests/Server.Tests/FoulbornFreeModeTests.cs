@@ -74,6 +74,18 @@ public sealed class FoulbornFreeModeTests
         Assert.Single(refused);
     }
 
+    [Theory]
+    [InlineData(int.MinValue)]
+    [InlineData(-FoulbornProtocol.FreeValueLimit - 1)]
+    [InlineData(FoulbornProtocol.FreeValueLimit + 1)]
+    public void Free_mode_refuses_a_value_past_the_free_limit(int value)
+    {
+        Assert.Null(FoulbornRules.CheckFree(Free("rare", Explicit("Suf1", value)), BaseContext(), Any, out var errors));
+        Assert.Single(errors);
+        Assert.NotNull(FoulbornRules.CheckFree(Free("rare", Explicit("Suf1", FoulbornProtocol.FreeValueLimit),
+            Explicit("Pre1", -FoulbornProtocol.FreeValueLimit)), BaseContext(), Any, out _));
+    }
+
     [Fact]
     public void Free_mode_still_needs_known_modifiers_and_one_value_per_stat()
     {

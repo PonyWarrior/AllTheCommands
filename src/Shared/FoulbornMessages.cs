@@ -35,6 +35,9 @@ public static class FoulbornProtocol
 
     /// <summary>Highest quality free mode gives (the item's quality is one byte).</summary>
     public const int MaxFreeQuality = 255;
+
+    /// <summary>The widest value free mode lets a stat take, on the client and on the server.</summary>
+    public const int FreeValueLimit = 1_000_000_000;
 }
 
 /// <summary>What kind of item the creator starts from.</summary>

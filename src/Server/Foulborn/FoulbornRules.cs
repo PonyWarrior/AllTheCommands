@@ -314,6 +314,11 @@ public static class FoulbornRules
                 problems.Add($"{Label(mod)} takes {mod.Stats.Count} value(s), not {choice.Values.Count}.");
                 continue;
             }
+            if (choice.Values.Any(v => v is < -FoulbornProtocol.FreeValueLimit or > FoulbornProtocol.FreeValueLimit))
+            {
+                problems.Add($"{Label(mod)}: values must be {-FoulbornProtocol.FreeValueLimit:N0} to {FoulbornProtocol.FreeValueLimit:N0}.");
+                continue;
+            }
             bool isImplicit = FoulbornRole.IsImplicit(choice.Role);
             if (choice.Fractured && isImplicit) problems.Add($"{Label(mod)}: an implicit cannot be fractured.");
             planned.Add(new PlannedMod(mod, choice.Role, [.. choice.Values], choice.Slot, choice.Fractured && !isImplicit, choice.Empowered));

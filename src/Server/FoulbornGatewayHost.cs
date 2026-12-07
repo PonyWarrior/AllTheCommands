@@ -220,7 +220,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
 
         _implicitSources = new(BuildImplicitSources);
-        _anyMods = new(BuildAnyMods);
+        // PublicationOnly: a failed build is not cached, so the next request tries again instead of failing until a restart.
+        _anyMods = new(BuildAnyMods, LazyThreadSafetyMode.PublicationOnly);
     }
 
     /// <summary>Adds an entry per legacy version (LegacyUniques) the game data can make: its unique is in the data, its
@@ -288,13 +289,18 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         foreach (var m in _items.Mods.All)
         {
             if (m.Stats.Count == 0) continue;
-            // One modifier the stat descriptions cannot word must not take the whole list down: it is listed by its id.
+            // One modifier the stat descriptions cannot word must not take the whole list down: it is listed by its id
+            // (and worded by its id in the preview, ValueLines). One the data cannot even range is left out.
             try { list.Add(Info(m, i => m.RangeAt(i), FreeSource(m))); }
             catch (Exception)
             {
-                list.Add(new FbModInfo(m.Id, m.Name, m.GenerationType, m.Level, [], [.. m.Families],
-                    [.. m.Stats.Select((st, i) => new FbStatRange(st.Name, Math.Min(m.RangeAt(i).Min, m.RangeAt(i).Max),
-                        Math.Max(m.RangeAt(i).Min, m.RangeAt(i).Max)))], [m.Id], FreeSource(m), 0));
+                try
+                {
+                    list.Add(new FbModInfo(m.Id, m.Name, m.GenerationType, m.Level, [], [.. m.Families],
+                        [.. m.Stats.Select((st, i) => new FbStatRange(st.Name, Math.Min(m.RangeAt(i).Min, m.RangeAt(i).Max),
+                            Math.Max(m.RangeAt(i).Min, m.RangeAt(i).Max)))], [m.Id], FreeSource(m), 0));
+                }
+                catch (Exception) { }
             }
         }
         var byId = new Dictionary<string, FbModInfo>(StringComparer.Ordinal);
@@ -325,8 +331,13 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     static IReadOnlyList<string> Lines(ModCatalog.Mod mod, Func<int, (int Min, int Max)> range) =>
         ModWording.RangeLines([.. mod.Stats.Select((s, i) => (s.Name, range(i).Min, range(i).Max))], Describe);
 
-    static IReadOnlyList<string> ValueLines(ModCatalog.Mod mod, IReadOnlyList<int> values) =>
-        ModWording.Lines([.. mod.Stats.Select(s => s.Name)], values, Describe);
+    /// <summary>The modifier's lines at these values; one the stat descriptions cannot word (free mode lists those too)
+    /// is shown as its id and values instead of failing the preview and the build.</summary>
+    static IReadOnlyList<string> ValueLines(ModCatalog.Mod mod, IReadOnlyList<int> values)
+    {
+        try { return ModWording.Lines([.. mod.Stats.Select(s => s.Name)], values, Describe); }
+        catch (Exception) { return [$"{mod.Id}: {string.Join(", ", values)}"]; }
+    }
 
     static StatDescription? Describe(string stat) => Descriptions.For(stat) is { } d
         ? DescriptionCache.GetValue(d, x => new StatDescription(x.Stats,
@@ -733,6 +744,14 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                 return null;
             }
             // In free mode the plan names every explicit, the unique's own included, so its fractured count is the plan's.
+            // The unique's own fractured modifiers (its first FracturedCount explicits) come as plain originals from the
+            // draft: they stay fractured, and so go first.
+            if (spec.Free && unique.FracturedCount > 0)
+                plan = plan with
+                {
+                    Mods = [.. plan.Mods.Select(m => m.Role == FoulbornRole.Original && m.Slot >= 0 && m.Slot < unique.FracturedCount
+                        ? m with { Fractured = true } : m)],
+                };
             byte fractured = (byte)(spec.Free ? plan.FracturedCount : unique.FracturedCount + plan.FracturedCount);
             (item, type, name) = (unique with { FracturedCount = fractured }, uniqueType, entry.DefinitionName);
         }

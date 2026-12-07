@@ -15,7 +15,10 @@ namespace DualMod.AllTheCommands.Client.Foulborn;
 public sealed class ItemPreviewPanel : IDisposable
 {
     private const float ListWidth = 480f;
-    private static readonly string[] Rarities = ["Rare", "Magic", "Normal", "Unique"];
+    private static readonly string[] Rarities = ["Rare", "Magic", "Normal"];
+    // Free mode also makes a base unique; the rules refuse that, so "Unique" is offered only there.
+    private static readonly string[] FreeRarities = [.. Rarities, "Unique"];
+    private bool _uniqueOffered, _refillingRarity;
 
     private readonly IClientContext _context;
     private readonly ILabel? _volatileCaption, _vestigialCaption, _foulbornCaption;
@@ -63,7 +66,10 @@ public sealed class ItemPreviewPanel : IDisposable
         _itemLevel.Settled += _ => ApplyProperties();
         _quality.Settled += _ => ApplyProperties();
         _rarity = UiBits.Combo(context.Game.Ui, layout.Require<IUiControl>("rarity_host"), "atc_fb_rarity_combo", 230f, 30f, Rarities);
-        _rarity.SelectionChanged += _ => RarityChanged?.Invoke((_rarity.SelectedText ?? "Rare").ToLowerInvariant());
+        _rarity.SelectionChanged += _ =>
+        {
+            if (!_refillingRarity) RarityChanged?.Invoke((_rarity.SelectedText ?? "Rare").ToLowerInvariant());
+        };
 
         void On(string id, Action action)
         {
@@ -92,7 +98,15 @@ public sealed class ItemPreviewPanel : IDisposable
         _itemLevel.Write(draft.ItemLevel.ToString(CultureInfo.InvariantCulture));
         _quality.Write(draft.Quality.ToString(CultureInfo.InvariantCulture));
         if (_rarityHost is not null) _rarityHost.Visible = draft.Mode == FoulbornMode.Base;
-        int rarity = Array.FindIndex(Rarities, r => r.Equals(draft.Rarity, StringComparison.OrdinalIgnoreCase));
+        string[] rarities = draft.Free ? FreeRarities : Rarities;
+        if (_uniqueOffered != draft.Free)
+        {
+            _uniqueOffered = draft.Free;
+            _refillingRarity = true;
+            try { UiBits.Refill(_rarity, rarities, null); }
+            finally { _refillingRarity = false; }
+        }
+        int rarity = Array.FindIndex(rarities, r => r.Equals(draft.Rarity, StringComparison.OrdinalIgnoreCase));
         if (rarity >= 0 && _rarity.SelectedIndex != rarity) _rarity.SelectedIndex = rarity;
         if (_volatileButton is not null) _volatileButton.Visible = draft.Mode == FoulbornMode.Unique;
         if (_corruptCaption is not null) _corruptCaption.Text = draft.Corrupted ? "Corrupted: yes" : "Corrupted: no";
