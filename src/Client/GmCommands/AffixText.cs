@@ -19,6 +19,32 @@ public static class AffixText
         return string.Join(' ', words[0].Take(shared));
     }
 
+    /// <summary>
+    /// Every text broken into lines of at most <paramref name="maxChars"/> characters (a list row is one line), the
+    /// lines after a text's first indented by two spaces; <c>Owners[i]</c> is the text line <c>i</c> belongs to.
+    /// </summary>
+    public static (List<string> Lines, List<int> Owners) WrapAll(IReadOnlyList<string> texts, int maxChars)
+    {
+        const string Indent = "  ";
+        var lines = new List<string>();
+        var owners = new List<int>();
+        for (int t = 0; t < texts.Count; t++)
+        {
+            IReadOnlyList<string> first = Ui.TextFit.Wrap(texts[t], maxChars);
+            if (first.Count == 0) continue;
+            lines.Add(first[0]);
+            owners.Add(t);
+            // The rest is wrapped again at the indented width, so no line runs past maxChars.
+            string rest = string.Join(' ', first.Skip(1));
+            foreach (string line in Ui.TextFit.Wrap(rest, maxChars - Indent.Length))
+            {
+                lines.Add(Indent + line);
+                owners.Add(t);
+            }
+        }
+        return (lines, owners);
+    }
+
     /// <summary>The text without <paramref name="prefix"/>; the whole text when nothing would be left.</summary>
     public static string Short(string text, string prefix)
     {

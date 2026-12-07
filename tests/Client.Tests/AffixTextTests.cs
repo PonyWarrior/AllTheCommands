@@ -37,6 +37,21 @@ public sealed class AffixTextTests
         Assert.Equal("Regenerate 15% Life", AffixText.Short("Regenerate 15% Life", ""));
 
     [Fact]
+    public void Long_affixes_wrap_onto_indented_lines_that_belong_to_them()
+    {
+        var (lines, owners) = AffixText.WrapAll(["80% increased Effect of Arcane Surge on you", "Short one"], 20);
+        Assert.Equal(["80% increased Effect", "  of Arcane Surge on", "  you", "Short one"], lines);
+        Assert.Equal([0, 0, 0, 1], owners);
+    }
+
+    [Fact]
+    public void No_line_is_longer_than_the_width()
+    {
+        var (lines, _) = AffixText.WrapAll(["Always inflict Brittle while affected by Hatred and more words"], 18);
+        Assert.All(lines, line => Assert.True(line.Length <= 18, line));
+    }
+
+    [Fact]
     public void Text_identical_to_the_prefix_is_kept_whole() =>
         Assert.Equal("Aura grants", AffixText.Short("Aura grants", "Aura grants"));
 }

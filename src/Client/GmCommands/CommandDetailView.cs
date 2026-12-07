@@ -778,19 +778,23 @@ public sealed class CommandDetailView : IDisposable
         RollMod mod = rolls.Mods[_affixRow];
         string prefix = AffixPrefix(mod);
         string search = _affixSearch.Trim();
-        _affixShown = [.. Enumerable.Range(0, options.Count).Where(o => search.Length == 0
+        List<int> matching = [.. Enumerable.Range(0, options.Count).Where(o => search.Length == 0
             || string.Join(" ", options[o].Lines).Contains(search, StringComparison.OrdinalIgnoreCase))];
-        var rows = _affixShown.Select(o =>
+        // A long affix takes several rows of the list instead of being cut; any of its rows picks it.
+        var (lines, owners) = AffixText.WrapAll(
+            [.. matching.Select(o => AffixText.Short(string.Join(" / ", options[o].Lines), prefix))], _suggestions.RowChars);
+        _affixShown = [.. owners.Select(k => matching[k])];
+        int chosen = _rollRows[_affixRow].Chosen;
+        var rows = lines.Select((line, r) =>
         {
-            RollChoice option = options[o];
-            string text = AffixText.Short(string.Join(" / ", option.Lines), prefix);
-            return new ListRow(text, o == _rollRows[_affixRow].Chosen ? Theme.Gold : Theme.Text,
+            RollChoice option = options[_affixShown[r]];
+            return new ListRow(line, _affixShown[r] == chosen ? Theme.Gold : Theme.Text,
                 Tooltip: () => TooltipContent.FromLines("Affix", [.. option.Lines.Select(l => new TooltipLine(l, Theme.Text))],
                     titleColor: Theme.Gold));
         }).ToList();
         if (rows.Count == 0)
             rows.Add(new ListRow($"No affix matches \"{search}\"", Theme.TextFaint, Selectable: false));
-        _suggestions.SetRows(rows, _affixShown.IndexOf(_rollRows[_affixRow].Chosen));
+        _suggestions.SetRows(rows, _affixShown.IndexOf(chosen));
         string caption = prefix.Length > 0 ? $"Affix ({options.Count}): {prefix}..." : $"Affix - {options.Count} to choose from";
         _suggestionsCaption.Text = TextFit.Fit(caption, SuggestionsCaptionWidth, TextFit.SmallCaps);
     }
