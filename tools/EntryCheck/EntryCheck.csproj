@@ -16,6 +16,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\Server\AllTheCommandsLocalExileEntry.cs" Link="AllTheCommandsLocalExileEntry.cs" />
     <Compile Include="..\..\src\Server\FoulbornGatewayHost.cs" Link="FoulbornGatewayHost.cs" />
+    <Compile Include="..\..\src\Server\UniqueRollsGatewayHost.cs" Link="UniqueRollsGatewayHost.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Server\DualMod.AllTheCommands.Server.csproj" />

@@ -8,8 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Loose .cs files compiled by LocalExile's ModHost against the live Gateway and the Game module. -->
-    <Compile Remove="AllTheCommandsLocalExileEntry.cs;FoulbornGatewayHost.cs" />
-    <None Include="AllTheCommandsLocalExileEntry.cs;FoulbornGatewayHost.cs" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Remove="AllTheCommandsLocalExileEntry.cs;FoulbornGatewayHost.cs;UniqueRollsGatewayHost.cs" />
+    <None Include="AllTheCommandsLocalExileEntry.cs;FoulbornGatewayHost.cs;UniqueRollsGatewayHost.cs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Shared\DualMod.AllTheCommands.Shared.csproj" />

@@ -50,6 +50,11 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
             connectionId => host.TryGetPlayer(connectionId, out object? obj) && obj is Player p && !p.Closed ? p : null,
             mod.Log), mod.Log);
         _foulborn.Attach();
+
+        // The unique roll editor (UniqueRollsGatewayHost.cs), on the GM Commands channel.
+        _serverMod.AttachRolls(new UniqueRollsGatewayHost(
+            connectionId => host.TryGetPlayer(connectionId, out object? obj) && obj is Player p && !p.Closed ? p : null,
+            mod.Log));
         mod.Log("Loaded 'all-the-commands' (GM Commands window bridge, Foulborn Creator).");
     }
 

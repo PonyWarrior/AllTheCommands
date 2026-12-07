@@ -434,6 +434,458 @@ begin Frame
 		end
 
 		begin Label
+			id = rolls_caption;
+			location = 18, 282;
+			size = 440, 20;
+			visible = false;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormalSC;
+			foreground_colour = rgb( 150, 92, 70 );
+			text = "";
+		end
+
+		begin Frame
+			id = roll_row_0;
+			location = 18, 304;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_0;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_0_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_0_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Frame
+			id = roll_row_1;
+			location = 18, 334;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_1;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_1_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_1_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Frame
+			id = roll_row_2;
+			location = 18, 364;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_2;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_2_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_2_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Frame
+			id = roll_row_3;
+			location = 18, 394;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_3;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_3_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_3_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Frame
+			id = roll_row_4;
+			location = 18, 424;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_4;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_4_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_4_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Frame
+			id = roll_row_5;
+			location = 18, 454;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_5;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_5_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_5_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Frame
+			id = roll_row_6;
+			location = 18, 484;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_6;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_6_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_6_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Frame
+			id = roll_row_7;
+			location = 18, 514;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_7;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_7_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_7_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Frame
+			id = roll_row_8;
+			location = 18, 544;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_8;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_8_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_8_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Frame
+			id = roll_row_9;
+			location = 18, 574;
+			size = 440, 28;
+			visible = false;
+
+			begin Label
+				id = roll_label_9;
+				location = 0, 0;
+				size = 290, 28;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_9_0;
+				location = 296, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+
+			begin TextBox
+				id = roll_value_9_1;
+				location = 370, 0;
+				size = 70, 28;
+				visible = false;
+				font = Fonts[ "TextBox" ].Normal;
+				caret_colour = Colours.White;
+				foreground_colour = rgb( 236, 230, 218 );
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+				text = "";
+			end
+		end
+
+		begin Label
 			id = suggestions_caption;
 			location = 478, 200;
 			size = 460, 20;

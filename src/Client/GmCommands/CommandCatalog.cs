@@ -227,12 +227,12 @@ public static class CommandCatalog
         },
         ["unique_jewel"] = new(Jewels, "Unique Jewel")
         {
-            Description = "A global unique jewel, max-rolled, into the inventory.",
+            Description = "A global unique jewel into the inventory. Pick one to choose each roll below (empty = max).",
             Params = [ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.UniqueJewelKind)],
         },
         ["radius_jewel"] = new(Jewels, "Radius Jewel")
         {
-            Description = "A radius unique jewel, max-rolled, into the inventory.",
+            Description = "A radius unique jewel into the inventory. Pick one to choose each roll below (empty = max).",
             Params = [ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.RadiusJewelKind)],
         },
         ["impossible_escape"] = new(Jewels, "Impossible Escape")
