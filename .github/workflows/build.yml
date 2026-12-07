@@ -37,7 +37,8 @@ jobs:
 
       # Without a global.json the newest SDK on the runner is used, whatever setup-dotnet installed.
       - name: Use that SDK
-        run: '{ "sdk": { "version": "10.0.404", "rollForward": "disable" } }' | Set-Content global.json
+        run: |
+          Set-Content global.json '{ "sdk": { "version": "10.0.404", "rollForward": "disable" } }'
         shell: pwsh
 
       - name: Build
