@@ -114,7 +114,7 @@ begin Frame
 				text_align = MiddleRight;
 				font = Fonts.SmallNormalSC;
 				foreground_colour = rgb( 104, 94, 80 );
-				text = "Insert - show or hide";
+				text = "F8 - show or hide";
 			end
 		end
 	end

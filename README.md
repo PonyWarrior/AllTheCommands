@@ -2,7 +2,20 @@
 
 A mod for **LocalExile** (Path of Exile 3.29), built on **LECE** (LocalExile Client Extender) as a dual-side mod (Tier 2: server + client). It adds an in-game window that runs LocalExile commands with one click, and an Item Creator for Foulborn uniques and base items.
 
-## Requirements
+## Installing (players)
+
+You need LocalExile 0.7.3-beta (Path of Exile client 3.29.3c or 3.29.3d) and the `gm-commands` mod for the GM Commands tab.
+
+1. Download `all-the-commands-<version>.zip` from the [latest release](https://github.com/epitqvistor/AllTheCommands/releases/latest) and unzip it into a folder.
+2. In Waypoint open **Mods → My Mods**, click **⋮ More** next to the search box and choose **Install from folder**. Pick the unzipped folder, the one with `mod.json` in it.
+3. When Waypoint asks, install and enable **LECE** (LocalExile Client Extender) and approve **raw access**. If LECE is off, turn on **Settings → Enable LECE client extender**. Without LECE only the server half runs and no window appears.
+4. Close the game completely and start it again from Waypoint.
+
+In game, a **Commands** button appears in the top-right corner of the HUD, and **F8** opens the window (remappable in `Client/Mods/keybinds.json`). If neither shows up, check that LECE is enabled and look in `logs\nativemods-shim.log`.
+
+You don't need to copy the `Metadata/UI` files by hand: the installer puts them in `Client/Mods/all-the-commands/`.
+
+## Requirements (building)
 
 - .NET 10 SDK
 - A clone of [LECE](https://github.com/LocalExile/LocalExile-ClientExtender) next to this repository: `..\LocalExile-ClientExtender`. Pass a different path with `-p:LeceRoot=...`.
@@ -30,7 +43,7 @@ scripts/deploy.ps1        build + validation + install
 
 The server reloads the mod by itself (hot reload), so the script only restarts the client (`Game.patched.exe`) with the same `--patching-server` as the running game.
 
-In game, open the window with the **Commands** button (HUD, top-right corner) or the **Insert** key.
+In game, open the window with the **Commands** button (HUD, top-right corner) or the **F8** key. Insert is not used: LECE 1.5.0 reserves it for its own overlay.
 
 ## GM Commands tab
 
