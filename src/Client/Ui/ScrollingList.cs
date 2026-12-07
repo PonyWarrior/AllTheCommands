@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-using System.Diagnostics;
 using DualMod.AllTheCommands.Shared;
 using LocalExile.Client.Sdk;
 using LocalExile.Client.Sdk.Engine;
@@ -29,8 +27,8 @@ public sealed class ScrollingList : IDisposable
     /// <summary>Rows one mouse-wheel notch scrolls (the Windows default for lists).</summary>
     private const int RowsPerNotch = 3;
 
-    /// <summary>A wheel notch counts for a move that started at most this long after it.</summary>
-    private static readonly long WheelLeadTicks = Stopwatch.Frequency / 4;
+    /// <summary>Where the list is on screen, in the 1600-high virtual UI space, with the pixel-to-UI scale.</summary>
+    private sealed record HitArea(float X, float Y, float Width, float Height, float UiPerPixel);
 
     private sealed record Row(IUiControl Frame, string WindowId, IUiControl? Highlight, IButton? Button);
 
@@ -56,11 +54,13 @@ public sealed class ScrollingList : IDisposable
     /// <summary>Layout units the content moves per native scroll-offset unit; measured once the list has scrolled.</summary>
     private float _unitsPerOffset = 1f;
     private int _stableFrames;
-    /// <summary>Mouse-wheel notches with when they came (positive scrolls down), from the input thread.</summary>
-    private readonly ConcurrentQueue<(long Time, int Notches)> _wheel = new();
+    /// <summary>Wheel notches over this list not yet applied (positive scrolls down); written by the input handler.</summary>
+    private int _pendingNotches;
     private readonly IDisposable? _wheelSubscription;
-    /// <summary>When the current move began (a little before the first frame it showed), or 0 while settled.</summary>
-    private long _moveStart;
+    /// <summary>Refreshed every frame; the input handler reads it to tell whether the cursor is over the list.</summary>
+    private volatile HitArea? _hitArea;
+    private bool _scaleKnown;
+    private bool _probing;
     private bool _warned;
 
     /// <summary>Raised with the clicked row index (never a header).</summary>
@@ -80,13 +80,21 @@ public sealed class ScrollingList : IDisposable
         _scroll.SetPosition(0f, 0f);
         _scroll.SetSize(width, height);
 
-        // The game scrolls under half a row per notch and, spun fast, the notches pile up before the list settles,
-        // so the distance alone cannot say how far to go. Count the notches; the list that moved uses them.
-        _wheelSubscription = context.Game.Input.OnMouse(e =>
-        {
-            if (e.Kind == InputEventKind.Wheel && e.WheelDelta != 0)
-                _wheel.Enqueue((Stopwatch.GetTimestamp(), -Math.Sign(e.WheelDelta) * Math.Max(1, Math.Abs(e.WheelDelta) / 120)));
-        }, allowWhenTextInputFocused: true);
+        // The game's own wheel step is a fraction of a row and animates toward a target of its own, which pulls back
+        // any offset set while it runs (the list crawled, jumped, then slid back). Over the list, the wheel is ours:
+        // the game never sees the notch, and the list moves whole rows in the frame after it.
+        _wheelSubscription = context.Game.Input.OnMouse(OnMouse, allowWhenTextInputFocused: true);
+    }
+
+    private void OnMouse(MouseEventArgs e)
+    {
+        if (e.Kind != InputEventKind.Wheel || e.WheelDelta == 0 || _hitArea is not { } area) return;
+        float x = e.X * area.UiPerPixel;
+        float y = e.Y * area.UiPerPixel;
+        if (x < area.X || x >= area.X + area.Width || y < area.Y || y >= area.Y + area.Height) return;
+        e.Handled = true;
+        int notches = Math.Max(1, Math.Abs(e.WheelDelta) / 120);
+        Interlocked.Add(ref _pendingNotches, e.WheelDelta > 0 ? -notches : notches);
     }
 
     public int Count => _rows.Count;
@@ -177,58 +185,78 @@ public sealed class ScrollingList : IDisposable
         if (Math.Abs(_scroll.MaxScrollOffset - maxOffset) > 0.5f)
             _scroll.SetMaxScrollOffset(maxOffset);
 
-        long now = Stopwatch.GetTimestamp();
+        UpdateHitArea();
+
+        int notches = Interlocked.Exchange(ref _pendingNotches, 0);
+        if (notches != 0)
+        {
+            float target = RowSnap.Settle(_settledTop, _settledTop + Math.Sign(notches), Theme.RowHeight, maxTop,
+                Math.Abs(notches) * RowsPerNotch);
+            MoveTo(target, _scroll.ScrollOffset);
+            return;
+        }
+
         float offset = _scroll.ScrollOffset;
         if (Math.Abs(offset - _lastOffset) > 0.01f)
         {
-            if (_moveStart == 0 && _lastOffset >= 0f)
-                _moveStart = now - WheelLeadTicks;
             _lastOffset = offset;
+            _stableFrames = 0;
+        }
+        else
+        {
+            _stableFrames++;
+        }
+
+        if (_stableFrames != 3) return;
+
+        // Standing still for three frames, so the row rects have caught up with the offset.
+        float top = ContentTop(offset);
+        if (offset > 0.5f && top > 0.5f)
+        {
+            _unitsPerOffset = top / offset;
+            _scaleKnown = true;
+        }
+        if (_probing)
+        {
+            _probing = false;
+            MoveTo(_settledTop, offset);
+            return;
+        }
+        if (!_scaleKnown && maxTop > 0f && offset <= 0.5f)
+        {
+            // The offset-to-layout factor can only be read with the list scrolled; nudge it a couple of units (under
+            // a pixel or two), read it once that shows, and put it back.
+            _probing = true;
+            _scroll.SetScrollOffset(2f);
+            _lastOffset = _scroll.ScrollOffset;
             _stableFrames = 0;
             return;
         }
-        if (++_stableFrames != 3)
+
+        // A move that was not the wheel (the scrollbar): settle on the nearest row, at least one in its direction.
+        MoveTo(RowSnap.Settle(_settledTop, top, Theme.RowHeight, maxTop, tolerance: _unitsPerOffset + 0.5f), offset);
+    }
+
+    private void MoveTo(float top, float currentOffset)
+    {
+        _settledTop = top;
+        // The game keeps the offset as a whole number; round rather than let it cut the fraction off.
+        float target = MathF.Round(top / _unitsPerOffset);
+        if (Math.Abs(target - currentOffset) > 0.01f)
         {
-            // Notches that moved nothing here (another list, the game world) must not count for a later move.
-            if (_stableFrames > 3)
-                DropWheelBefore(now - WheelLeadTicks);
-            return;
-        }
-
-        float top = ContentTop(offset);
-        if (offset > 1f && top > 1f)
-            _unitsPerOffset = top / offset;
-
-        int notches = TakeWheelNotchesSince(_moveStart);
-        _moveStart = 0;
-        float moved = top - _settledTop;
-        int wheelRows = notches != 0 && Math.Sign(notches) == Math.Sign(moved) ? Math.Abs(notches) * RowsPerNotch : 0;
-
-        float snapped = RowSnap.Settle(_settledTop, top, Theme.RowHeight, maxTop, wheelRows);
-        _settledTop = snapped;
-        float snappedOffset = snapped / _unitsPerOffset;
-        if (Math.Abs(snappedOffset - offset) > 0.01f)
-        {
-            _scroll.SetScrollOffset(snappedOffset);
+            _scroll.SetScrollOffset(target);
             _lastOffset = _scroll.ScrollOffset;
         }
+        _stableFrames = 0;
     }
 
-    private int TakeWheelNotchesSince(long since)
+    private void UpdateHitArea()
     {
-        int notches = 0;
-        while (_wheel.TryDequeue(out (long Time, int Notches) entry))
-        {
-            if (since != 0 && entry.Time >= since)
-                notches += entry.Notches;
-        }
-        return notches;
-    }
-
-    private void DropWheelBefore(long before)
-    {
-        while (_wheel.TryPeek(out (long Time, int Notches) entry) && entry.Time < before)
-            _wheel.TryDequeue(out _);
+        CameraState camera = _context.Game.Camera.GetState();
+        UiRect rect = _scroll.Rect;
+        _hitArea = camera.ViewportHeight > 0f && _scroll.Visible && rect.Width > 0f && rect.Height > 0f
+            ? new HitArea(rect.X, rect.Y, rect.Width, rect.Height, CameraState.VirtualUiHeight / camera.ViewportHeight)
+            : null;
     }
 
     /// <summary>How far the content is scrolled, in layout units: where the first row sits above the list's top.</summary>

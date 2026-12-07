@@ -10,11 +10,13 @@ public static class RowSnap
     /// </summary>
     /// <param name="wheelRows">Rows the mouse wheel asked for in the direction of the move (notches times rows per
     /// notch), or 0 when the move came from elsewhere (the scrollbar); it replaces the distance the game scrolled.</param>
-    public static float Settle(float start, float top, float rowHeight, float max, int wheelRows = 0)
+    /// <param name="tolerance">A smaller difference is not a move: the game keeps the offset as a whole number, so a
+    /// position read back can be off by up to one offset unit from the one that was set.</param>
+    public static float Settle(float start, float top, float rowHeight, float max, int wheelRows = 0, float tolerance = 0.5f)
     {
         max = Math.Max(0f, max);
         float delta = top - start;
-        if (Math.Abs(delta) < 0.5f)
+        if (Math.Abs(delta) < tolerance)
             return Math.Clamp(start, 0f, max);
 
         float rows = wheelRows > 0 ? wheelRows : Math.Max(1f, MathF.Round(Math.Abs(delta) / rowHeight));

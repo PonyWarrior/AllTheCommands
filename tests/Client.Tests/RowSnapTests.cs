@@ -40,6 +40,10 @@ public sealed class RowSnapTests
         Assert.Equal(Max, RowSnap.Settle(start: 570f, top: 590f, Row, Max, wheelRows: 6));
 
     [Fact]
+    public void A_read_back_within_the_tolerance_is_no_move() =>
+        Assert.Equal(90f, RowSnap.Settle(start: 90f, top: 89.38f, Row, Max, tolerance: 1.8f));
+
+    [Fact]
     public void A_range_end_that_is_not_a_whole_row_is_still_reachable() =>
         Assert.Equal(595f, RowSnap.Settle(start: 570f, top: 595f, Row, 595f));
 }
