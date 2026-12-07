@@ -14,6 +14,7 @@ public sealed class GmCommandsTab : ITabPage
 {
     private const string AllCategories = "All categories";
     private const float SearchDelay = 0.15f;
+    private const float CategoryPopupWidth = 300f;
 
     private readonly IClientContext _context;
     private readonly CommandClient _client;
@@ -21,7 +22,10 @@ public sealed class GmCommandsTab : ITabPage
 
     private IUiWindow? _layout;
     private ITextBox? _search;
-    private IComboBox? _category;
+    private ILabel? _categoryValue;
+    private IUiControl? _categoryPopup;
+    private ScrollingList? _categoryList;
+    private int _categoryIndex;
     private ILabel? _count;
     private ScrollingList? _list;
     private CommandDetailView? _detail;
@@ -94,13 +98,19 @@ public sealed class GmCommandsTab : ITabPage
 
         _count = _layout.Find<ILabel>("result_count_label");
 
-        IUiControl categoryHost = _layout.Require<IUiControl>("category_host");
-        _category = _context.Game.Ui.CreateComboBox(categoryHost, "atc_category_combo");
-        _category.SetPosition(0f, 0f);
-        _category.SetSize(300f, 34f);
-        _category.AddItem(AllCategories);
-        _category.SelectedIndex = 0;
-        _category.SelectionChanged += _ => Refilter();
+        // A native ComboBox drops down only a few rows and scrolls the rest, so the category picker is a button that
+        // opens a panel listing every category at once.
+        _categoryValue = _layout.Find<ILabel>("category_value");
+        _categoryPopup = _layout.Find<IUiControl>("category_popup");
+        if (_layout.Find<IButton>("category_button") is { } categoryButton)
+            categoryButton.Clicked += ToggleCategories;
+        if (_layout.Find<IUiControl>("category_popup_host") is { } popupHost)
+        {
+            _categoryList = new ScrollingList(_context, popupHost, "atc_cat", CategoryPopupWidth,
+                CommandCatalog.CategoryOrder.Count * Theme.RowHeight + Theme.RowHeight, scrollbarRoom: 8f);
+            _categoryList.RowSelected += OnCategorySelected;
+        }
+        ShowCategories();
 
         IUiControl listHost = _layout.Require<IUiControl>("list_host");
         _list = new ScrollingList(_context, listHost, "atc_cmd", 408f, 22 * Theme.RowHeight);
@@ -131,6 +141,7 @@ public sealed class GmCommandsTab : ITabPage
         _client.OnFrame(deltaSeconds);
         _detail?.OnFrame(deltaSeconds);
         _list?.OnFrame();
+        _categoryList?.OnFrame();
         // The search box's TextChanged never fires on 3.29 (see TextBoxText), so its text is polled.
         if (_search is not null)
         {
@@ -160,16 +171,10 @@ public sealed class GmCommandsTab : ITabPage
         }
 
         _entries = CommandCatalog.Build(response.Commands);
+        string previous = CurrentCategory;
         _categories = [AllCategories, .. _entries.Select(e => e.Category).Distinct().OrderBy(CommandCatalog.CategoryIndex)];
-        if (_category is { } combo)
-        {
-            string? previous = combo.SelectedText;
-            combo.ClearItems();
-            foreach (string category in _categories)
-                combo.AddItem(category);
-            int keep = previous is null ? 0 : _categories.IndexOf(previous);
-            combo.SelectedIndex = keep < 0 ? 0 : keep;
-        }
+        _categoryIndex = Math.Max(0, _categories.IndexOf(previous));
+        ShowCategories();
 
         _main.SetStatus($"{_entries.Count} commands from GM Commands", Theme.TextMuted);
         Refilter();
@@ -179,9 +184,7 @@ public sealed class GmCommandsTab : ITabPage
     {
         if (_list is null) return;
         string query = _search is null ? string.Empty : TextBoxText.Read(_search).Trim();
-        string category = _category is { SelectedIndex: >= 0 } combo && combo.SelectedIndex < _categories.Count
-            ? _categories[combo.SelectedIndex]
-            : AllCategories;
+        string category = CurrentCategory;
 
         List<CommandEntry> visible = [.. _entries.Where(e =>
             (category == AllCategories || e.Category == category) && e.Matches(query))];
@@ -242,13 +245,52 @@ public sealed class GmCommandsTab : ITabPage
         if (index < 0 || index >= _rowEntries.Count || _rowEntries[index] is not { } entry) return;
         _selected = entry;
         _detail?.ShowEntry(entry);
+        CloseCategories();
+    }
+
+    private string CurrentCategory => _categoryIndex >= 0 && _categoryIndex < _categories.Count
+        ? _categories[_categoryIndex]
+        : AllCategories;
+
+    /// <summary>Puts the categories in the picker (the chosen one highlighted) and the chosen one on the button.</summary>
+    private void ShowCategories()
+    {
+        if (_categoryValue is not null) _categoryValue.Text = CurrentCategory;
+        _categoryList?.SetRows([.. _categories.Select(c => new ListRow(c, Theme.Text))], _categoryIndex);
+        // The panel fits the rows, so it never shows empty space or a scrollbar.
+        _categoryPopup?.SetSize(CategoryPopupWidth, _categories.Count * Theme.RowHeight + 10f);
+    }
+
+    private void ToggleCategories()
+    {
+        if (_categoryPopup is null) return;
+        _categoryPopup.Visible = !_categoryPopup.Visible;
+    }
+
+    private void CloseCategories()
+    {
+        if (_categoryPopup is not null) _categoryPopup.Visible = false;
+    }
+
+    private void OnCategorySelected(int index)
+    {
+        CloseCategories();
+        if (index < 0 || index >= _categories.Count || index == _categoryIndex) return;
+        _categoryIndex = index;
+        if (_categoryValue is not null) _categoryValue.Text = CurrentCategory;
+        Refilter();
     }
 
     private void ClearSearch()
     {
         if (_search is not null) TextBoxText.Write(_search, string.Empty);
         _searchSeen = string.Empty;
-        if (_category is not null) _category.SelectedIndex = 0;
+        if (_categoryIndex != 0)
+        {
+            _categoryIndex = 0;
+            ShowCategories();
+        }
+        CloseCategories();
         _searchDelay = -1f;
         Refilter();
     }
@@ -265,8 +307,10 @@ public sealed class GmCommandsTab : ITabPage
         _client.CatalogReceived -= OnCatalog;
         _detail?.Dispose();
         _list?.Dispose();
+        _categoryList?.Dispose();
         _detail = null;
         _list = null;
+        _categoryList = null;
         _layout = null;
     }
 }
