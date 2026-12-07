@@ -38,6 +38,9 @@ public sealed class ItemPreviewPanel : IDisposable
     public event Action? CorruptToggled;
     public event Action? VolatileToggled;
     public event Action? VestigialToggled;
+    public event Action? ImportClicked;
+    public event Action? ExportClicked;
+    public event Action? HeldClicked;
     public event Action? FoulbornToggled;
     /// <summary>The player applied an item level and quality (already parsed).</summary>
     public event Action<int, int>? PropertiesApplied;
@@ -81,6 +84,9 @@ public sealed class ItemPreviewPanel : IDisposable
         On("corrupt_button", () => CorruptToggled?.Invoke());
         On("volatile_button", () => VolatileToggled?.Invoke());
         On("vestigial_button", () => VestigialToggled?.Invoke());
+        On("code_import_button", () => ImportClicked?.Invoke());
+        On("code_export_button", () => ExportClicked?.Invoke());
+        On("code_held_button", () => HeldClicked?.Invoke());
         On("foulborn_button", () => FoulbornToggled?.Invoke());
         On("apply_props_button", ApplyProperties);
 
@@ -150,6 +156,8 @@ public sealed class ItemPreviewPanel : IDisposable
         var flags = new List<string>();
         if (preview.Foulborn) flags.Add("Foulborn");
         if (preview.Vestigial) flags.Add("Vestigial");
+        foreach (string state in preview.States ?? []) flags.Add(char.ToUpperInvariant(state[0]) + state[1..]);
+        if (!string.IsNullOrEmpty(preview.Sockets)) flags.Add(preview.Sockets);
         if (preview.Fractured > 0) flags.Add($"{preview.Fractured} fractured");
         if (preview.Corrupted) flags.Add("Corrupted");
         UiBits.Set(_flags, string.Join("  -  ", flags), 468f, TextFit.SmallCaps,
@@ -267,6 +275,9 @@ public sealed class ItemPreviewPanel : IDisposable
         CorruptToggled = null;
         VolatileToggled = null;
         VestigialToggled = null;
+        ImportClicked = null;
+        ExportClicked = null;
+        HeldClicked = null;
         FoulbornToggled = null;
         PropertiesApplied = null;
         RarityChanged = null;

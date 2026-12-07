@@ -1019,39 +1019,96 @@ begin Frame
 		begin BasicButton
 			id = reset_button;
 			location = 12, 628;
-			size = 230, 32;
+			size = 88, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = reset_label;
 				location = 0, 0;
-				size = 230, 32;
+				size = 88, 32;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
 				foreground_colour = rgb( 206, 190, 160 );
 				mouse_enabled = false;
-				text = "Reset all";
+				text = "Reset";
 			end
 		end
 		begin BasicButton
 			id = preview_refresh_button;
-			location = 250, 628;
-			size = 230, 32;
+			location = 104, 628;
+			size = 96, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = preview_refresh_label;
 				location = 0, 0;
-				size = 230, 32;
+				size = 96, 32;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
 				foreground_colour = rgb( 206, 190, 160 );
 				mouse_enabled = false;
-				text = "Refresh preview";
+				text = "Refresh";
+			end
+		end
+		begin BasicButton
+			id = code_import_button;
+			location = 204, 628;
+			size = 92, 32;
+			mouse_enabled = true;
+			background_colour = argb( 236, 30, 26, 24 );
+			pixel_border_colour = rgb( 104, 86, 62 );
+			begin Label
+				id = code_import_label;
+				location = 0, 0;
+				size = 92, 32;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 206, 190, 160 );
+				mouse_enabled = false;
+				text = "Import";
+			end
+		end
+		begin BasicButton
+			id = code_export_button;
+			location = 300, 628;
+			size = 92, 32;
+			mouse_enabled = true;
+			background_colour = argb( 236, 30, 26, 24 );
+			pixel_border_colour = rgb( 104, 86, 62 );
+			begin Label
+				id = code_export_label;
+				location = 0, 0;
+				size = 92, 32;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 206, 190, 160 );
+				mouse_enabled = false;
+				text = "Export";
+			end
+		end
+		begin BasicButton
+			id = code_held_button;
+			location = 396, 628;
+			size = 84, 32;
+			mouse_enabled = true;
+			background_colour = argb( 236, 30, 26, 24 );
+			pixel_border_colour = rgb( 104, 86, 62 );
+			begin Label
+				id = code_held_label;
+				location = 0, 0;
+				size = 84, 32;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 206, 190, 160 );
+				mouse_enabled = false;
+				text = "Edit";
 			end
 		end
 		begin BasicButton

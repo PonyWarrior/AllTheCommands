@@ -32,6 +32,13 @@ public sealed class FoulbornCreatorTab : ITabPage
     private ILabel? _uniqueModeCaption, _baseModeCaption, _freeCaption;
     private bool _classesRequested;
     private float _previewIn = -1f;
+    private FoulbornItemCode? _pendingCode;
+    private uint? _pendingHeldId;
+    private List<string> _waiting = [];
+    private readonly Queue<string> _commands = new();
+    // Pasted commands wait while pasted items are being made (a command that makes an item needs room too).
+    private bool _holdCommands;
+    private float _commandIn;
     private bool _shown;
 
     public FoulbornCreatorTab(IClientContext context, FoulbornClient client, MainWindow main)
@@ -80,6 +87,9 @@ public sealed class FoulbornCreatorTab : ITabPage
         _preview.CorruptToggled += ToggleCorrupted;
         _preview.VolatileToggled += ToggleVolatile;
         _preview.VestigialToggled += ToggleVestigial;
+        _preview.ImportClicked += ImportCode;
+        _preview.ExportClicked += ExportCode;
+        _preview.HeldClicked += () => { _client.RequestHeld(); Say("Reading the item on your cursor...", Theme.TextMuted); };
         _preview.FoulbornToggled += CycleFoulborn;
         _preview.PropertiesApplied += ApplyProperties;
         _preview.RarityChanged += ChangeRarity;
@@ -94,6 +104,9 @@ public sealed class FoulbornCreatorTab : ITabPage
         _client.ClassesReceived += OnClasses;
         _client.UniqueDetailReceived += OnUniqueDetail;
         _client.BaseDetailReceived += OnBaseDetail;
+        _client.ModLookupReceived += OnModLookup;
+        _client.ImportCompleted += OnImportCompleted;
+        _client.HeldReceived += OnHeld;
         _client.PreviewReceived += OnPreview;
         _client.GenerateCompleted += OnGenerated;
 
@@ -136,6 +149,13 @@ public sealed class FoulbornCreatorTab : ITabPage
         _editor?.OnFrame(deltaSeconds);
         _preview?.OnFrame(deltaSeconds);
         _presets?.OnFrame(deltaSeconds);
+        // Commands pasted with item codes (/set_level, /gem, /add_passive...) go to the server one at a time.
+        if (_commands.Count > 0 && !_holdCommands && (_commandIn -= deltaSeconds) <= 0f)
+        {
+            _context.Game.Chat.SendLine(_commands.Dequeue());
+            _commandIn = 0.35f;
+            if (_commands.Count == 0) Say("Pasted commands sent.", Theme.Success);
+        }
         if (_previewIn >= 0f)
         {
             _previewIn -= deltaSeconds;
@@ -168,11 +188,13 @@ public sealed class FoulbornCreatorTab : ITabPage
         if (_draft.Mode != FoulbornMode.Unique) return;
         if (detail.Unique is null || detail.Error is not null)
         {
+            _pendingCode = null;
             Say(detail.Error ?? "That unique could not be loaded.", Theme.Error);
             return;
         }
         _draft.StartUnique(detail, _random);
         ItemChanged(newItem: true);
+        if (ContinueImport()) return;
         Say(detail.Mutations.Count > 0
             ? $"{detail.Unique.Name}: select one of its modifiers, then pick a Foulborn modifier to replace it."
             : $"{detail.Unique.Name} has no Foulborn version; it can still get unique implicits and a fractured affix.", Theme.Text);
@@ -183,11 +205,13 @@ public sealed class FoulbornCreatorTab : ITabPage
         if (_draft.Mode != FoulbornMode.Base) return;
         if (detail.Base is null)
         {
+            _pendingCode = null;
             Say(detail.Error ?? "That base could not be loaded.", Theme.Error);
             return;
         }
         _draft.StartBase(detail, _random, _draft.ItemLevel);
         ItemChanged(newItem: true);
+        if (ContinueImport()) return;
         Say($"{detail.Base.Name}: up to {detail.MaxPrefixes} prefixes and {detail.MaxSuffixes} suffixes as a rare.", Theme.Text);
     }
 
@@ -263,6 +287,205 @@ public sealed class FoulbornCreatorTab : ITabPage
         if (_freeCaption is null) return;
         _freeCaption.Text = _draft.Free ? "Free: ON" : "Free: off";
         _freeCaption.ForegroundColor = _draft.Free ? Theme.Warning : Theme.TextMuted;
+    }
+
+    // ---- item codes ----
+
+    /// <summary>Import: the clipboard's item code (<see cref="FoulbornItemCode"/>) becomes the item. Its unique or base is
+    /// loaded first, then its modifiers are looked up by id, then everything is put on the draft (free mode).</summary>
+    private void ImportCode()
+    {
+        // One import at a time: a second one before the answer would lose the first answer's waiting items.
+        if (_importSentAt is long sent && Environment.TickCount64 - sent < ImportAnswerMs)
+        {
+            Say("The last Import is still being made: wait for its answer.", Theme.Warning);
+            return;
+        }
+        // Items left over from a full inventory come first: Import again once there is room.
+        if (_waiting.Count > 0)
+        {
+            var next = _waiting;
+            _waiting = [];
+            SendImport(next);
+            Say($"Making the {next.Count} item(s) that were waiting for room...", Theme.TextMuted);
+            return;
+        }
+        string text;
+        try { text = _context.Game.Clipboard.GetText() ?? string.Empty; }
+        catch (Exception ex)
+        {
+            _context.Logger.Warn($"[import] clipboard read failed: {ex.Message}");
+            text = string.Empty;
+        }
+        _context.Logger.Info($"[import] clipboard: {text.Length} chars, starts \"{Preview(text)}\"");
+        // Nothing usable on the clipboard: the import file (a converter can write the codes straight there).
+        string source = "clipboard";
+        if (FoulbornItemCode.Lines(text).Count == 0 && FoulbornItemCode.Commands(text).Count == 0 && File.Exists(ImportFile))
+        {
+            try
+            {
+                text = File.ReadAllText(ImportFile);
+                source = ImportFile;
+                _context.Logger.Info($"[import] read {text.Length} chars from {ImportFile}");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Say($"{ImportFile} could not be read: {ex.Message}", Theme.Error);
+                return;
+            }
+        }
+        // Several codes (a whole character, e.g. converted from Path of Building) are made straight into the inventory, and
+        // the pasted slash commands (/set_level, /gem, /add_passive...) are run in order. One code goes on the item to edit.
+        var codes = FoulbornItemCode.Lines(text);
+        var commands = FoulbornItemCode.Commands(text);
+        if (codes.Count > 1 || commands.Count > 0)
+        {
+            if (codes.Count > 0) SendImport(codes);
+            foreach (string command in commands) _commands.Enqueue(command);
+            _holdCommands = codes.Count > 0 && commands.Count > 0;
+            _commandIn = 0f;
+            Say($"Importing {codes.Count} item(s) into your inventory and running {commands.Count} command(s)...", Theme.TextMuted);
+            return;
+        }
+        // One code: the line that holds it (comments or headers copied around it do not matter).
+        if (FoulbornItemCode.Parse(codes.Count == 1 ? codes[0] : text, out string? error) is not { } code)
+        {
+            Say(text.Length == 0
+                ? $"The clipboard is empty (copy the text itself, not the file) and there is no {ImportFile}."
+                : $"{error} ({source}: {text.Length} characters, \"{Preview(text)}\")", Theme.Error);
+            return;
+        }
+        if (code.IsSimple)
+        {
+            // A gem or a plain item has nothing to edit: it goes straight into the inventory.
+            SendImport([codes.Count == 1 ? codes[0] : text]);
+            Say($"Making {code.Gem ?? code.Item}...", Theme.TextMuted);
+            return;
+        }
+        _pendingHeldId = null;
+        StartImport(code);
+    }
+
+    /// <summary>Where Import reads codes from when the clipboard holds none (next to the presets).</summary>
+    public static string ImportFile => Path.Combine(Path.GetDirectoryName(PresetStore.DefaultPath)!, "import.txt");
+
+    private static string Preview(string text)
+    {
+        string flat = text.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return flat.Length > 40 ? flat[..40] + "..." : flat;
+    }
+
+    /// <summary>One code onto the draft: its unique or base is loaded, then its modifiers.</summary>
+    private void StartImport(FoulbornItemCode code)
+    {
+        _pendingCode = code;
+        _draft.Free = true;
+        ShowFree();
+        SwitchMode(code.Unique is not null ? FoulbornMode.Unique : FoulbornMode.Base, force: true);
+        if (code.Unique is not null) _client.RequestUniqueDetail(code.Unique);
+        else _client.RequestBaseDetail(code.BaseId ?? "", code.ItemLevel);
+        Say($"Importing {code.Unique ?? code.BaseId} with {code.Mods.Count} modifiers...", Theme.TextMuted);
+    }
+
+    // An answer that never comes (the connection dropped) does not block Import for good.
+    private const long ImportAnswerMs = 60_000;
+    private long? _importSentAt;
+
+    private void SendImport(IReadOnlyList<string> codes)
+    {
+        _importSentAt = Environment.TickCount64;
+        _client.RequestImport(codes);
+    }
+
+    private void OnImportCompleted(FbImportResponse response)
+    {
+        _importSentAt = null;
+        _waiting = [.. response.Remaining ?? []];
+        // Every pasted item is in: the pasted commands go now. While items still wait for room, so do the commands.
+        _holdCommands = _waiting.Count > 0;
+        string waiting = _waiting.Count == 0 ? ""
+            : $" Inventory full: {_waiting.Count} item(s) wait. Make room (stash) and press Import again.";
+        string text = $"{response.Made} item(s) made.{waiting}"
+            + (response.Problems.Count > 0 ? $" {response.Problems[0]}" + (response.Problems.Count > 1 ? $" (+{response.Problems.Count - 1} more, see the client log)" : "") : "");
+        foreach (string problem in response.Problems) _context.Logger.Warn($"[import] {problem}");
+        bool clean = response.Problems.Count == 0 && _waiting.Count == 0;
+        Say(text, clean ? Theme.Success : Theme.Warning);
+        _context.Game.Toasts.Show("Item Creator", text, clean ? ToastSeverity.Success : ToastSeverity.Warning);
+    }
+
+    /// <summary>Edit: the held item becomes the draft; Generate then replaces it on the cursor.</summary>
+    private void OnHeld(FbHeldItemResponse response)
+    {
+        if (response.Code is null || FoulbornItemCode.Parse(response.Code, out _) is not { } code)
+        {
+            Say(response.Error ?? "Nothing is held.", Theme.Warning);
+            return;
+        }
+        _pendingHeldId = response.ItemId;
+        StartImport(code);
+    }
+
+    private void FinishImport()
+    {
+        _draft.ReplaceHeldId = _pendingHeldId;
+        _pendingHeldId = null;
+    }
+
+    /// <summary>The import's item is loaded: ask for its modifiers. False when no import is waiting.</summary>
+    private bool ContinueImport()
+    {
+        if (_pendingCode is not { } code) return false;
+        if (code.Mods.Count == 0)
+        {
+            _pendingCode = null;
+            _draft.ApplyCode(code, []);
+            FinishImport();
+            ShowFree();
+            ItemChanged(newItem: true);
+            Say("Imported an item without modifiers.", Theme.Success);
+            return true;
+        }
+        _client.RequestModLookup([.. code.Mods.Select(m => m.Id).Distinct(StringComparer.Ordinal)]);
+        return true;
+    }
+
+    private void OnModLookup(FbModLookupResponse response)
+    {
+        if (_pendingCode is not { } code) return;
+        _pendingCode = null;
+        if (response.Error is { } error)
+        {
+            Say(error, Theme.Error);
+            return;
+        }
+        _draft.ApplyCode(code, response.Mods);
+        FinishImport();
+        ShowFree();
+        ItemChanged(newItem: true);
+        string missing = response.Missing.Count == 0 ? "" : $" Unknown modifier(s) left out: {string.Join(", ", response.Missing)}.";
+        string what = _draft.ReplaceHeldId is null ? "Imported" : "Editing the held item:";
+        string after = _draft.ReplaceHeldId is null ? "" : " Generate replaces it.";
+        Say($"{what} {_draft.Mods.Count} modifiers (free mode).{after}{missing}", response.Missing.Count == 0 ? Theme.Success : Theme.Warning);
+    }
+
+    /// <summary>Export: the item as a code on the clipboard (paste it back with Import, or keep it anywhere).</summary>
+    private void ExportCode()
+    {
+        if (!_draft.HasItem)
+        {
+            Say("Choose an item first.", Theme.Warning);
+            return;
+        }
+        string code = _draft.ToCode().Write();
+        try
+        {
+            _context.Game.Clipboard.SetText(code);
+            Say($"Item code copied to the clipboard ({code.Length} characters).", Theme.Success);
+        }
+        catch (Exception ex)
+        {
+            Say("The clipboard could not be written: " + ex.Message, Theme.Error);
+        }
     }
 
     private void ToggleVestigial()
@@ -365,6 +588,8 @@ public sealed class FoulbornCreatorTab : ITabPage
         if (response.Preview is { } preview) _preview?.Show(preview);
         if (response.Success && response.Delivered)
         {
+            // The held item is replaced (or gone): a later Generate makes a new item instead of replacing again.
+            _draft.ReplaceHeldId = null;
             Say(response.Message, Theme.Success);
             _context.Game.Toasts.Show("Item Creator", response.Message, ToastSeverity.Success);
         }
@@ -388,6 +613,9 @@ public sealed class FoulbornCreatorTab : ITabPage
         _client.ClassesReceived -= OnClasses;
         _client.UniqueDetailReceived -= OnUniqueDetail;
         _client.BaseDetailReceived -= OnBaseDetail;
+        _client.ModLookupReceived -= OnModLookup;
+        _client.ImportCompleted -= OnImportCompleted;
+        _client.HeldReceived -= OnHeld;
         _client.PreviewReceived -= OnPreview;
         _client.GenerateCompleted -= OnGenerated;
         _source?.Dispose();

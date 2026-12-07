@@ -166,8 +166,13 @@ def preview():
     # Free mode only: the item's Vestigial and Foulborn flags, set by hand.
     button('vestigial_button',12,590,230,32,'Vestigial: no')
     button('foulborn_button',250,590,230,32,'Foulborn: auto')
-    button('reset_button',12,628,230,32,'Reset all')
-    button('preview_refresh_button',250,628,230,32,'Refresh preview')
+    button('reset_button',12,628,88,32,'Reset')
+    button('preview_refresh_button',104,628,96,32,'Refresh')
+    # Item codes (free mode): Import puts the clipboard's code(s) on the item or into the inventory, Export copies the
+    # item as a code, Edit loads the item held on the cursor (Generate then replaces it).
+    button('code_import_button',204,628,92,32,'Import')
+    button('code_export_button',300,628,92,32,'Export')
+    button('code_held_button',396,628,84,32,'Edit')
     button('generate_button',12,666,468,40,'GENERATE ITEM',primary=True,font='Fonts.NormalSC')
 frame('preview_panel',898,44,492,712,bg='argb( 236, 12, 9, 8 )',border='rgb( 150, 112, 70 )',children=preview)
 

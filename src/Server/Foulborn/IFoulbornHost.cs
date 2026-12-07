@@ -33,8 +33,8 @@ public interface IFoulbornCatalog
     FbModInfo? AnyMod(string id);
 }
 
-/// <summary>What building an item did.</summary>
-public sealed record FbBuildOutcome(bool Success, bool Delivered, string Message, FbItemPreview? Preview);
+/// <summary>What building an item did. <paramref name="NoRoom"/>: built, but the inventory had no room for it.</summary>
+public sealed record FbBuildOutcome(bool Success, bool Delivered, string Message, FbItemPreview? Preview, bool NoRoom = false);
 
 /// <summary>What the Foulborn Creator needs from the Gateway.</summary>
 public interface IFoulbornHost
@@ -45,4 +45,11 @@ public interface IFoulbornHost
     /// <summary>Builds the checked item with the game's own item code, words it, and with <paramref name="deliver"/> puts
     /// it in the player's main inventory as /item does.</summary>
     Task<FbBuildOutcome> BuildAsync(string connectionId, FoulbornPlan plan, bool deliver, CancellationToken cancellationToken);
+
+    /// <summary>A gem (<see cref="FoulbornItemCode.Gem"/>) or a plain item (<see cref="FoulbornItemCode.Item"/>) into the
+    /// main inventory.</summary>
+    Task<FbBuildOutcome> SimpleAsync(string connectionId, FoulbornItemCode code, CancellationToken cancellationToken);
+
+    /// <summary>The item on the player's cursor as an item code (free mode), with its inventory id, or null with why.</summary>
+    FoulbornItemCode? Held(string connectionId, out uint itemId, out string? error);
 }

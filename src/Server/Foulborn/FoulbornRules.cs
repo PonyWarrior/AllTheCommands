@@ -48,13 +48,16 @@ public sealed record FoulbornPlan(FbSpec Spec, bool Foulborn, IReadOnlyList<Plan
     /// explicits as fractured), then the unique's slots, then the other affixes. In free mode: the fractured ones first,
     /// then the rest, each in the order the player put them.</summary>
     public IEnumerable<PlannedMod> Explicits => Spec.Free
-        ? Mods.Where(m => !FoulbornRole.IsImplicit(m.Role) && m.Fractured)
-            .Concat(Mods.Where(m => !FoulbornRole.IsImplicit(m.Role) && !m.Fractured))
+        ? Mods.Where(m => FoulbornRole.IsExplicit(m.Role) && m.Fractured)
+            .Concat(Mods.Where(m => FoulbornRole.IsExplicit(m.Role) && !m.Fractured))
         : Mods.Where(m => m.Role == FoulbornRole.Affix && m.Fractured)
             .Concat(Mods.Where(m => m.Role is FoulbornRole.Original or FoulbornRole.Mutated).OrderBy(m => m.Slot))
             .Concat(Mods.Where(m => m.Role == FoulbornRole.Affix && !m.Fractured));
 
     public int FracturedCount => Mods.Count(m => m.Fractured);
+
+    /// <summary>Free mode: the enchantments the player put on the item (an anoint...), in order.</summary>
+    public IEnumerable<PlannedMod> Enchants => Mods.Where(m => m.Role == FoulbornRole.FreeEnchant);
 }
 
 /// <summary>
@@ -319,9 +322,9 @@ public static class FoulbornRules
                 problems.Add($"{Label(mod)}: values must be {-FoulbornProtocol.FreeValueLimit:N0} to {FoulbornProtocol.FreeValueLimit:N0}.");
                 continue;
             }
-            bool isImplicit = FoulbornRole.IsImplicit(choice.Role);
-            if (choice.Fractured && isImplicit) problems.Add($"{Label(mod)}: an implicit cannot be fractured.");
-            planned.Add(new PlannedMod(mod, choice.Role, [.. choice.Values], choice.Slot, choice.Fractured && !isImplicit, choice.Empowered));
+            bool isExplicit = FoulbornRole.IsExplicit(choice.Role);
+            if (choice.Fractured && !isExplicit) problems.Add($"{Label(mod)}: only an explicit can be fractured.");
+            planned.Add(new PlannedMod(mod, choice.Role, [.. choice.Values], choice.Slot, choice.Fractured && isExplicit, choice.Empowered));
         }
         if (problems.Count > 0) return null;
         bool foulborn = spec.Foulborn ?? planned.Any(p => p.Role == FoulbornRole.Mutated

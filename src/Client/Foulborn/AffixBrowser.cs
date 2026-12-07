@@ -87,7 +87,8 @@ public sealed class AffixBrowser : IDisposable
                    (FoulbornPool.Corrupted, "Corruption implicits")];
             // Free mode: every modifier of the game data, as an explicit or as an implicit.
             if (draft.Free)
-                _pools = [(FoulbornPool.AnyExplicit, "ALL mods: explicit"), (FoulbornPool.AnyImplicit, "ALL mods: implicit"), .. _pools];
+                _pools = [(FoulbornPool.AnyExplicit, "ALL mods: explicit"), (FoulbornPool.AnyImplicit, "ALL mods: implicit"),
+                    (FoulbornPool.AnyEnchant, "ALL mods: enchant"), .. _pools];
             UiBits.Refill(_poolCombo, [.. _pools.Select(p => p.Label)], null);
             _tags = [];
         }

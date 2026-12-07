@@ -103,6 +103,7 @@ public sealed class SelectedAffixEditor : IDisposable
         FoulbornRole.EldritchImplicit => m.Info.Generation == FoulbornProtocol.ExarchGeneration ? "Exarch implicit" : "Eater implicit",
         FoulbornRole.Affix => m.Info.Generation == 1 ? "Prefix" : "Suffix",
         FoulbornRole.FreeImplicit => "Implicit (free)",
+        FoulbornRole.FreeEnchant => "Enchant (free)",
         FoulbornRole.FreeExplicit => m.Info.Generation switch { 1 => "Prefix (free)", 2 => "Suffix (free)", _ => "Explicit (free)" },
         _ => m.Role,
     } + (m.Fractured ? ", fractured" : "") + (m.Empowered ? ", empowered" : "");
@@ -205,7 +206,7 @@ public sealed class SelectedAffixEditor : IDisposable
         if (Selected is not { } mod) { Say("Select a modifier first.", Theme.Warning); return; }
         if (_draft?.Free == true)
         {
-            if (mod.IsImplicit) { Say("An implicit cannot be fractured.", Theme.Warning); return; }
+            if (mod.IsImplicit || mod.IsEnchant) { Say("Only an explicit can be fractured.", Theme.Warning); return; }
             mod.Fractured = !mod.Fractured;
             Commit(mod);
             return;

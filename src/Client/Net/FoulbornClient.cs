@@ -15,7 +15,7 @@ public sealed class FoulbornClient : IDisposable
     private readonly IClientContext _context;
     private readonly List<IDisposable> _subscriptions = [];
     private int _nextId;
-    private int _classesId = -1, _basesId = -1, _uniquesId = -1, _baseDetailId = -1, _uniqueDetailId = -1, _modsId = -1;
+    private int _classesId = -1, _basesId = -1, _uniquesId = -1, _baseDetailId = -1, _uniqueDetailId = -1, _modsId = -1, _lookupId = -1, _importId = -1, _heldId = -1;
     private int _previewId = -1, _generateId = -1;
     private float _generateElapsed;
 
@@ -29,6 +29,9 @@ public sealed class FoulbornClient : IDisposable
         _subscriptions.Add(context.Net.On<FbBaseDetailResponse>(r => Raise(r.RequestId == _baseDetailId, () => BaseDetailReceived?.Invoke(r))));
         _subscriptions.Add(context.Net.On<FbUniqueDetailResponse>(r => Raise(r.RequestId == _uniqueDetailId, () => UniqueDetailReceived?.Invoke(r))));
         _subscriptions.Add(context.Net.On<FbModsResponse>(r => Raise(r.RequestId == _modsId, () => ModsReceived?.Invoke(r))));
+        _subscriptions.Add(context.Net.On<FbModLookupResponse>(r => Raise(r.RequestId == _lookupId, () => ModLookupReceived?.Invoke(r))));
+        _subscriptions.Add(context.Net.On<FbImportResponse>(r => Raise(r.RequestId == _importId, () => ImportCompleted?.Invoke(r))));
+        _subscriptions.Add(context.Net.On<FbHeldItemResponse>(r => Raise(r.RequestId == _heldId, () => HeldReceived?.Invoke(r))));
         _subscriptions.Add(context.Net.On<FbBuildResponse>(r => OnGameThread(() => HandleBuild(r))));
     }
 
@@ -38,6 +41,9 @@ public sealed class FoulbornClient : IDisposable
     public event Action<FbBaseDetailResponse>? BaseDetailReceived;
     public event Action<FbUniqueDetailResponse>? UniqueDetailReceived;
     public event Action<FbModsResponse>? ModsReceived;
+    public event Action<FbModLookupResponse>? ModLookupReceived;
+    public event Action<FbImportResponse>? ImportCompleted;
+    public event Action<FbHeldItemResponse>? HeldReceived;
     public event Action<FbBuildResponse>? PreviewReceived;
     public event Action<FbBuildResponse>? GenerateCompleted;
 
@@ -56,6 +62,16 @@ public sealed class FoulbornClient : IDisposable
 
     public void RequestUniqueDetail(string name) =>
         _context.Net.Send(new FbUniqueDetailRequest(_uniqueDetailId = ++_nextId, name));
+
+    /// <summary>Makes every item code into the inventory (server side, one after another).</summary>
+    public void RequestImport(IReadOnlyList<string> codes) => _context.Net.Send(new FbImportRequest(_importId = ++_nextId, codes));
+
+    /// <summary>The item on the cursor as a code.</summary>
+    public void RequestHeld() => _context.Net.Send(new FbHeldItemRequest(_heldId = ++_nextId));
+
+    /// <summary>Free mode: the game data's modifiers by id (a pasted item code).</summary>
+    public void RequestModLookup(IReadOnlyList<string> ids) =>
+        _context.Net.Send(new FbModLookupRequest(_lookupId = ++_nextId, ids));
 
     public void RequestMods(FbModsRequest request) =>
         _context.Net.Send(request with { RequestId = _modsId = ++_nextId });
