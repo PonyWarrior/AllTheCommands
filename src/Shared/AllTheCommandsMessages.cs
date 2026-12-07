@@ -9,6 +9,18 @@ public static class AllTheCommandsProtocol
     public const string ChannelName = "all-the-commands";
     public const string PanelUiPath = "Metadata/UI/Mods/all-the-commands/Panel.ui";
     public const string GmTabUiPath = "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui";
+    public const string FoulbornTabUiPath = "Metadata/UI/Mods/all-the-commands/FoulbornTab.ui";
+    public const string ListRowUiPath = "Metadata/UI/Mods/all-the-commands/ListRow.ui";
+    public const string ListRowSmallUiPath = "Metadata/UI/Mods/all-the-commands/ListRowSmall.ui";
+
+    /// <summary>Value kinds the server mod adds to the Gateway's own (area, item, monster ...).</summary>
+    public const string KeystoneKind = "keystone";
+    public const string ClusterThemeKind = "cluster_theme";
+    public const string ClusterNotableKind = "cluster_notable";
+    public const string TimelessKind = "timeless";
+    public const string UniqueJewelKind = "unique_jewel";
+    public const string RadiusJewelKind = "radius_jewel";
+    public const string TimelessConquerorKind = "timeless_conqueror";
     public const string PanelWindowId = "all_the_commands_panel";
     public const string SlotButtonId = "all-the-commands.panel";
     public const string ToggleKeybindId = "all-the-commands.toggle_panel";
@@ -52,3 +64,23 @@ public sealed record ValueOption(string Value, string Detail);
 
 /// <summary>S→C: matching completion values, best matches first.</summary>
 public sealed record ValuesResponse(int RequestId, string Kind, string Query, IReadOnlyList<ValueOption> Values, int TotalMatches);
+
+/// <summary>C→S: the modifiers of a unique (by name) whose rolls can be chosen.</summary>
+public sealed record RollsRequest(int RequestId, string Unique);
+
+/// <summary>One value of a modifier: its stat, roll range and the value it starts at (the top of the range).</summary>
+public sealed record RollValue(string Stat, int Min, int Max, int Value);
+
+/// <summary>One modifier of the unique, as the game words it with its ranges ("+(10-15)% to Fire Resistance").</summary>
+/// <param name="Section">implicit or explicit.</param>
+public sealed record RollMod(string Id, string Section, IReadOnlyList<string> Lines, IReadOnlyList<RollValue> Values);
+
+/// <summary>S→C: the unique's modifiers in item order, or why there are none.</summary>
+public sealed record RollsResponse(int RequestId, string Unique, bool Found, string? Error, IReadOnlyList<RollMod> Mods);
+
+/// <summary>C→S: make the unique with these values: one list per modifier of the <see cref="RollsResponse"/>, in its order,
+/// each value clamped to its range by the server.</summary>
+public sealed record RollsBuildRequest(int RequestId, string Unique, IReadOnlyList<IReadOnlyList<int>> Values);
+
+/// <summary>S→C: whether the item is in the inventory, and what to tell the player.</summary>
+public sealed record RollsBuildResponse(int RequestId, string Unique, bool Success, string Message);

@@ -4,14 +4,14 @@
 
 <DEFINITIONS>
 
-const $w = 1180;
-const $inner = 1144;
+const $w = 1460;
+const $inner = 1424;
 
 begin Frame
 	id = all_the_commands_panel;
 	aspect_mode = scaley;
-	size = $w, 880;
-	min_size = $w, 860;
+	size = $w, 1000;
+	min_size = $w, 980;
 	auto_size = false, true;
 	float = centre;
 	y = 70;
@@ -74,7 +74,7 @@ begin Frame
 
 		begin Frame
 			id = tabs_host;
-			size = $inner, 700;
+			size = $inner, 820;
 			background_colour = argb( 236, 13, 12, 14 );
 			pixel_border_colour = rgb( 64, 53, 40 );
 		end
@@ -87,7 +87,7 @@ begin Frame
 			begin Label
 				id = status_label;
 				location = 4, 0;
-				size = 760, 34;
+				size = 700, 34;
 				auto_size = false;
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormal;
@@ -96,9 +96,20 @@ begin Frame
 			end
 
 			begin Label
+				id = author_label;
+				location = 710, 0;
+				size = 276, 34;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 150, 120, 84 );
+				text = "Author: epitqvist";
+			end
+
+			begin Label
 				id = hotkey_hint_label;
-				location = $inner - 380, 0;
-				size = 376, 34;
+				location = $inner - 304, 0;
+				size = 300, 34;
 				auto_size = false;
 				text_align = MiddleRight;
 				font = Fonts.SmallNormalSC;

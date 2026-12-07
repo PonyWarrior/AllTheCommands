@@ -6,6 +6,8 @@
   -->
   <PropertyGroup>
     <LocalExileGatewayBin Condition="'$(LocalExileGatewayBin)' == ''">$(MSBuildThisFileDirectory)..\..\..\LocalExile-src\src\GameServer.Gateway\bin\Debug\net10.0</LocalExileGatewayBin>
+    <!-- The Game module (mod.json depends on Game): ModHost offers its assembly to the mod's scripts. -->
+    <LocalExileGameDll Condition="'$(LocalExileGameDll)' == ''">$(LocalExileGatewayBin)\..\..\..\..\..\Modules\Core\Game\bin\game.dll</LocalExileGameDll>
     <OutputType>Library</OutputType>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <!-- The Gateway's own global usings, as ModHost provides them. -->
@@ -13,6 +15,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\Server\AllTheCommandsLocalExileEntry.cs" Link="AllTheCommandsLocalExileEntry.cs" />
+    <Compile Include="..\..\src\Server\FoulbornGatewayHost.cs" Link="FoulbornGatewayHost.cs" />
+    <Compile Include="..\..\src\Server\UniqueRollsGatewayHost.cs" Link="UniqueRollsGatewayHost.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Server\DualMod.AllTheCommands.Server.csproj" />
@@ -20,6 +24,7 @@
   <ItemGroup>
     <Reference Include="GameServer.Gateway"><HintPath>$(LocalExileGatewayBin)\GameServer.Gateway.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="GameServer.Modding"><HintPath>$(LocalExileGatewayBin)\GameServer.Modding.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="game"><HintPath>$(LocalExileGameDll)</HintPath><Private>false</Private></Reference>
     <Reference Include="GameServer.Core"><HintPath>$(LocalExileGatewayBin)\GameServer.Core.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>

@@ -7,8 +7,9 @@
     <AssemblyName>all-the-commands</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="AllTheCommandsLocalExileEntry.cs" />
-    <None Include="AllTheCommandsLocalExileEntry.cs" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Loose .cs files compiled by LocalExile's ModHost against the live Gateway and the Game module. -->
+    <Compile Remove="AllTheCommandsLocalExileEntry.cs;FoulbornGatewayHost.cs;UniqueRollsGatewayHost.cs" />
+    <None Include="AllTheCommandsLocalExileEntry.cs;FoulbornGatewayHost.cs;UniqueRollsGatewayHost.cs" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Shared\DualMod.AllTheCommands.Shared.csproj" />

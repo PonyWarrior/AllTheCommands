@@ -1,3 +1,4 @@
+using DualMod.AllTheCommands.Client.Foulborn;
 using DualMod.AllTheCommands.Client.GmCommands;
 using DualMod.AllTheCommands.Client.Net;
 using DualMod.AllTheCommands.Client.Ui;
@@ -15,12 +16,15 @@ public sealed class AllTheCommandsClientMod : IClientMod
 {
     private IClientContext? _context;
     private CommandClient? _client;
+    private FoulbornClient? _foulborn;
     private MainWindow? _window;
+    private UiProbe? _probe;
     private bool _unloading;
 
-    private IEnumerable<Func<MainWindow, ITabPage>> TabFactories(IClientContext context, CommandClient client) =>
+    private IEnumerable<Func<MainWindow, ITabPage>> TabFactories(IClientContext context, CommandClient client, FoulbornClient foulborn) =>
     [
         main => new GmCommandsTab(context, client, main),
+        main => new FoulbornCreatorTab(context, foulborn, main),
     ];
 
     public void Load(IClientContext context)
@@ -30,6 +34,8 @@ public sealed class AllTheCommandsClientMod : IClientMod
         _unloading = false;
         _client = new CommandClient(context);
         context.TrackDisposable(_client);
+        _foulborn = new FoulbornClient(context);
+        context.TrackDisposable(_foulborn);
 
         context.TrackDisposable(context.Game.Screens.RegisterSlotButton(
             ScreenSlot.HudTopRight,
@@ -44,12 +50,16 @@ public sealed class AllTheCommandsClientMod : IClientMod
             KeyChord.FromKey(0x2D), // VK_INSERT
             () =>
             {
-                if (!_unloading && _context is { Game.Input.IsTextInputFocused: false })
+                if (!_unloading)
                     ToggleWindow();
             },
-            allowWhenTextInputFocused: false,
+            // Insert types nothing, so it may fire while a text box has focus. It must: a search box that still had focus
+            // when the window closed kept it while hidden, and with this false Insert could no longer open the window.
+            allowWhenTextInputFocused: true,
             suppressGameInput: true));
 
+        TextBoxText.Initialize(context);
+        _probe = UiProbe.CreateIfEnabled(context);
         context.Game.Frame += OnFrame;
         context.Logger.Info("Loaded all-the-commands client module.");
     }
@@ -61,12 +71,13 @@ public sealed class AllTheCommandsClientMod : IClientMod
             context.Game.Frame -= OnFrame;
         CloseWindow();
         _client = null;
+        _foulborn = null;
         _context = null;
     }
 
     private void ToggleWindow() => OnGameThread(() =>
     {
-        if (_unloading || _context is not { } context || _client is not { } client)
+        if (_unloading || _context is not { } context || _client is not { } client || _foulborn is not { } foulborn)
             return;
 
         if (_window is { IsOpen: true })
@@ -77,7 +88,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
 
         try
         {
-            var window = new MainWindow(context, TabFactories(context, client));
+            var window = new MainWindow(context, TabFactories(context, client, foulborn));
             window.Closed += () =>
             {
                 if (ReferenceEquals(_window, window)) _window = null;
@@ -95,6 +106,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
     private void OnFrame(float deltaSeconds)
     {
         if (_unloading) return;
+        _probe?.OnFrame();
         _window?.OnFrame(deltaSeconds);
     }
 

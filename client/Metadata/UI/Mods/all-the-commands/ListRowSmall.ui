@@ -1,0 +1,43 @@
+// All The Commands - one row of a ScrollingList in the small font, loaded once per row into the row's own frame.
+// A Label made in code has no font and draws nothing, so rows come from this .ui. row_button takes the click (it is
+// not the root: a window's root is merged into the window, so code could not find it); row_highlight marks the
+// selected row.
+
+<DEFINITIONS>
+
+begin Frame
+	id = row_root;
+	location = 0, 0;
+	size = 398, 30;
+	propagate_properties = false;
+
+	begin BasicButton
+		id = row_button;
+		location = 0, 0;
+		size = 398, 30;
+		mouse_enabled = true;
+		background_colour = argb( 0, 0, 0, 0 );
+
+		begin Frame
+			id = row_highlight;
+			location = 0, 1;
+			size = 398, 28;
+			visible = false;
+			mouse_enabled = false;
+			background_colour = argb( 150, 92, 52, 30 );
+			pixel_border_colour = rgb( 150, 112, 70 );
+		end
+
+		begin Label
+			id = row_label;
+			location = 6, 0;
+			size = 388, 30;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			text = "";
+		end
+	end
+end

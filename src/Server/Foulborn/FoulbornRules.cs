@@ -1,0 +1,239 @@
+using DualMod.AllTheCommands.Shared;
+
+namespace DualMod.AllTheCommands.Server.Foulborn;
+
+/// <summary>What the rules check a spec against: the item's fixed slots and the pools each role draws from, all taken
+/// from the live game data by the Gateway entry point.</summary>
+/// <param name="OwnImplicits">The implicits the item has when it is made (the unique's or the base's), by slot.</param>
+/// <param name="Originals">The unique's own explicit modifiers, by slot (empty for a base).</param>
+/// <param name="Mutations">The unique's MutatedUnique* (Foulborn) modifiers.</param>
+/// <param name="UniqueImplicit">A unique modifier allowed on this base as an extra implicit, or null.</param>
+/// <param name="Affix">A prefix or suffix of the base's pool at the item level, or null.</param>
+/// <param name="MaxPrefixes">The rare limit per side of the base.</param>
+public sealed record RuleContext(
+    IReadOnlyList<FbModInfo> OwnImplicits,
+    IReadOnlyList<FbModInfo> Originals,
+    IReadOnlyList<FbModInfo> Mutations,
+    Func<string, FbModInfo?> UniqueImplicit,
+    Func<string, FbModInfo?> Affix,
+    int MaxPrefixes,
+    int MaxSuffixes,
+    bool HasQuality);
+
+/// <summary>One modifier of a checked spec, with its game data.</summary>
+public sealed record PlannedMod(FbModInfo Mod, string Role, IReadOnlyList<int> Values, int Slot, bool Fractured, bool Empowered);
+
+/// <summary>A spec that passed every rule: what to build.</summary>
+/// <param name="Foulborn">At least one original modifier is replaced by a MutatedUnique* one.</param>
+public sealed record FoulbornPlan(FbSpec Spec, bool Foulborn, IReadOnlyList<PlannedMod> Mods)
+{
+    /// <summary>The implicits in item order: own implicits by slot, then the added unique implicits.</summary>
+    public IEnumerable<PlannedMod> Implicits =>
+        Mods.Where(m => m.Role == FoulbornRole.OwnImplicit).OrderBy(m => m.Slot)
+            .Concat(Mods.Where(m => m.Role == FoulbornRole.UniqueImplicit));
+
+    /// <summary>The explicits in item order: fractured affixes first (the client reads the first FracturedCount
+    /// explicits as fractured), then the unique's slots, then the other affixes.</summary>
+    public IEnumerable<PlannedMod> Explicits =>
+        Mods.Where(m => m.Role == FoulbornRole.Affix && m.Fractured)
+            .Concat(Mods.Where(m => m.Role is FoulbornRole.Original or FoulbornRole.Mutated).OrderBy(m => m.Slot))
+            .Concat(Mods.Where(m => m.Role == FoulbornRole.Affix && !m.Fractured));
+
+    public int FracturedCount => Mods.Count(m => m.Fractured);
+}
+
+/// <summary>
+/// The rules a Foulborn Creator spec must meet before anything is built. They are the game's and LocalExile's, not new
+/// ones:
+/// - a unique keeps its own slots; a slot holds its original modifier or one of the unique's own MutatedUnique*
+///   modifiers (MutatedUniqueCatalog.Mutate replaces explicits the same way), and an item with one is Foulborn;
+/// - extra unique implicits (at most three) and the empowered modifier (one, at most 100% past its range) are Exciting
+///   Items' effects; a unique may also get Exciting Items' one extra fractured rare-style affix;
+/// - affixes come from the base's own pool at the item level (ItemRolls.Pool), within the rarity's prefix and suffix
+///   limits; one side may go one past its limit only when every affix of that side is fractured (Exciting Items'
+///   extra fractured modifier);
+/// - two modifiers of one family never share an item (ItemRolls, Exciting Items);
+/// - every value is in its range: the unique's own roll where it has one, else the modifier's.
+/// </summary>
+public static class FoulbornRules
+{
+    public const int MaxQuality = FoulbornProtocol.MaxQuality;
+
+    public static FoulbornPlan? Check(FbSpec spec, RuleContext context, out IReadOnlyList<string> errors)
+    {
+        var problems = new List<string>();
+        errors = problems;
+        bool unique = spec.Mode == FoulbornMode.Unique;
+        if (!unique && spec.Mode != FoulbornMode.Base)
+        {
+            problems.Add($"Unknown mode \"{spec.Mode}\".");
+            return null;
+        }
+        if (spec.ItemLevel is < 1 or > 100) problems.Add("The item level must be 1 to 100.");
+        if (spec.Quality < 0 || spec.Quality > MaxQuality) problems.Add($"Quality must be 0 to {MaxQuality}%.");
+        if (spec.Quality > 0 && !context.HasQuality) problems.Add("This base has no quality.");
+        if (spec.Mods.Count > FoulbornProtocol.MaxSpecMods) problems.Add($"At most {FoulbornProtocol.MaxSpecMods} modifiers.");
+
+        string rarity = unique ? "unique" : (spec.Rarity ?? "").ToLowerInvariant();
+        if (!unique && rarity is not ("normal" or "magic" or "rare"))
+            problems.Add($"A base item is normal, magic or rare, not \"{spec.Rarity}\".");
+
+        var planned = new List<PlannedMod>();
+        var ownSlots = new HashSet<int>();
+        var explicitSlots = new HashSet<int>();
+        int empowered = 0;
+        foreach (FbModChoice choice in spec.Mods)
+        {
+            if (Resolve(choice, unique, context, ownSlots, explicitSlots, problems) is not { } mod) continue;
+            if (choice.Fractured && choice.Role != FoulbornRole.Affix)
+                problems.Add($"{Label(mod)}: only an added affix can be fractured.");
+            if (choice.Empowered && ++empowered > 1)
+                problems.Add("Only one modifier can be empowered.");
+            CheckValues(mod, choice, problems);
+            planned.Add(new PlannedMod(mod, choice.Role, [.. choice.Values], choice.Slot, choice.Fractured, choice.Empowered));
+        }
+
+        // Every fixed slot is filled: the unique's or base's implicits, and each of the unique's explicit slots by its
+        // original or a mutation.
+        for (int slot = 0; slot < context.OwnImplicits.Count; slot++)
+            if (!ownSlots.Contains(slot)) problems.Add($"Implicit {slot + 1} ({Label(context.OwnImplicits[slot])}) is missing.");
+        for (int slot = 0; slot < context.Originals.Count; slot++)
+            if (!explicitSlots.Contains(slot)) problems.Add($"Modifier {slot + 1} ({Label(context.Originals[slot])}) is missing.");
+
+        // Nothing twice; added modifiers never share a family with another modifier of the item.
+        foreach (var group in planned.GroupBy(p => p.Mod.Id).Where(g => g.Count() > 1))
+            problems.Add($"{Label(group.First().Mod)} is on the item twice.");
+        var reported = new HashSet<(string, string)>();
+        foreach (PlannedMod mod in planned.Where(p => p.Role is FoulbornRole.UniqueImplicit or FoulbornRole.Affix))
+            foreach (PlannedMod other in planned)
+            {
+                if (other.Mod.Id == mod.Mod.Id || !other.Mod.Families.Intersect(mod.Mod.Families).Any()) continue;
+                var key = string.CompareOrdinal(mod.Mod.Id, other.Mod.Id) < 0 ? (mod.Mod.Id, other.Mod.Id) : (other.Mod.Id, mod.Mod.Id);
+                if (reported.Add(key))
+                    problems.Add($"{Label(mod.Mod)} and {Label(other.Mod)} are of the same modifier family.");
+            }
+
+        int uniqueImplicits = planned.Count(p => p.Role == FoulbornRole.UniqueImplicit);
+        if (uniqueImplicits > FoulbornProtocol.MaxUniqueImplicits)
+            problems.Add($"At most {FoulbornProtocol.MaxUniqueImplicits} unique implicits.");
+
+        var mutations = planned.Where(p => p.Role == FoulbornRole.Mutated).ToList();
+        if (!unique && mutations.Count > 0) problems.Add("Only a unique can be Foulborn (have mutated modifiers).");
+
+        CheckAffixes(planned, unique, rarity, context, problems);
+
+        return problems.Count > 0 ? null : new FoulbornPlan(spec, mutations.Count > 0, planned);
+    }
+
+    static FbModInfo? Resolve(FbModChoice choice, bool unique, RuleContext context, HashSet<int> ownSlots,
+        HashSet<int> explicitSlots, List<string> problems)
+    {
+        switch (choice.Role)
+        {
+            case FoulbornRole.OwnImplicit:
+                if (choice.Slot < 0 || choice.Slot >= context.OwnImplicits.Count || context.OwnImplicits[choice.Slot].Id != choice.Id)
+                { problems.Add($"{choice.Id} is not implicit {choice.Slot + 1} of this item."); return null; }
+                if (!ownSlots.Add(choice.Slot)) { problems.Add($"Implicit {choice.Slot + 1} is given twice."); return null; }
+                return context.OwnImplicits[choice.Slot];
+
+            case FoulbornRole.Original:
+                if (!unique || choice.Slot < 0 || choice.Slot >= context.Originals.Count || context.Originals[choice.Slot].Id != choice.Id)
+                { problems.Add($"{choice.Id} is not modifier {choice.Slot + 1} of this unique."); return null; }
+                if (!explicitSlots.Add(choice.Slot)) { problems.Add($"Modifier slot {choice.Slot + 1} is filled twice."); return null; }
+                return context.Originals[choice.Slot];
+
+            case FoulbornRole.Mutated:
+                if (!unique) { problems.Add($"{choice.Id}: only a unique has mutated modifiers."); return null; }
+                if (context.Mutations.FirstOrDefault(m => m.Id == choice.Id) is not { } mutation)
+                { problems.Add($"{choice.Id} is not a Foulborn modifier of this unique."); return null; }
+                if (choice.Slot < 0 || choice.Slot >= context.Originals.Count)
+                { problems.Add($"{Label(mutation)} must replace one of the unique's modifiers."); return null; }
+                if (!explicitSlots.Add(choice.Slot)) { problems.Add($"Modifier slot {choice.Slot + 1} is filled twice."); return null; }
+                return mutation;
+
+            case FoulbornRole.UniqueImplicit:
+                if (context.UniqueImplicit(choice.Id) is { } implicitMod) return implicitMod;
+                problems.Add($"{choice.Id} is not a unique modifier that can go on this base.");
+                return null;
+
+            case FoulbornRole.Affix:
+                if (context.Affix(choice.Id) is { Generation: 1 or 2 } affix) return affix;
+                problems.Add($"{choice.Id} is not a prefix or suffix this base rolls at item level.");
+                return null;
+
+            default:
+                problems.Add($"{choice.Id}: unknown role \"{choice.Role}\".");
+                return null;
+        }
+    }
+
+    /// <summary>One value per stat, each in its range; the empowered modifier up to <see cref="FoulbornProtocol.MaxEmpowerPercent"/>%
+    /// past the end of its range that is farther from 0.</summary>
+    static void CheckValues(FbModInfo mod, FbModChoice choice, List<string> problems)
+    {
+        if (choice.Values.Count != mod.Stats.Count)
+        {
+            problems.Add($"{Label(mod)} takes {mod.Stats.Count} value(s), not {choice.Values.Count}.");
+            return;
+        }
+        for (int i = 0; i < mod.Stats.Count; i++)
+        {
+            var (low, high) = Bounds(mod.Stats[i], choice.Empowered);
+            int value = choice.Values[i];
+            if (value < low || value > high)
+                problems.Add($"{Label(mod)}: {value} is outside {low} to {high}{(choice.Empowered ? " (empowered)" : "")}.");
+        }
+    }
+
+    /// <summary>The values a stat may take: its range, or for the empowered modifier its range stretched away from 0 by
+    /// up to <see cref="FoulbornProtocol.MaxEmpowerPercent"/>%.</summary>
+    public static (int Low, int High) Bounds(FbStatRange stat, bool empowered)
+    {
+        int low = Math.Min(stat.Min, stat.Max), high = Math.Max(stat.Min, stat.Max);
+        if (!empowered) return (low, high);
+        double factor = 1 + FoulbornProtocol.MaxEmpowerPercent / 100.0;
+        int stretchedLow = low < 0 ? (int)Math.Round(low * factor, MidpointRounding.AwayFromZero) : low;
+        int stretchedHigh = high > 0 ? (int)Math.Round(high * factor, MidpointRounding.AwayFromZero) : high;
+        return (stretchedLow, stretchedHigh);
+    }
+
+    static void CheckAffixes(List<PlannedMod> planned, bool unique, string rarity, RuleContext context, List<string> problems)
+    {
+        var affixes = planned.Where(p => p.Role == FoulbornRole.Affix).ToList();
+        if (unique)
+        {
+            // Exciting Items' extra fractured modifier: one rare-style prefix or suffix on a unique, fractured.
+            if (affixes.Count > 1) problems.Add("A unique can get one extra affix, not more.");
+            if (affixes.Any(a => !a.Fractured)) problems.Add("A unique's extra affix must be fractured.");
+            return;
+        }
+
+        (int prefixes, int suffixes) = rarity switch
+        {
+            "rare" => (context.MaxPrefixes, context.MaxSuffixes),
+            "magic" => (1, 1),
+            _ => (0, 0),
+        };
+        if (rarity == "normal" && affixes.Count > 0)
+        {
+            problems.Add("A normal item has no prefixes or suffixes: make it magic or rare.");
+            return;
+        }
+        if (rarity == "magic" && affixes.Any(a => a.Fractured))
+            problems.Add("Only a rare or a unique gets a fractured affix here (Exciting Items' extra modifier).");
+
+        int overflowSides = 0;
+        foreach (var (generation, limit, side) in new[] { (1, prefixes, "prefixes"), (2, suffixes, "suffixes") })
+        {
+            var onSide = affixes.Where(a => a.Mod.Generation == generation).ToList();
+            if (onSide.Count <= limit) continue;
+            // One more than the limit on one side, all of that side fractured (Exciting Items' extra fractured modifier).
+            bool extra = rarity == "rare" && onSide.Count == limit + 1 && onSide.All(a => a.Fractured);
+            if (!extra || ++overflowSides > 1)
+                problems.Add($"A {rarity} {(context.MaxPrefixes == 2 ? "jewel " : "")}item has at most {limit} {side}" +
+                    (rarity == "rare" ? $" ({limit + 1} when every one of them is fractured, on one side only)." : "."));
+        }
+    }
+
+    static string Label(FbModInfo mod) => mod.Lines.Count > 0 ? $"\"{mod.Lines[0]}\"" : mod.Id;
+}

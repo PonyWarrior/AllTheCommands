@@ -31,7 +31,9 @@ public sealed class GmCommandsTab : ITabPage
     private List<string> _categories = [AllCategories];
     private CommandEntry? _selected;
     private float _searchDelay = -1f;
+    private string _searchSeen = string.Empty;
     private bool _catalogRequested;
+    private bool _listDescribed;
 
     public GmCommandsTab(IClientContext context, CommandClient client, MainWindow main)
     {
@@ -42,21 +44,49 @@ public sealed class GmCommandsTab : ITabPage
 
     public string Title => "GM Commands";
 
+    /// <summary>
+    /// Loads the tab layout into <paramref name="page"/>. The page a TabContainer hands out is created at runtime, so
+    /// when the game will not load a layout straight into it, the layout goes into a plain Frame made inside the page.
+    /// </summary>
+    private IUiWindow? LoadLayout(IUiControl page)
+    {
+        IUiService ui = _context.Game.Ui;
+        string path = AllTheCommandsProtocol.GmTabUiPath;
+
+        IUiWindow direct = ui.CreateWindowInto(page, path, "atc_gm_tab");
+        if (direct.NativeHandle != nint.Zero)
+            return direct;
+        _context.Logger.Warn($"Loading {path} into the tab page failed; retrying inside a plain frame.");
+
+        IUiControl host = ui.CreateFrame(page, "atc_gm_tab_host");
+        host.SetPosition(0f, 0f);
+        host.SetSize(1144f, 700f);
+        IUiWindow hosted = ui.CreateWindowInto(host, path, "atc_gm_tab_hosted");
+        if (hosted.NativeHandle != nint.Zero)
+        {
+            _context.Logger.Info($"Loaded {path} inside a plain frame in the tab page.");
+            return hosted;
+        }
+
+        // A failed load can leave a half-built window behind: hide it rather than leave debris on the page.
+        host.Visible = false;
+        _context.Logger.Error($"The game could not load {path}; see nativemods-shim.log.");
+        return null;
+    }
+
     public void Build(IUiControl page)
     {
-        _layout = _context.Game.Ui.CreateWindowInto(page, AllTheCommandsProtocol.GmTabUiPath, "atc_gm_tab");
-        if (_layout.NativeHandle == nint.Zero)
+        _layout = LoadLayout(page);
+        if (_layout is null)
         {
-            // The game refused the layout (its .ui parser threw; LECE logs it in nativemods-shim.log): say so instead of
+            // The game refused the layout (LECE logs the native exception in nativemods-shim.log): say so instead of
             // showing an empty page.
-            _context.Logger.Error($"The game could not load {AllTheCommandsProtocol.GmTabUiPath}; see nativemods-shim.log.");
             _main.SetStatus("The GM Commands layout failed to load (see logs/nativemods-shim.log).", Theme.Error);
-            _layout = null;
             return;
         }
 
         _search = _layout.Require<ITextBox>("search_box");
-        _search.TextChanged += _ => _searchDelay = SearchDelay;
+        _search.MaxLength = 64;
         _search.Submitted += _ => { _searchDelay = -1f; Refilter(); };
 
         if (_layout.Find<IButton>("clear_search_button") is { } clear)
@@ -73,7 +103,7 @@ public sealed class GmCommandsTab : ITabPage
         _category.SelectionChanged += _ => Refilter();
 
         IUiControl listHost = _layout.Require<IUiControl>("list_host");
-        _list = new ScrollingList(_context, listHost, "atc_cmd", 388f, 548f);
+        _list = new ScrollingList(_context, listHost, "atc_cmd", 408f, 22 * Theme.RowHeight);
         _list.RowSelected += OnRowSelected;
 
         _detail = new CommandDetailView(_context, _client, _main, _layout.Require<IUiControl>("detail_panel"));
@@ -100,6 +130,17 @@ public sealed class GmCommandsTab : ITabPage
     {
         _client.OnFrame(deltaSeconds);
         _detail?.OnFrame(deltaSeconds);
+        _list?.OnFrame();
+        // The search box's TextChanged never fires on 3.29 (see TextBoxText), so its text is polled.
+        if (_search is not null)
+        {
+            string now = TextBoxText.Read(_search);
+            if (now != _searchSeen)
+            {
+                _searchSeen = now;
+                _searchDelay = SearchDelay;
+            }
+        }
         if (_searchDelay >= 0f)
         {
             _searchDelay -= deltaSeconds;
@@ -137,7 +178,7 @@ public sealed class GmCommandsTab : ITabPage
     private void Refilter()
     {
         if (_list is null) return;
-        string query = _search?.Text.Trim() ?? string.Empty;
+        string query = _search is null ? string.Empty : TextBoxText.Read(_search).Trim();
         string category = _category is { SelectedIndex: >= 0 } combo && combo.SelectedIndex < _categories.Count
             ? _categories[combo.SelectedIndex]
             : AllCategories;
@@ -174,6 +215,7 @@ public sealed class GmCommandsTab : ITabPage
         }
 
         _list.SetRows(rows, selectRow);
+        if (!_listDescribed) { _listDescribed = true; _context.Logger.Info($"[list] {_list.Describe()}"); }
         if (selectRow >= 0) _list.ScrollTo(selectRow);
         if (_count is not null)
             _count.Text = visible.Count == _entries.Count
@@ -189,6 +231,9 @@ public sealed class GmCommandsTab : ITabPage
         lines.Add(new TooltipLine(entry.ShortUsage, Theme.TextMuted));
         if (entry.Destructive)
             lines.Add(new TooltipLine("Asks for confirmation before it runs.", Theme.Warning));
+        if (entry.Warning is { } warning)
+            foreach (string line in UsageText.Wrap(warning, 56, 4))
+                lines.Add(new TooltipLine(line, Theme.Warning));
         return TooltipContent.FromLines(entry.Title, lines, titleColor: Theme.Gold);
     }
 
@@ -201,7 +246,8 @@ public sealed class GmCommandsTab : ITabPage
 
     private void ClearSearch()
     {
-        if (_search is not null) _search.Text = string.Empty;
+        if (_search is not null) TextBoxText.Write(_search, string.Empty);
+        _searchSeen = string.Empty;
         if (_category is not null) _category.SelectedIndex = 0;
         _searchDelay = -1f;
         Refilter();

@@ -1,3 +1,4 @@
+using System.Globalization;
 using DualMod.AllTheCommands.Shared;
 
 namespace DualMod.AllTheCommands.Client.GmCommands;
@@ -96,8 +97,12 @@ public static class CommandCatalog
         },
         ["atlas_points"] = new(Character, "Atlas Points")
         {
+            // The server takes any budget, but one below the points already allocated leaves the Atlas tree invalid
+            // and the game client stops with an "Atlas invalid" error; setting the budget back fixes it.
             Description = "Shows or sets the Atlas passive point budget, saved.",
+            Warning = "Not a bug: below your spent Atlas points the game shows \"Atlas invalid\". Set it back (e.g. 125) or refund the tree first.",
             Params = [ParamSpec.Number("Points", optional: true, min: 0, hint: "empty shows it")],
+            Destructive = true,
         },
         ["god"] = new(Character, "God Mode")
         {
@@ -220,21 +225,54 @@ public static class CommandCatalog
         {
             Params = [ParamSpec.Number("Roll", optional: true, min: 0, max: 1000)],
         },
-        ["unique_jewel"] = new(Jewels, "Unique Jewel") { Params = [ParamSpec.Text("Jewel", hint: "name or list")] },
-        ["radius_jewel"] = new(Jewels, "Radius Jewel") { Params = [ParamSpec.Text("Jewel", hint: "name or list")] },
-        ["impossible_escape"] = new(Jewels, "Impossible Escape") { Params = [ParamSpec.Text("Keystone", hint: "name or list")] },
-        ["timeless"] = new(Jewels, "Timeless Jewel") { Params = [ParamSpec.Text("Jewel", hint: "<name> [seed] [conqueror] | list")] },
+        ["unique_jewel"] = new(Jewels, "Unique Jewel")
+        {
+            Description = "A global unique jewel into the inventory. Pick one to choose each roll below (empty = max).",
+            Params = [ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.UniqueJewelKind)],
+        },
+        ["radius_jewel"] = new(Jewels, "Radius Jewel")
+        {
+            Description = "A radius unique jewel into the inventory. Pick one to choose each roll below (empty = max).",
+            Params = [ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.RadiusJewelKind)],
+        },
+        ["impossible_escape"] = new(Jewels, "Impossible Escape")
+        {
+            Description = "An Impossible Escape for the chosen keystone, into the inventory.",
+            Params = [ParamSpec.Lookup("Keystone", AllTheCommandsProtocol.KeystoneKind)],
+        },
+        ["timeless"] = new(Jewels, "Timeless Jewel")
+        {
+            Description = "A Legion timeless jewel into the inventory. Each jewel's seed range is shown in its list.",
+            Params =
+            [
+                ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.TimelessKind, hint: "pick from the list"),
+                ParamSpec.Number("Seed", optional: true, min: 1, hint: "empty: random"),
+                // The conqueror list is narrowed to the chosen jewel's three (its query is the jewel when empty).
+                ParamSpec.Lookup("Conqueror", AllTheCommandsProtocol.TimelessConquerorKind, optional: true, hint: "needs a seed") with { ScopeFrom = 0 },
+            ],
+            // /timeless <name> [seed] [conqueror]: a conqueror only counts after a seed.
+            Validate = values => values.Count == 3 && values[2].Length > 0 && values[1].Length == 0
+                ? "Pick a seed to choose a conqueror (the jewel's range is in its list)."
+                : null,
+        },
         ["voices"] = new(Jewels, "Voices")
         {
             Params = [ParamSpec.OptionalChoice("Passives", "Default", "1", "3", "5", "7")],
         },
         ["cluster_jewel"] = new(Jewels, "Cluster Jewel")
         {
+            Description = "A non-unique cluster jewel into the inventory. Without a theme it gets one of its size's.",
             Params =
             [
                 ParamSpec.RequiredChoice("Size", "small", "medium", "large"),
-                ParamSpec.Text("Details", optional: true, hint: "[passives] [sockets] [theme] [mods]"),
+                ParamSpec.Number("Passives", optional: true, min: 1, max: 12, hint: "default 3/4/8"),
+                ParamSpec.Number("Sockets", optional: true, min: 0, max: 2, hint: "default 0/1/2"),
+                ParamSpec.Lookup("Theme", AllTheCommandsProtocol.ClusterThemeKind, optional: true, hint: "empty: random"),
+                ParamSpec.Lookup("Notables", AllTheCommandsProtocol.ClusterNotableKind, optional: true, hint: "type, several ok") with { Multiple = true },
             ],
+            // The arguments are positional: a theme or notable only counts after a passive and socket count, so the
+            // size's defaults (the command's own: 3/4/8 passives, 0/1/2 sockets) stand in for empty ones.
+            FillDefaults = ClusterJewelDefaults,
         },
 
         // ---- Monsters & NPCs ----
@@ -409,6 +447,20 @@ public static class CommandCatalog
     /// <summary>The command names this catalog describes by hand.</summary>
     public static IReadOnlyCollection<string> DescribedNames => Meta.Keys;
 
+    /// <summary>/cluster_jewel's values (size, passives, sockets, theme, notables) with the size's default passive and
+    /// socket counts put in where a later argument needs them.</summary>
+    internal static IReadOnlyList<string> ClusterJewelDefaults(IReadOnlyList<string> values)
+    {
+        if (values.Count != 5) return values;
+        var filled = values.ToArray();
+        int size = values[0] switch { "small" => 0, "medium" => 1, _ => 2 };
+        if (filled[2].Length == 0 && (filled[3].Length > 0 || filled[4].Length > 0))
+            filled[2] = size.ToString(CultureInfo.InvariantCulture);
+        if (filled[1].Length == 0 && filled[2].Length > 0)
+            filled[1] = (size switch { 0 => 3, 1 => 4, _ => 8 }).ToString(CultureInfo.InvariantCulture);
+        return filled;
+    }
+
     /// <summary>Dresses the server's commands, sorted by category order, then title.</summary>
     public static IReadOnlyList<CommandEntry> Build(IEnumerable<CommandInfo> commands) =>
         [.. commands
@@ -440,7 +492,11 @@ public static class CommandCatalog
             meta?.Description ?? (explanation.Length > 0 ? explanation : UsageText.ShortUsage(info.Usage)),
             parameters,
             meta?.Destructive ?? false,
-            meta?.Validate);
+            meta?.Validate)
+        {
+            Warning = meta?.Warning,
+            FillDefaults = meta?.FillDefaults,
+        };
     }
 
     /// <summary>Editors for a command described nowhere here: a search box for its first argument when the server says

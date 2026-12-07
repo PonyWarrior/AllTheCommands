@@ -1,0 +1,202 @@
+using System.Collections.Concurrent;
+using DualMod.AllTheCommands.Shared;
+using LocalExile.Client.ServerBridge;
+
+namespace DualMod.AllTheCommands.Server.Foulborn;
+
+/// <summary>
+/// Server half of the Foulborn Creator tab: answers its class, base, unique, modifier and build requests. Lists are
+/// filtered and paged here; the data and the item itself come from <see cref="IFoulbornHost"/> (the live Gateway).
+/// One build per player at a time.
+/// </summary>
+public sealed class FoulbornServer : IDisposable
+{
+    private readonly ClientBridgeHost _bridge;
+    private readonly IFoulbornHost _host;
+    private readonly Action<string> _log;
+    private readonly List<IDisposable> _subscriptions = [];
+    private readonly ConcurrentDictionary<string, byte> _building = new(StringComparer.Ordinal);
+
+    public FoulbornServer(ClientBridgeHost bridge, IFoulbornHost host, Action<string>? log = null)
+    {
+        ArgumentNullException.ThrowIfNull(bridge);
+        ArgumentNullException.ThrowIfNull(host);
+        _bridge = bridge;
+        _host = host;
+        _log = log ?? (_ => { });
+    }
+
+    public void Attach()
+    {
+        string channel = AllTheCommandsProtocol.ChannelName;
+        _subscriptions.Add(_bridge.On<FbClassesRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, Classes(session.ConnectionId, request), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<FbBasesRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, Bases(session.ConnectionId, request), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<FbUniquesRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, Uniques(session.ConnectionId, request), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<FbBaseDetailRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, BaseDetail(session.ConnectionId, request), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<FbUniqueDetailRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, UniqueDetail(session.ConnectionId, request), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<FbModsRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, Mods(session.ConnectionId, request), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<FbBuildRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, await BuildAsync(session.ConnectionId, request, ct), cancellationToken: ct)));
+    }
+
+    public FbClassesResponse Classes(string connectionId, FbClassesRequest request) =>
+        Guard(() => _host.CatalogFor(connectionId, out string? error) is { } catalog
+                ? new FbClassesResponse(request.RequestId, true, null, catalog.Classes)
+                : new FbClassesResponse(request.RequestId, false, error ?? "The game data is not loaded.", []),
+            ex => new FbClassesResponse(request.RequestId, false, ex.Message, []));
+
+    public FbBasesResponse Bases(string connectionId, FbBasesRequest request) =>
+        Guard(() =>
+        {
+            if (_host.CatalogFor(connectionId, out _) is not { } catalog) return new FbBasesResponse(request.RequestId, [], 0, 0);
+            var matches = Ranked(catalog.Bases.Where(b => request.ClassId.Length == 0 || b.ClassId == request.ClassId),
+                request.Query, b => b.Name, b => b.ClassName);
+            var (page, offset) = Page(matches, request.Offset, request.Limit);
+            return new FbBasesResponse(request.RequestId, page, matches.Count, offset);
+        }, _ => new FbBasesResponse(request.RequestId, [], 0, 0));
+
+    public FbUniquesResponse Uniques(string connectionId, FbUniquesRequest request) =>
+        Guard(() =>
+        {
+            if (_host.CatalogFor(connectionId, out _) is not { } catalog) return new FbUniquesResponse(request.RequestId, [], 0, 0);
+            var matches = Ranked(catalog.Uniques.Where(u => (request.ClassId.Length == 0 || u.ClassId == request.ClassId)
+                    && (!request.FoulbornOnly || u.Mutations > 0)),
+                request.Query, u => u.Name, u => u.BaseName);
+            var (page, offset) = Page(matches, request.Offset, request.Limit);
+            return new FbUniquesResponse(request.RequestId, page, matches.Count, offset);
+        }, _ => new FbUniquesResponse(request.RequestId, [], 0, 0));
+
+    public FbBaseDetailResponse BaseDetail(string connectionId, FbBaseDetailRequest request) =>
+        Guard(() =>
+        {
+            if (_host.CatalogFor(connectionId, out string? error) is not { } catalog)
+                return new FbBaseDetailResponse(request.RequestId, null, [], 0, 0, error);
+            return catalog.BaseDetail(request.BaseId) is { } detail
+                ? new FbBaseDetailResponse(request.RequestId, detail.Base, detail.Implicits, detail.MaxPrefixes, detail.MaxSuffixes, null)
+                : new FbBaseDetailResponse(request.RequestId, null, [], 0, 0, $"No craftable base \"{request.BaseId}\".");
+        }, ex => new FbBaseDetailResponse(request.RequestId, null, [], 0, 0, ex.Message));
+
+    public FbUniqueDetailResponse UniqueDetail(string connectionId, FbUniqueDetailRequest request) =>
+        Guard(() =>
+        {
+            if (_host.CatalogFor(connectionId, out string? error) is not { } catalog)
+                return new FbUniqueDetailResponse(request.RequestId, null, null, 0, [], [], [], error);
+            return (catalog.UniqueDetail(request.Name) ?? new FbUniqueDetailResponse(0, null, null, 0, [], [], [],
+                $"The server cannot create \"{request.Name}\".")) with { RequestId = request.RequestId };
+        }, ex => new FbUniqueDetailResponse(request.RequestId, null, null, 0, [], [], [], ex.Message));
+
+    public FbModsResponse Mods(string connectionId, FbModsRequest request) =>
+        Guard(() =>
+        {
+            if (_host.CatalogFor(connectionId, out string? error) is not { } catalog)
+                return new FbModsResponse(request.RequestId, request.Pool, [], 0, 0, [], error);
+            if (catalog.Pool(request.Pool, request.BaseId, request.Unique, Math.Clamp(request.ItemLevel, 1, 100), out error) is not { } pool)
+                return new FbModsResponse(request.RequestId, request.Pool, [], 0, 0, [], error);
+            var excludedIds = (request.ExcludeIds ?? []).ToHashSet(StringComparer.Ordinal);
+            var excludedFamilies = (request.ExcludeFamilies ?? []).ToHashSet();
+            var matches = FilterMods(pool.Where(m => !excludedIds.Contains(m.Id) && !m.Families.Any(excludedFamilies.Contains)),
+                request.Query, request.Side, request.Tag);
+            var (page, offset) = Page(matches, request.Offset, request.Limit);
+            var tags = pool.SelectMany(m => m.Tags).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            return new FbModsResponse(request.RequestId, request.Pool, page, matches.Count, offset, tags, null);
+        }, ex => new FbModsResponse(request.RequestId, request.Pool, [], 0, 0, [], ex.Message));
+
+    /// <summary>Checks the spec against the game data and the rules (<see cref="FoulbornRules"/>), then builds it.</summary>
+    public async Task<FbBuildResponse> BuildAsync(string connectionId, FbBuildRequest request, CancellationToken cancellationToken)
+    {
+        FbBuildResponse Fail(string message, IReadOnlyList<string>? errors = null) =>
+            new(request.RequestId, false, false, message, errors ?? [message], null);
+
+        if (request.Spec is not { } spec) return Fail("No item was described.");
+        if (_host.CatalogFor(connectionId, out string? error) is not { } catalog) return Fail(error ?? "The game data is not loaded.");
+        RuleContext? context;
+        try { context = catalog.Context(spec, out error); }
+        catch (Exception ex) { _log($"Foulborn context failed: {ex}"); return Fail(ex.Message); }
+        if (context is null) return Fail(error ?? "Unknown item.");
+        if (FoulbornRules.Check(spec, context, out var errors) is not { } plan)
+            return Fail(errors.Count == 1 ? errors[0] : $"{errors.Count} problems: {errors[0]}", errors);
+
+        if (!_building.TryAdd(connectionId, 0)) return Fail("Another item is still being made.");
+        try
+        {
+            var outcome = await _host.BuildAsync(connectionId, plan, request.Deliver, cancellationToken);
+            return new FbBuildResponse(request.RequestId, outcome.Success, outcome.Delivered, outcome.Message,
+                outcome.Success ? [] : [outcome.Message], outcome.Preview);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log($"Foulborn build failed: {ex}");
+            return Fail($"The item could not be made: {ex.Message}");
+        }
+        finally
+        {
+            _building.TryRemove(connectionId, out _);
+        }
+    }
+
+    /// <summary>Modifiers whose id, name or wording contains the query, of one side ("prefix", "suffix") and tag.</summary>
+    public static List<FbModInfo> FilterMods(IEnumerable<FbModInfo> pool, string? query, string? side, string? tag)
+    {
+        query = (query ?? string.Empty).Trim();
+        int generation = side switch { "prefix" => 1, "suffix" => 2, _ => 0 };
+        return [.. pool.Where(m =>
+            (generation == 0 || m.Generation == generation)
+            && (string.IsNullOrEmpty(tag) || m.Tags.Contains(tag, StringComparer.Ordinal))
+            && (query.Length == 0
+                || m.Id.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || m.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || m.Source.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || m.Lines.Any(l => l.Contains(query, StringComparison.OrdinalIgnoreCase))))];
+    }
+
+    /// <summary>Best first: exact, prefix, contains in the name, then in the detail; alphabetical within each.</summary>
+    public static List<T> Ranked<T>(IEnumerable<T> items, string? query, Func<T, string> name, Func<T, string> detail)
+    {
+        query = (query ?? string.Empty).Trim();
+        return [.. items
+            .Select(item => (Item: item, Rank: Rank(name(item), detail(item), query)))
+            .Where(x => x.Rank >= 0)
+            .OrderBy(x => x.Rank)
+            .ThenBy(x => name(x.Item), StringComparer.OrdinalIgnoreCase)
+            .Select(x => x.Item)];
+    }
+
+    private static int Rank(string name, string detail, string query)
+    {
+        if (query.Length == 0) return 3;
+        if (name.Equals(query, StringComparison.OrdinalIgnoreCase)) return 0;
+        if (name.StartsWith(query, StringComparison.OrdinalIgnoreCase)) return 1;
+        if (name.Contains(query, StringComparison.OrdinalIgnoreCase)) return 2;
+        return detail.Contains(query, StringComparison.OrdinalIgnoreCase) ? 3 : -1;
+    }
+
+    public static (IReadOnlyList<T> Page, int Offset) Page<T>(IReadOnlyList<T> items, int offset, int limit)
+    {
+        limit = Math.Clamp(limit, 1, FoulbornProtocol.MaxPageSize);
+        offset = Math.Clamp(offset, 0, Math.Max(0, items.Count - 1));
+        return ([.. items.Skip(offset).Take(limit)], offset);
+    }
+
+    private T Guard<T>(Func<T> answer, Func<Exception, T> failed)
+    {
+        try { return answer(); }
+        catch (Exception ex)
+        {
+            _log($"Foulborn request failed: {ex}");
+            return failed(ex);
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (IDisposable subscription in _subscriptions)
+            subscription.Dispose();
+        _subscriptions.Clear();
+    }
+}

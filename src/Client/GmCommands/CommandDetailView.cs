@@ -15,24 +15,58 @@ public sealed class CommandDetailView : IDisposable
 {
     public const int SlotCount = 5;
     private const int DescriptionLines = 3;
-    private const int DescriptionWidth = 74;
+    private const int WarningLines = 5;
+    // Widths of the labels in GmCommandsTab.ui, in .ui units: every text set at runtime is fitted to them (TextFit).
+    private const float TextWidth = 920f;
+    private const float ParamLabelWidth = 200f;
+    private const float ParamHintWidth = 240f;
+    public const float ParamInputWidth = 440f;
+    private const float SuggestionsWidth = 454f;
+    private const float SuggestionsHeight = 10 * Theme.RowHeight;
+    private const float SuggestionsCaptionWidth = 460f;
+    private const float SuggestionsSourceWidth = 462f;
+    private const float ResultWidth = 660f;
+    private static readonly int DescriptionWidth = TextFit.Chars(TextWidth, TextFit.Normal);
+    private static readonly int WarningWidth = TextFit.Chars(ParamInputWidth, TextFit.Small);
     private const float ConfirmWindow = 4f;
     private const float LookupDelay = 0.3f;
+    // The unique roll editor (unique and radius jewels): one row per modifier, up to two editable values each.
+    private const int RollRows = 10;
+    private const int RollValuesPerRow = 2;
+    private const float RollLabelWidth = 290f;
+    // With one box (at the right edge) the text may run up to it: roll_label is this wide in GmCommandsTab.ui.
+    private const float RollOneBoxLabelWidth = 364f;
+    private const float RollFullWidth = 440f;
+    private const float RollsDelay = 0.4f;
 
     private readonly IClientContext _context;
     private readonly CommandClient _client;
     private readonly MainWindow _main;
     private readonly ILabel _category, _title, _usage, _paramsCaption, _result, _executeLabel, _suggestionsCaption;
     private readonly ILabel[] _description = new ILabel[DescriptionLines];
+    private readonly ILabel[] _warning = new ILabel[WarningLines];
     private readonly ParamSlot[] _slots = new ParamSlot[SlotCount];
     private readonly IButton _execute;
     private readonly IUiControl _suggestionsPanel;
+    private readonly ITextBox _suggestionsSearch;
+    private readonly IUiControl _sourceHost;
+    private readonly IComboBox _source;
+    private readonly List<int> _sourceSlots = [];
+    private bool _sourceSyncing;
+    private string _searchSeen = string.Empty;
     private readonly ScrollingList _suggestions;
     private readonly List<IDisposable> _tooltips = [];
     private IDisposable? _resultTooltip;
+    private readonly string?[] _hintText = new string?[SlotCount];
+    private readonly ILabel _rollsCaption;
+    private readonly RollRow[] _rollRows = new RollRow[RollRows];
+    private RollsResponse? _rolls;
+    private string _rollsSeen = string.Empty;
+    private float _rollsDelay = -1f;
 
     private CommandEntry? _entry;
     private IReadOnlyList<ValueOption> _suggestionValues = [];
+    private readonly HashSet<string> _picked = new(StringComparer.OrdinalIgnoreCase);
     private int _lookupSlot = -1;
     private float _lookupDelay = -1f;
     private float _confirmRemaining;
@@ -53,8 +87,17 @@ public sealed class CommandDetailView : IDisposable
         _executeLabel = root.Require<ILabel>("execute_label");
         _suggestionsCaption = root.Require<ILabel>("suggestions_caption");
         _suggestionsPanel = root.Require<IUiControl>("suggestions_panel");
+        _suggestionsSearch = root.Require<ITextBox>("suggestions_search");
+        _suggestionsSearch.MaxLength = 64;
+        _sourceHost = root.Require<IUiControl>("suggestions_source_host");
+        _source = context.Game.Ui.CreateComboBox(_sourceHost, "suggestions_source");
+        _source.SetPosition(0f, 0f);
+        _source.SetSize(SuggestionsSourceWidth, 32f);
+        _source.SelectionChanged += OnSourceChanged;
         for (int i = 0; i < DescriptionLines; i++)
             _description[i] = root.Require<ILabel>($"desc_line_{i}");
+        for (int i = 0; i < WarningLines; i++)
+            _warning[i] = root.Require<ILabel>($"warning_line_{i}");
 
         for (int i = 0; i < SlotCount; i++)
         {
@@ -62,7 +105,7 @@ public sealed class CommandDetailView : IDisposable
             IUiControl choiceHost = root.Require<IUiControl>($"param_choice_host_{i}");
             IComboBox combo = context.Game.Ui.CreateComboBox(choiceHost, $"param_choice_{i}");
             combo.SetPosition(0f, 0f);
-            combo.SetSize(390f, 32f);
+            combo.SetSize(ParamInputWidth, 32f);
             _slots[i] = new ParamSlot(
                 root.Require<IUiControl>($"param_row_{i}"),
                 root.Require<ILabel>($"param_label_{i}"),
@@ -70,18 +113,39 @@ public sealed class CommandDetailView : IDisposable
                 root.Require<ITextBox>($"param_input_{i}"),
                 choiceHost,
                 combo);
-            _slots[i].Input.TextChanged += text => OnInputChanged(index, text);
+            _slots[i].Input.MaxLength = 200; // set here: the 3.29 .ui parser rejects max_length on a TextBox
+            // A hint cut to fit shows in full on hover.
+            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_slots[i].Hint, () => _hintText[index] is { Length: > 0 } hint
+                ? TooltipContent.FromLines(_slots[index].Label.Text, [new TooltipLine(hint, Theme.TextMuted)], titleColor: Theme.Gold)
+                : null));
             _slots[i].Input.Submitted += _ => OnExecuteClicked();
             combo.SelectionChanged += _ => Disarm();
         }
 
+        _rollsCaption = root.Require<ILabel>("rolls_caption");
+        for (int i = 0; i < RollRows; i++)
+        {
+            int index = i;
+            var boxes = new ITextBox[RollValuesPerRow];
+            for (int v = 0; v < RollValuesPerRow; v++)
+            {
+                boxes[v] = root.Require<ITextBox>($"roll_value_{i}_{v}");
+                boxes[v].MaxLength = 8;
+            }
+            _rollRows[i] = new RollRow(root.Require<IUiControl>($"roll_row_{i}"), root.Require<ILabel>($"roll_label_{i}"),
+                root.Require<ILabel>($"roll_full_{i}"), boxes);
+            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Label, () => RollTooltip(index)));
+            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Full, () => RollTooltip(index)));
+        }
+
         IUiControl suggestionsHost = root.Require<IUiControl>("suggestions_host");
-        _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", 252f, 272f);
+        _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", SuggestionsWidth, SuggestionsHeight, small: true);
         _suggestions.RowSelected += OnSuggestionSelected;
 
         _execute.Clicked += OnExecuteClicked;
         _client.ValuesReceived += OnValuesReceived;
         _client.ExecuteCompleted += OnExecuteCompleted;
+        _client.RollsReceived += OnRollsReceived;
 
         ShowEntry(null);
     }
@@ -89,9 +153,13 @@ public sealed class CommandDetailView : IDisposable
     public void ShowEntry(CommandEntry? entry)
     {
         _entry = entry;
+        _picked.Clear();
         Disarm();
         HideSuggestions();
         SetResult(string.Empty, Theme.TextMuted, []);
+        ClearRolls();
+        _rollsSeen = string.Empty;
+        _rollsDelay = -1f;
 
         if (entry is null)
         {
@@ -100,15 +168,17 @@ public sealed class CommandDetailView : IDisposable
             _usage.Text = string.Empty;
             SetDescription("Pick a command on the left. Hover one to read what it does.");
             _paramsCaption.Text = string.Empty;
+            SetWarning(null);
             foreach (ParamSlot slot in _slots) slot.Row.Visible = false;
             _execute.Visible = false;
             return;
         }
 
-        _category.Text = entry.Category.ToUpperInvariant();
-        _title.Text = entry.Title;
-        _usage.Text = entry.ShortUsage;
+        _category.Text = TextFit.Fit(entry.Category.ToUpperInvariant(), TextWidth, TextFit.SmallCaps);
+        _title.Text = TextFit.Fit(entry.Title, TextWidth, 24f);
+        _usage.Text = TextFit.Fit(entry.ShortUsage, TextWidth, TextFit.Small);
         SetDescription(entry.Description);
+        SetWarning(entry.Warning);
         _paramsCaption.Text = entry.Params.Count == 0 ? "No parameters needed" : "Parameters";
         _execute.Visible = true;
         UpdateExecuteState();
@@ -124,8 +194,9 @@ public sealed class CommandDetailView : IDisposable
 
             ParamSpec spec = entry.Params[i];
             slot.Row.Visible = true;
-            slot.Label.Text = spec.Label;
-            slot.Hint.Text = spec.Hint ?? string.Empty;
+            slot.Label.Text = TextFit.Fit(spec.Label, ParamLabelWidth, TextFit.SmallCaps);
+            _hintText[i] = spec.Hint;
+            slot.Hint.Text = TextFit.Fit(spec.Hint, ParamHintWidth, TextFit.Small);
 
             bool isChoice = spec.Kind == ParamKind.Choice;
             slot.Input.Visible = !isChoice;
@@ -146,6 +217,21 @@ public sealed class CommandDetailView : IDisposable
         if (entry.Params.Count > SlotCount)
             _context.Logger.Warn($"/{entry.Name} has {entry.Params.Count} parameters; only {SlotCount} are shown.");
 
+        // With more than one lookup parameter (a cluster jewel's theme and notables) a switch picks whose list is shown.
+        _sourceSyncing = true;
+        try
+        {
+            _source.ClearItems();
+            _sourceSlots.Clear();
+            for (int i = 0; i < entry.Params.Count && i < SlotCount; i++)
+            {
+                if (entry.Params[i].LookupKind is null) continue;
+                _sourceSlots.Add(i);
+                _source.AddItem($"Search {entry.Params[i].Label}");
+            }
+        }
+        finally { _sourceSyncing = false; }
+
         // A lookup parameter shows its catalog's first values straight away.
         int lookup = FirstLookupSlot(entry);
         if (lookup >= 0)
@@ -154,6 +240,50 @@ public sealed class CommandDetailView : IDisposable
 
     public void OnFrame(float deltaSeconds)
     {
+        _suggestions.OnFrame();
+        // TextChanged never fires for typed text on 3.29 (see TextBoxText), so the visible boxes are polled.
+        if (_entry is { } shown)
+        {
+            for (int i = 0; i < shown.Params.Count && i < SlotCount; i++)
+            {
+                if (shown.Params[i].Kind == ParamKind.Choice) continue;
+                string now = _slots[i].CurrentText();
+                if (now == _slots[i].LastText) continue;
+                _slots[i].LastText = now;
+                OnInputChanged(i);
+            }
+        }
+        // The roll editor follows the jewel's name, typed or picked from the suggestions.
+        if (_entry is { } rollsEntry && HasRolls(rollsEntry))
+        {
+            string jewel = _slots[0].CurrentText().Trim();
+            if (!string.Equals(jewel, _rollsSeen, StringComparison.Ordinal))
+            {
+                _rollsSeen = jewel;
+                ClearRolls();
+                _rollsDelay = jewel.Length > 0 ? RollsDelay : -1f;
+            }
+            if (_rollsDelay >= 0f)
+            {
+                _rollsDelay -= deltaSeconds;
+                if (_rollsDelay < 0f)
+                {
+                    _rollsCaption.Text = TextFit.Fit($"Reading the rolls of {jewel}...", RollFullWidth, TextFit.SmallCaps);
+                    _rollsCaption.ForegroundColor = Theme.TextMuted;
+                    _rollsCaption.Visible = true;
+                    _client.RequestRolls(jewel);
+                }
+            }
+        }
+        if (_lookupSlot >= 0)
+        {
+            string search = TextBoxText.Read(_suggestionsSearch);
+            if (search != _searchSeen)
+            {
+                _searchSeen = search;
+                _lookupDelay = LookupDelay;
+            }
+        }
         if (_armed)
         {
             _confirmRemaining -= deltaSeconds;
@@ -166,14 +296,19 @@ public sealed class CommandDetailView : IDisposable
             if (_lookupDelay < 0f && _entry is { } entry && _lookupSlot >= 0 && _lookupSlot < entry.Params.Count
                 && entry.Params[_lookupSlot].LookupKind is { } kind)
             {
-                _client.RequestValues(kind, _slots[_lookupSlot].Input.Text);
+                // The search box above the list wins; empty, the parameter's own text is the query.
+                string search = _searchSeen.Trim();
+                ParamSpec spec = entry.Params[_lookupSlot];
+                string query = search.Length > 0 ? search : LookupQuery(spec, _slots[_lookupSlot].CurrentText()).Trim();
+                if (query.Length == 0 && spec.ScopeFrom is int scope && scope >= 0 && scope < SlotCount)
+                    query = _slots[scope].CurrentText().Trim();
+                _client.RequestValues(kind, query);
             }
         }
     }
 
-    private void OnInputChanged(int index, string text)
+    private void OnInputChanged(int index)
     {
-        if (_slots[index].Suppress) return;
         Disarm();
         if (_entry is { } entry && index < entry.Params.Count && entry.Params[index].Kind == ParamKind.Lookup)
             BeginLookup(index, immediately: false);
@@ -183,11 +318,33 @@ public sealed class CommandDetailView : IDisposable
     private void BeginLookup(int index, bool immediately)
     {
         if (_entry is not { } entry || entry.Params[index].LookupKind is null) return;
+        if (index != _lookupSlot) ClearSearch();
         _lookupSlot = index;
         _lookupDelay = immediately ? 0f : LookupDelay;
-        _suggestionsCaption.Text = $"Suggestions - {entry.Params[index].Label}";
+        _suggestionsCaption.Text = TextFit.Fit($"Suggestions - {entry.Params[index].Label}", SuggestionsCaptionWidth, TextFit.SmallCaps);
         _suggestionsCaption.Visible = true;
         _suggestionsPanel.Visible = true;
+        _suggestionsSearch.Visible = true;
+        _sourceHost.Visible = _sourceSlots.Count > 1;
+        int source = _sourceSlots.IndexOf(index);
+        if (source >= 0 && _source.SelectedIndex != source)
+        {
+            _sourceSyncing = true;
+            try { _source.SelectedIndex = source; }
+            finally { _sourceSyncing = false; }
+        }
+    }
+
+    private void OnSourceChanged(int index)
+    {
+        if (_sourceSyncing || index < 0 || index >= _sourceSlots.Count) return;
+        BeginLookup(_sourceSlots[index], immediately: true);
+    }
+
+    private void ClearSearch()
+    {
+        TextBoxText.Write(_suggestionsSearch, string.Empty);
+        _searchSeen = string.Empty;
     }
 
     private void OnValuesReceived(ValuesResponse response)
@@ -199,7 +356,7 @@ public sealed class CommandDetailView : IDisposable
         _suggestionValues = response.Values;
         var rows = response.Values
             .Select(v => new ListRow(
-                v.Detail.Length > 0 ? $"{v.Value}   {v.Detail}" : v.Value,
+                SuggestionText(v, response.Kind),
                 Theme.Text,
                 Tooltip: () => TooltipContent.FromLines(v.Value,
                     v.Detail.Length > 0 ? [new TooltipLine(v.Detail, Theme.TextMuted)] : [],
@@ -208,15 +365,26 @@ public sealed class CommandDetailView : IDisposable
         if (rows.Count == 0)
             rows.Add(new ListRow(response.Query.Length > 0 ? $"Nothing matches \"{response.Query}\"" : "No values", Theme.TextFaint, Selectable: false));
         _suggestions.SetRows(rows);
-        _suggestionsCaption.Text = response.TotalMatches > response.Values.Count
-            ? $"Suggestions - {response.Values.Count} of {response.TotalMatches}"
-            : $"Suggestions - {response.TotalMatches}";
+        _suggestionsCaption.Text = TextFit.Fit(response.TotalMatches > response.Values.Count
+            ? $"Matches {response.Values.Count}/{response.TotalMatches}"
+            : $"Matches {response.TotalMatches}", SuggestionsCaptionWidth, TextFit.SmallCaps);
     }
 
     private void OnSuggestionSelected(int index)
     {
         if (_lookupSlot < 0 || index < 0 || index >= _suggestionValues.Count) return;
-        _slots[_lookupSlot].SetTextSilently(_suggestionValues[index].Value);
+        string picked = _suggestionValues[index].Value;
+        if (_entry is { } entry && _lookupSlot < entry.Params.Count && entry.Params[_lookupSlot].Multiple)
+        {
+            // Replace the word being typed (the search), keep the values picked before it.
+            List<string> words = [.. _slots[_lookupSlot].CurrentText().Split(' ', StringSplitOptions.RemoveEmptyEntries)];
+            // A query typed in the parameter itself is its last word: the pick replaces it.
+            if (_searchSeen.Trim().Length == 0 && words.Count > 0 && !_picked.Contains(words[^1])) words.RemoveAt(words.Count - 1);
+            if (!words.Contains(picked, StringComparer.OrdinalIgnoreCase)) words.Add(picked);
+            _picked.Add(picked);
+            picked = string.Join(' ', words) + " ";
+        }
+        _slots[_lookupSlot].SetTextSilently(picked);
         Disarm();
     }
 
@@ -227,6 +395,9 @@ public sealed class CommandDetailView : IDisposable
         _suggestionValues = [];
         _suggestionsCaption.Visible = false;
         _suggestionsPanel.Visible = false;
+        _suggestionsSearch.Visible = false;
+        _sourceHost.Visible = false;
+        ClearSearch();
     }
 
     private void OnExecuteClicked()
@@ -244,7 +415,7 @@ public sealed class CommandDetailView : IDisposable
             }
             else
             {
-                values.Add(_slots[i].Input.Text);
+                values.Add(_slots[i].CurrentText());
             }
         }
 
@@ -263,11 +434,32 @@ public sealed class CommandDetailView : IDisposable
             _confirmRemaining = ConfirmWindow;
             _executeLabel.Text = "Click to confirm";
             _executeLabel.ForegroundColor = Theme.Warning;
-            SetResult($"{line} changes things that cannot be undone. Click again to run it.", Theme.Warning, []);
+            SetResult(entry.Warning is null
+                ? $"{line} changes things that cannot be undone. Click again to run it."
+                : "Read the note on the left, then click again to run it.", Theme.Warning, []);
             return;
         }
 
         Disarm();
+        if (CurrentRolls(entry) is { } rolls)
+        {
+            var (chosen, rollError) = ChosenRolls(rolls);
+            if (chosen is null)
+            {
+                SetResult(rollError ?? "A roll is not valid.", Theme.Warning, []);
+                return;
+            }
+            if (!_client.BuildRolls(entry.Name, rolls.Unique, chosen))
+            {
+                SetResult("Another command is still running.", Theme.Warning, []);
+                return;
+            }
+            SetResult($"Making {rolls.Unique} with the chosen rolls", Theme.TextMuted, []);
+            _main.SetStatus($"Making {rolls.Unique}");
+            UpdateExecuteState();
+            return;
+        }
+
         if (!_client.Execute(entry.Name, arguments))
         {
             SetResult("Another command is still running.", Theme.Warning, []);
@@ -310,6 +502,32 @@ public sealed class CommandDetailView : IDisposable
         UpdateExecuteState();
     }
 
+    /// <summary>What a suggestion row shows: a readable name rather than a long metadata path (the row's tooltip
+    /// carries both, and picking the row still inserts the exact value).</summary>
+    /// <summary>What a lookup searches for: the whole text, or for a <see cref="ParamSpec.Multiple"/> one the word
+    /// being typed (nothing when the text ends with a space, so the list shows everything again).</summary>
+    private static string LookupQuery(ParamSpec spec, string text)
+    {
+        if (!spec.Multiple) return text;
+        if (text.Length == 0 || text.EndsWith(' ')) return string.Empty;
+        int space = text.LastIndexOf(' ');
+        return space < 0 ? text : text[(space + 1)..];
+    }
+
+    private static string SuggestionText(ValueOption option, string kind)
+    {
+        // Cluster themes and notables are sent as tokens (fire_damage, AfflictionNotable...): the row shows the name.
+        // A theme's detail is "Fire Damage (large, medium)", a timeless jewel's "Lethal Pride (Karui, seed ...)": the row
+        // shows the name, the tooltip the rest too.
+        if (option.Detail.Length > 0 && (kind == AllTheCommandsProtocol.ClusterThemeKind || kind == AllTheCommandsProtocol.TimelessKind))
+            return option.Detail.IndexOf(" (", StringComparison.Ordinal) is int paren and > 0 ? option.Detail[..paren] : option.Detail;
+        if (option.Detail.Length > 0 && kind == AllTheCommandsProtocol.ClusterNotableKind)
+            return option.Detail;
+        if (!option.Value.Contains('/')) return option.Value;
+        if (option.Detail.Length > 0) return option.Detail;
+        return option.Value[(option.Value.LastIndexOf('/') + 1)..];
+    }
+
     private void SetDescription(string text)
     {
         IReadOnlyList<string> lines = UsageText.Wrap(text, DescriptionWidth, DescriptionLines);
@@ -317,9 +535,16 @@ public sealed class CommandDetailView : IDisposable
             _description[i].Text = i < lines.Count ? lines[i] : string.Empty;
     }
 
+    private void SetWarning(string? text)
+    {
+        IReadOnlyList<string> lines = text is null ? [] : UsageText.Wrap(text, WarningWidth, WarningLines);
+        for (int i = 0; i < WarningLines; i++)
+            _warning[i].Text = i < lines.Count ? lines[i] : string.Empty;
+    }
+
     private void SetResult(string message, string colour, IReadOnlyList<string> replies)
     {
-        IReadOnlyList<string> shown = UsageText.Wrap(message, 60, 1);
+        IReadOnlyList<string> shown = UsageText.Wrap(message, TextFit.Chars(ResultWidth, TextFit.Small), 1);
         _result.Text = shown.Count > 0 ? shown[0] : string.Empty;
         _result.ForegroundColor = colour;
 
@@ -335,6 +560,128 @@ public sealed class CommandDetailView : IDisposable
         }
     }
 
+    /// <summary>Unique and radius jewels: their first parameter names a unique whose rolls can be chosen.</summary>
+    private static bool HasRolls(CommandEntry entry) =>
+        entry.Params.Count > 0 && entry.Params[0].LookupKind is AllTheCommandsProtocol.UniqueJewelKind or AllTheCommandsProtocol.RadiusJewelKind;
+
+    /// <summary>The rolls shown, when they belong to the jewel named now.</summary>
+    private RollsResponse? CurrentRolls(CommandEntry entry) =>
+        HasRolls(entry) && _rolls is { Found: true } rolls
+        && string.Equals(rolls.Unique, _slots[0].CurrentText().Trim(), StringComparison.OrdinalIgnoreCase)
+            ? rolls
+            : null;
+
+    /// <summary>A value a player can choose: its range has more than one value.</summary>
+    private static List<int> Editable(RollMod mod)
+    {
+        var editable = new List<int>();
+        for (int v = 0; v < mod.Values.Count && editable.Count < RollValuesPerRow; v++)
+            if (mod.Values[v].Min != mod.Values[v].Max) editable.Add(v);
+        return editable;
+    }
+
+    private void OnRollsReceived(RollsResponse response)
+    {
+        if (_entry is not { } entry || !HasRolls(entry)
+            || !string.Equals(response.Unique, _rollsSeen, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        ClearRolls();
+        _rollsCaption.Visible = true;
+        if (!response.Found)
+        {
+            _rollsCaption.Text = TextFit.Fit($"No roll editor: {response.Error}", RollFullWidth, TextFit.SmallCaps);
+            _rollsCaption.ForegroundColor = Theme.Warning;
+            return;
+        }
+
+        _rolls = response;
+        int editable = response.Mods.Count(m => Editable(m).Count > 0);
+        string more = response.Mods.Count > RollRows ? $", {response.Mods.Count - RollRows} more at max" : string.Empty;
+        _rollsCaption.Text = TextFit.Fit(editable == 0
+            ? "Rolls - all fixed"
+            : $"Rolls - empty box = max{more}", RollFullWidth, TextFit.SmallCaps);
+        _rollsCaption.ForegroundColor = "rgb(150, 92, 70)";
+
+        for (int i = 0; i < RollRows && i < response.Mods.Count; i++)
+        {
+            RollMod mod = response.Mods[i];
+            RollRow row = _rollRows[i];
+            List<int> values = Editable(mod);
+            row.Row.Visible = true;
+            // A modifier with nothing to choose uses the full-width label; the others leave room for their boxes.
+            string text = string.Join(" / ", mod.Lines);
+            ILabel shownLabel = values.Count > 0 ? row.Label : row.Full;
+            row.Label.Visible = values.Count > 0;
+            row.Full.Visible = values.Count == 0;
+            shownLabel.Text = TextFit.Fit(text, (values.Count switch { 0 => RollFullWidth, 1 => RollOneBoxLabelWidth, _ => RollLabelWidth }) - 24f, TextFit.Small); // a margin: a line too long wraps onto the next row
+            shownLabel.ForegroundColor = values.Count == 0 ? Theme.TextMuted : mod.Section == "implicit" ? Theme.TextMuted : Theme.Text;
+            for (int v = 0; v < RollValuesPerRow; v++)
+            {
+                // With one value the box sits at the right edge, under the second column.
+                int slot = values.Count == 1 ? RollValuesPerRow - 1 : v;
+                bool shown = values.Count == 1 ? v == RollValuesPerRow - 1 : v < values.Count;
+                row.Boxes[v].Visible = shown;
+                if (!shown) continue;
+                int valueIndex = values[values.Count == 1 ? 0 : v];
+                row.ValueIndex[slot] = valueIndex;
+                TextBoxText.Write(row.Boxes[v], mod.Values[valueIndex].Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+    }
+
+    /// <summary>One list of values per modifier, in the server's order: the typed ones, the rest at their start value.</summary>
+    private (IReadOnlyList<IReadOnlyList<int>>? Values, string? Error) ChosenRolls(RollsResponse rolls)
+    {
+        var result = new List<IReadOnlyList<int>>(rolls.Mods.Count);
+        for (int m = 0; m < rolls.Mods.Count; m++)
+        {
+            RollMod mod = rolls.Mods[m];
+            int[] values = [.. mod.Values.Select(v => v.Value)];
+            if (m < RollRows)
+            {
+                RollRow row = _rollRows[m];
+                for (int v = 0; v < RollValuesPerRow; v++)
+                {
+                    int index = row.ValueIndex[v];
+                    if (index < 0 || !row.Boxes[v].Visible) continue;
+                    string text = TextBoxText.Read(row.Boxes[v]).Trim();
+                    if (text.Length == 0) continue;
+                    if (!int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int typed))
+                        return (null, $"\"{text}\" is not a whole number ({TextFit.Fit(mod.Lines.FirstOrDefault(), 40)}).");
+                    RollValue range = mod.Values[index];
+                    int low = Math.Min(range.Min, range.Max), high = Math.Max(range.Min, range.Max);
+                    if (typed < low || typed > high)
+                        return (null, $"{typed} is outside {low}-{high} ({TextFit.Fit(mod.Lines.FirstOrDefault(), 40)}).");
+                    values[index] = typed;
+                }
+            }
+            result.Add(values);
+        }
+        return (result, null);
+    }
+
+    private TooltipContent? RollTooltip(int index)
+    {
+        if (_rolls is not { Found: true } rolls || index >= rolls.Mods.Count) return null;
+        RollMod mod = rolls.Mods[index];
+        var lines = mod.Lines.Select(l => new TooltipLine(l, Theme.Text)).ToList();
+        foreach (RollValue value in mod.Values)
+            lines.Add(new TooltipLine($"{value.Stat}: {value.Min} to {value.Max}", Theme.TextMuted));
+        return TooltipContent.FromLines(mod.Section == "implicit" ? "Implicit modifier" : "Explicit modifier", lines, titleColor: Theme.Gold);
+    }
+
+    private void ClearRolls()
+    {
+        _rolls = null;
+        _rollsCaption.Visible = false;
+        foreach (RollRow row in _rollRows)
+        {
+            row.Row.Visible = false;
+            Array.Fill(row.ValueIndex, -1);
+        }
+    }
+
     private static int FirstLookupSlot(CommandEntry entry)
     {
         for (int i = 0; i < entry.Params.Count && i < SlotCount; i++)
@@ -346,11 +693,24 @@ public sealed class CommandDetailView : IDisposable
     {
         _client.ValuesReceived -= OnValuesReceived;
         _client.ExecuteCompleted -= OnExecuteCompleted;
+        _client.RollsReceived -= OnRollsReceived;
         _execute.Clicked -= OnExecuteClicked;
+        _source.SelectionChanged -= OnSourceChanged;
         _suggestions.Dispose();
         _resultTooltip?.Dispose();
         foreach (IDisposable tooltip in _tooltips) tooltip.Dispose();
         _tooltips.Clear();
+    }
+
+    private sealed class RollRow(IUiControl row, ILabel label, ILabel full, ITextBox[] boxes)
+    {
+        public IUiControl Row { get; } = row;
+        public ILabel Label { get; } = label;
+        public ILabel Full { get; } = full;
+        /// <summary>The value boxes, left to right.</summary>
+        public ITextBox[] Boxes { get; } = boxes;
+        /// <summary>Which of the modifier's values each box edits, or -1.</summary>
+        public int[] ValueIndex { get; } = [.. Enumerable.Repeat(-1, RollValuesPerRow)];
     }
 
     private sealed class ParamSlot(IUiControl row, ILabel label, ILabel hint, ITextBox input, IUiControl choiceHost, IComboBox combo)
@@ -361,13 +721,15 @@ public sealed class CommandDetailView : IDisposable
         public ITextBox Input { get; } = input;
         public IUiControl ChoiceHost { get; } = choiceHost;
         public IComboBox Combo { get; } = combo;
-        public bool Suppress { get; private set; }
+        /// <summary>The text seen on the last frame; a difference means the player typed.</summary>
+        public string LastText { get; set; } = string.Empty;
 
         public void SetTextSilently(string text)
         {
-            Suppress = true;
-            try { Input.Text = text; }
-            finally { Suppress = false; }
+            TextBoxText.Write(Input, text);
+            LastText = text;
         }
+
+        public string CurrentText() => TextBoxText.Read(Input);
     }
 }

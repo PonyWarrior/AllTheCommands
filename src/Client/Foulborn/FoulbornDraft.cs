@@ -1,0 +1,284 @@
+using DualMod.AllTheCommands.Shared;
+
+namespace DualMod.AllTheCommands.Client.Foulborn;
+
+/// <summary>One modifier of the item being composed.</summary>
+/// <param name="Info">The modifier's game data as the server sent it (id, ranges, wording).</param>
+/// <param name="Original">For a mutation: the unique's modifier it replaces (to restore it).</param>
+public sealed class DraftMod(FbModInfo info, string role, int slot, int[] values, FbModInfo? original = null)
+{
+    public FbModInfo Info { get; set; } = info;
+    public string Role { get; set; } = role;
+    public int Slot { get; } = slot;
+    public int[] Values { get; set; } = values;
+    public FbModInfo? Original { get; set; } = original;
+    public bool Fractured { get; set; }
+    public bool Empowered { get; set; }
+
+    /// <summary>Added by the player (can be removed), as opposed to a slot of the unique or base.</summary>
+    public bool Added => Role is FoulbornRole.UniqueImplicit or FoulbornRole.Affix;
+
+    public bool IsImplicit => Role is FoulbornRole.OwnImplicit or FoulbornRole.UniqueImplicit;
+
+    public FbModChoice ToChoice() => new(Info.Id, Role, [.. Values], Slot, Fractured, Empowered);
+}
+
+/// <summary>
+/// The item the player is composing: where it starts (a unique or a base), its level, quality, rarity and modifiers.
+/// Pure state and the rules the window checks before the server does (the server checks everything again, so these are
+/// conveniences, not the authority).
+/// </summary>
+public sealed class FoulbornDraft
+{
+    public string Mode { get; private set; } = FoulbornMode.Unique;
+    public FbUniqueInfo? Unique { get; private set; }
+    public FbBaseInfo? Base { get; private set; }
+    public int UniqueMutations { get; private set; }
+    public int MaxPrefixes { get; private set; } = 3;
+    public int MaxSuffixes { get; private set; } = 3;
+    public string Rarity { get; set; } = "rare";
+    public int ItemLevel { get; set; } = 86;
+    public int Quality { get; set; }
+    public bool Corrupted { get; set; }
+    public List<DraftMod> Mods { get; } = [];
+
+    public bool HasItem => Mode == FoulbornMode.Unique ? Unique is not null : Base is not null;
+
+    public bool IsFoulborn => Mods.Any(m => m.Role == FoulbornRole.Mutated);
+
+    /// <summary>Clears the item and switches mode.</summary>
+    public void Reset(string mode)
+    {
+        Mode = mode;
+        Unique = null;
+        Base = null;
+        UniqueMutations = 0;
+        Mods.Clear();
+        Quality = 0;
+        Corrupted = false;
+        Rarity = "rare";
+        ItemLevel = 86;
+    }
+
+    /// <summary>Starts from a unique as the server creates it: its implicits and explicits in their slots.</summary>
+    public void StartUnique(FbUniqueDetailResponse detail, Random random)
+    {
+        Reset(FoulbornMode.Unique);
+        Unique = detail.Unique;
+        Base = detail.Base;
+        UniqueMutations = detail.Mutations.Count;
+        ItemLevel = Math.Clamp(detail.ItemLevel, 1, 100);
+        for (int i = 0; i < detail.Implicits.Count; i++)
+            Mods.Add(new DraftMod(detail.Implicits[i], FoulbornRole.OwnImplicit, i, Roll(detail.Implicits[i], RollKind.Random, random)));
+        for (int i = 0; i < detail.Explicits.Count; i++)
+            Mods.Add(new DraftMod(detail.Explicits[i], FoulbornRole.Original, i, Roll(detail.Explicits[i], RollKind.Random, random)));
+    }
+
+    /// <summary>Starts from a base: its own implicits, no affixes yet.</summary>
+    public void StartBase(FbBaseDetailResponse detail, Random random, int itemLevel)
+    {
+        Reset(FoulbornMode.Base);
+        Base = detail.Base;
+        MaxPrefixes = detail.MaxPrefixes;
+        MaxSuffixes = detail.MaxSuffixes;
+        ItemLevel = Math.Clamp(itemLevel, 1, 100);
+        for (int i = 0; i < detail.Implicits.Count; i++)
+            Mods.Add(new DraftMod(detail.Implicits[i], FoulbornRole.OwnImplicit, i, Roll(detail.Implicits[i], RollKind.Random, random)));
+    }
+
+    public enum RollKind { Min, Max, Random }
+
+    /// <summary>One value per stat: the bottom, the top or a random value of each range.</summary>
+    public static int[] Roll(FbModInfo info, RollKind kind, Random random) =>
+        [.. info.Stats.Select(s => kind switch
+        {
+            RollKind.Min => s.Min,
+            RollKind.Max => s.Max,
+            _ => s.Min >= s.Max ? s.Max : random.Next(s.Min, s.Max + 1),
+        })];
+
+    /// <summary>Why a modifier cannot be added, or null when it can. <paramref name="replaceSlot"/>: the unique slot a
+    /// mutation would replace.</summary>
+    public string? CanAdd(FbModInfo info, string pool, DraftMod? selected)
+    {
+        if (!HasItem) return "Choose an item first.";
+        if (Mods.Any(m => m.Info.Id == info.Id)) return "That modifier is already on the item.";
+        var clash = Mods.FirstOrDefault(m => m.Info.Families.Intersect(info.Families).Any()
+            && !(pool == FoulbornPool.Mutated && ReferenceEquals(m, selected)));
+        if (clash is not null && pool != FoulbornPool.Mutated) return $"Same modifier family as \"{First(clash.Info)}\".";
+        switch (pool)
+        {
+            case FoulbornPool.Mutated:
+                if (Mode != FoulbornMode.Unique) return "Only a unique has Foulborn modifiers.";
+                if (selected is not { Role: FoulbornRole.Original or FoulbornRole.Mutated })
+                    return "Select one of the unique's own modifiers: the Foulborn modifier replaces it.";
+                return null;
+            case FoulbornPool.UniqueImplicit:
+                return Mods.Count(m => m.Role == FoulbornRole.UniqueImplicit) >= FoulbornProtocol.MaxUniqueImplicits
+                    ? $"At most {FoulbornProtocol.MaxUniqueImplicits} unique implicits." : null;
+            case FoulbornPool.Affix:
+                if (Mode == FoulbornMode.Unique)
+                    return Mods.Any(m => m.Role == FoulbornRole.Affix) ? "A unique can get one extra (fractured) affix." : null;
+                if (Rarity == "normal") return "A normal item has no affixes: make it magic or rare.";
+                int limit = info.Generation == 1 ? (Rarity == "magic" ? 1 : MaxPrefixes) : (Rarity == "magic" ? 1 : MaxSuffixes);
+                int onSide = Mods.Count(m => m.Role == FoulbornRole.Affix && m.Info.Generation == info.Generation);
+                // A rare may go one past a side's limit when that whole side ends up fractured.
+                int otherGeneration = info.Generation == 1 ? 2 : 1;
+                int otherLimit = otherGeneration == 1 ? MaxPrefixes : MaxSuffixes;
+                bool otherOverflows = Mods.Count(m => m.Role == FoulbornRole.Affix && m.Info.Generation == otherGeneration) > otherLimit;
+                if (onSide >= limit && !(Rarity == "rare" && onSide == limit && !otherOverflows))
+                    return $"No room for another {(info.Generation == 1 ? "prefix" : "suffix")}.";
+                return null;
+            default:
+                return "Unknown pool.";
+        }
+    }
+
+    /// <summary>Adds a modifier from a pool (rolled at random), or puts a mutation in the selected unique slot.</summary>
+    public DraftMod Add(FbModInfo info, string pool, DraftMod? selected, Random random)
+    {
+        int[] values = Roll(info, RollKind.Random, random);
+        if (pool == FoulbornPool.Mutated && selected is not null)
+        {
+            selected.Original ??= selected.Info;
+            selected.Info = info;
+            selected.Role = FoulbornRole.Mutated;
+            selected.Values = values;
+            selected.Empowered = false;
+            return selected;
+        }
+        var mod = new DraftMod(info, pool == FoulbornPool.UniqueImplicit ? FoulbornRole.UniqueImplicit : FoulbornRole.Affix, -1, values);
+        // A unique's extra affix is Exciting Items' fractured one; a rare's affix past a side's limit fractures its side.
+        if (mod.Role == FoulbornRole.Affix && Mode == FoulbornMode.Unique) mod.Fractured = true;
+        if (mod.Role == FoulbornRole.Affix && Mode == FoulbornMode.Base && Rarity == "rare")
+        {
+            int limit = info.Generation == 1 ? MaxPrefixes : MaxSuffixes;
+            var side = Mods.Where(m => m.Role == FoulbornRole.Affix && m.Info.Generation == info.Generation).ToList();
+            if (side.Count >= limit)
+            {
+                mod.Fractured = true;
+                foreach (var other in side) other.Fractured = true;
+            }
+        }
+        Mods.Add(mod);
+        return mod;
+    }
+
+    /// <summary>Removes an added modifier, or turns a mutation back into the unique's original. False for a fixed slot.</summary>
+    public bool Remove(DraftMod mod, Random random)
+    {
+        if (mod.Role == FoulbornRole.Mutated && mod.Original is { } original)
+        {
+            mod.Info = original;
+            mod.Original = null;
+            mod.Role = FoulbornRole.Original;
+            mod.Values = Roll(original, RollKind.Random, random);
+            mod.Empowered = false;
+            return true;
+        }
+        return mod.Added && Mods.Remove(mod);
+    }
+
+    /// <summary>Removes every added modifier and restores every mutated slot.</summary>
+    public void ClearAdded(Random random)
+    {
+        foreach (var mod in Mods.ToList()) Remove(mod, random);
+    }
+
+    /// <summary>Makes a modifier the one empowered modifier (any other stops being empowered), or stops it being one; values
+    /// past its range are brought back in.</summary>
+    public void SetEmpowered(DraftMod mod, bool on)
+    {
+        foreach (var other in Mods.Where(m => m.Empowered && !ReferenceEquals(m, mod)))
+        {
+            other.Empowered = false;
+            Clamp(other);
+        }
+        mod.Empowered = on;
+        if (!on) Clamp(mod);
+    }
+
+    static void Clamp(DraftMod mod)
+    {
+        for (int i = 0; i < mod.Values.Length && i < mod.Info.Stats.Count; i++)
+            mod.Values[i] = Math.Clamp(mod.Values[i], mod.Info.Stats[i].Min, mod.Info.Stats[i].Max);
+    }
+
+    /// <summary>The values a stat of the modifier may take now (its range, stretched when it is the empowered one).</summary>
+    public static (int Low, int High) Bounds(DraftMod mod, int stat)
+    {
+        var range = mod.Info.Stats[stat];
+        int low = Math.Min(range.Min, range.Max), high = Math.Max(range.Min, range.Max);
+        if (!mod.Empowered) return (low, high);
+        double factor = 1 + FoulbornProtocol.MaxEmpowerPercent / 100.0;
+        return (low < 0 ? (int)Math.Round(low * factor, MidpointRounding.AwayFromZero) : low,
+                high > 0 ? (int)Math.Round(high * factor, MidpointRounding.AwayFromZero) : high);
+    }
+
+    /// <summary>Parses "12 30" (or "12,30") into one value per stat, each within its bounds; null with why otherwise.</summary>
+    public static int[]? ParseValues(DraftMod mod, string text, out string? error)
+    {
+        string[] parts = text.Split([' ', ',', ';', '/'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != mod.Info.Stats.Count)
+        {
+            error = $"Give {mod.Info.Stats.Count} value(s), one per stat.";
+            return null;
+        }
+        var values = new int[parts.Length];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (!int.TryParse(parts[i], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out values[i]))
+            {
+                error = $"\"{parts[i]}\" is not a whole number.";
+                return null;
+            }
+            var (low, high) = Bounds(mod, i);
+            if (values[i] < low || values[i] > high)
+            {
+                error = $"{values[i]} is outside {low} to {high}.";
+                return null;
+            }
+        }
+        error = null;
+        return values;
+    }
+
+    /// <summary>What the server is asked to build.</summary>
+    public FbSpec ToSpec() => new(Mode, Unique?.Name ?? string.Empty, Base?.Id ?? string.Empty, Rarity, ItemLevel, Quality, Corrupted,
+        [.. Mods.Select(m => m.ToChoice())]);
+
+    /// <summary>A preset: the spec (modifier ids and values, as the server takes them) plus what the window shows.</summary>
+    public FoulbornPreset ToPreset(string name) => new(name, ToSpec(), Unique, Base, UniqueMutations, MaxPrefixes, MaxSuffixes,
+        [.. Mods.Select(m => m.Info)], [.. Mods.Select(m => m.Original)]);
+
+    /// <summary>Restores a preset exactly as it was saved (the server checks it again on the next preview).</summary>
+    public void Load(FoulbornPreset preset)
+    {
+        Reset(preset.Spec.Mode == FoulbornMode.Base ? FoulbornMode.Base : FoulbornMode.Unique);
+        Unique = preset.Unique;
+        Base = preset.Base;
+        UniqueMutations = preset.UniqueMutations;
+        MaxPrefixes = preset.MaxPrefixes;
+        MaxSuffixes = preset.MaxSuffixes;
+        Rarity = preset.Spec.Rarity;
+        ItemLevel = preset.Spec.ItemLevel;
+        Quality = preset.Spec.Quality;
+        Corrupted = preset.Spec.Corrupted;
+        for (int i = 0; i < preset.Spec.Mods.Count && i < preset.Infos.Count; i++)
+        {
+            FbModChoice choice = preset.Spec.Mods[i];
+            Mods.Add(new DraftMod(preset.Infos[i], choice.Role, choice.Slot, [.. choice.Values], preset.Originals.ElementAtOrDefault(i))
+            {
+                Fractured = choice.Fractured,
+                Empowered = choice.Empowered,
+            });
+        }
+    }
+
+    static string First(FbModInfo info) => info.Lines.Count > 0 ? info.Lines[0] : info.Id;
+}
+
+/// <summary>A saved configuration. <see cref="Spec"/> is exactly what the server builds from (ids and values);
+/// <see cref="Infos"/> and <see cref="Originals"/> (aligned with Spec.Mods) are what the window shows.</summary>
+public sealed record FoulbornPreset(string Name, FbSpec Spec, FbUniqueInfo? Unique, FbBaseInfo? Base, int UniqueMutations,
+    int MaxPrefixes, int MaxSuffixes, IReadOnlyList<FbModInfo> Infos, IReadOnlyList<FbModInfo?> Originals);

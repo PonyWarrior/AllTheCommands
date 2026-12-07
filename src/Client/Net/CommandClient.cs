@@ -18,6 +18,7 @@ public sealed class CommandClient : IDisposable
     private int _catalogId = -1;
     private int _valuesId = -1;
     private int _executeId = -1;
+    private int _rollsId = -1;
     private string? _executeCommand;
     private float _executeElapsed;
 
@@ -28,6 +29,9 @@ public sealed class CommandClient : IDisposable
         _subscriptions.Add(context.Net.On<CatalogResponse>(r => OnGameThread(() => HandleCatalog(r))));
         _subscriptions.Add(context.Net.On<ValuesResponse>(r => OnGameThread(() => HandleValues(r))));
         _subscriptions.Add(context.Net.On<ExecuteResponse>(r => OnGameThread(() => HandleExecute(r))));
+        _subscriptions.Add(context.Net.On<RollsResponse>(r => OnGameThread(() => HandleRolls(r))));
+        _subscriptions.Add(context.Net.On<RollsBuildResponse>(r => OnGameThread(() =>
+            HandleExecute(new ExecuteResponse(r.RequestId, _executeCommand ?? string.Empty, r.Success, r.Message, [])))));
     }
 
     /// <summary>The last catalog the server sent, or null before the first.</summary>
@@ -38,6 +42,7 @@ public sealed class CommandClient : IDisposable
     public event Action<CatalogResponse>? CatalogReceived;
     public event Action<ValuesResponse>? ValuesReceived;
     public event Action<ExecuteResponse>? ExecuteCompleted;
+    public event Action<RollsResponse>? RollsReceived;
 
     public void RequestCatalog()
     {
@@ -60,6 +65,25 @@ public sealed class CommandClient : IDisposable
         _executeCommand = command;
         _executeElapsed = 0f;
         _context.Net.Send(new ExecuteRequest(_executeId, command, arguments));
+        return true;
+    }
+
+    /// <summary>Asks for a unique's modifiers and roll ranges; an answer to an older request is dropped.</summary>
+    public void RequestRolls(string unique)
+    {
+        _rollsId = ++_nextId;
+        _context.Net.Send(new RollsRequest(_rollsId, unique));
+    }
+
+    /// <summary>Makes a unique with chosen rolls, as an execute of <paramref name="command"/> (one at a time; the answer
+    /// comes through <see cref="ExecuteCompleted"/>); false (and nothing sent) while another one is running.</summary>
+    public bool BuildRolls(string command, string unique, IReadOnlyList<IReadOnlyList<int>> values)
+    {
+        if (IsExecuting) return false;
+        _executeId = ++_nextId;
+        _executeCommand = command;
+        _executeElapsed = 0f;
+        _context.Net.Send(new RollsBuildRequest(_executeId, unique, values));
         return true;
     }
 
@@ -90,6 +114,12 @@ public sealed class CommandClient : IDisposable
         ValuesReceived?.Invoke(response);
     }
 
+    private void HandleRolls(RollsResponse response)
+    {
+        if (response.RequestId != _rollsId) return;
+        RollsReceived?.Invoke(response);
+    }
+
     private void HandleExecute(ExecuteResponse response)
     {
         if (response.RequestId != _executeId) return;
@@ -112,5 +142,6 @@ public sealed class CommandClient : IDisposable
         CatalogReceived = null;
         ValuesReceived = null;
         ExecuteCompleted = null;
+        RollsReceived = null;
     }
 }

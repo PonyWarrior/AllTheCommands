@@ -1,7 +1,7 @@
 {
   "id": "all-the-commands",
   "name": "All The Commands",
-  "description": "An in-game window that runs the GM Commands mod's chat commands from organised, searchable panels.",
+  "description": "An in-game window that runs the GM Commands mod's chat commands from organised, searchable panels, and a Foulborn Creator for unique and base items.",
   "author": "epitqvistor",
   "version": "1.1.0",
   "compatibleClientVersions": [
@@ -25,7 +25,10 @@
     "payloadDir": "client",
     "overlays": [
       "Metadata/UI/Mods/all-the-commands/Panel.ui",
-      "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui"
+      "Metadata/UI/Mods/all-the-commands/GmCommandsTab.ui",
+      "Metadata/UI/Mods/all-the-commands/FoulbornTab.ui",
+      "Metadata/UI/Mods/all-the-commands/ListRow.ui",
+      "Metadata/UI/Mods/all-the-commands/ListRowSmall.ui"
     ],
     "replaces": [],
     "rawAccess": false,

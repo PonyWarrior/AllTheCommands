@@ -16,6 +16,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using DualMod.AllTheCommands.Server;
+using DualMod.AllTheCommands.Server.Foulborn;
 using DualMod.AllTheCommands.Shared;
 using GameServer.Modding;
 using LocalExile.Client.Sdk.Extend;
@@ -25,6 +26,7 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
 {
     private LocalExileGatewayHost? _gatewayHost;
     private AllTheCommandsServerMod? _serverMod;
+    private FoulbornServer? _foulborn;
 
     public void Load(IModContext mod)
     {
@@ -41,11 +43,25 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
 
         _serverMod = new AllTheCommandsServerMod(_gatewayHost.Bridge, new GatewayCommandHost(_gatewayHost), mod.Log);
         _serverMod.Attach();
-        mod.Log("Loaded 'all-the-commands' (GM Commands window bridge).");
+
+        // The Foulborn Creator tab (FoulbornGatewayHost.cs): the item data and the item itself come from the live Gateway.
+        LocalExileGatewayHost host = _gatewayHost;
+        _foulborn = new FoulbornServer(_gatewayHost.Bridge, new FoulbornGatewayHost(
+            connectionId => host.TryGetPlayer(connectionId, out object? obj) && obj is Player p && !p.Closed ? p : null,
+            mod.Log), mod.Log);
+        _foulborn.Attach();
+
+        // The unique roll editor (UniqueRollsGatewayHost.cs), on the GM Commands channel.
+        _serverMod.AttachRolls(new UniqueRollsGatewayHost(
+            connectionId => host.TryGetPlayer(connectionId, out object? obj) && obj is Player p && !p.Closed ? p : null,
+            mod.Log));
+        mod.Log("Loaded 'all-the-commands' (GM Commands window bridge, Foulborn Creator).");
     }
 
     public void Dispose()
     {
+        _foulborn?.Dispose();
+        _foulborn = null;
         _serverMod?.Dispose();
         _serverMod = null;
         _gatewayHost?.Dispose();
@@ -127,12 +143,85 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
             if (_values.TryGetValue(kind, out var cached) && now - cached.Built < ValuesLifetime)
                 return cached.Values;
 
-            if (Program.GameLogicOrNull?.CompletionValues(kind) is not { } values)
+            if ((ModValues(kind) ?? Program.GameLogicOrNull?.CompletionValues(kind)) is not { } values)
                 return null;
 
             IReadOnlyList<ValueOption> list = [.. values.Select(v => new ValueOption(v.Value, v.Detail ?? string.Empty))];
             _values[kind] = (now, list);
             return list;
         }
+
+        /// <summary>
+        /// Kinds the Gateway's CompletionValues does not know, built here from its public catalogs for the GM commands
+        /// that take them: Impossible Escape's keystones (ImpossibleEscapeCatalogue, matched by name), cluster jewel
+        /// themes (ClusterJewels.Themes; /cluster_jewel takes the name with underscores) and cluster notables (the
+        /// AfflictionNotable* Mods, by Id).
+        /// </summary>
+        private static IEnumerable<(string Value, string Detail)>? ModValues(string kind) => kind switch
+        {
+            AllTheCommandsProtocol.KeystoneKind => ImpossibleEscapeCatalogue.All
+                .Select(k => k.Name).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .Select(n => (n, "keystone")),
+            AllTheCommandsProtocol.ClusterThemeKind => ClusterJewels.Themes
+                .Where(t => !t.Retired && t.Name.Length > 0)
+                .GroupBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(g => (g.Key.Replace(' ', '_').ToLowerInvariant(),
+                    $"{g.Key} ({string.Join(", ", g.Select(t => t.Size).Distinct().Order().Select(SizeName))})")),
+            AllTheCommandsProtocol.ClusterNotableKind => ClusterNotables(),
+            // /unique_jewel and /radius_jewel take the whole name, spaces and all, as their only argument.
+            AllTheCommandsProtocol.UniqueJewelKind => UniqueJewelCatalogue.Global.Concat(UniqueJewelCatalogue.Special)
+                .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+                .Select(e => (e.Name, e.Corrupted ? $"{e.Base}, corrupted" : e.Base)),
+            AllTheCommandsProtocol.RadiusJewelKind => RadiusJewelCatalogue.All
+                .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+                .Select(e => (e.Name, e.Base)),
+            AllTheCommandsProtocol.TimelessKind => TimelessJewelCatalog.All
+                .Select(e => (TimelessToken(e), $"{e.Name} ({e.Faction}, seed {e.DisplayedMinSeed}-{e.DisplayedMaxSeed})")),
+            AllTheCommandsProtocol.TimelessConquerorKind => TimelessJewelCatalog.All
+                .SelectMany(e => e.Conquerors.Select(c => (c.Name, $"{e.Name} ({TimelessToken(e)})"))),
+            _ => null,
+        };
+
+        /// <summary>
+        /// The cluster notables: AfflictionNotable* Mods, sent by Id. Their Mods.dat name is just "Notable", so the
+        /// shown name is the passive the mod grants: its stat (local_affliction_notable_prodigious_defence) matched to a
+        /// PassiveSkills name by letters alone, or the stat's words when no passive matches.
+        /// </summary>
+        private static IEnumerable<(string Value, string Detail)> ClusterNotables()
+        {
+            var passiveNames = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (GameServer.Core.ClientTables.TableOrNull("PassiveSkills") is { } passives)
+                foreach (var row in passives)
+                    if (row.Text("Name") is { Length: > 0 } name)
+                        passiveNames.TryAdd(Letters(name), name);
+
+            foreach (var mod in Program.Items.Mods.All
+                .Where(m => m.Id.StartsWith("AfflictionNotable", StringComparison.Ordinal))
+                .GroupBy(m => m.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First()))
+            {
+                const string Prefix = "local_affliction_notable_";
+                string stat = mod.Stats.Select(s => s.Name).FirstOrDefault(n => n.StartsWith(Prefix, StringComparison.Ordinal)) ?? "";
+                string words = stat.Length > Prefix.Length ? stat[Prefix.Length..] : mod.Id["AfflictionNotable".Length..];
+                string name = passiveNames.GetValueOrDefault(Letters(words))
+                    ?? System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(words.Replace('_', ' '));
+                yield return (mod.Id, name);
+            }
+        }
+
+        private static string Letters(string text) => new([.. text.Where(char.IsLetter).Select(char.ToLowerInvariant)]);
+
+        /// <summary>A timeless jewel's argument: the first word of its name ("Lethal"), which /timeless finds by
+        /// containment; the whole name when another jewel shares that word.</summary>
+        private static string TimelessToken(TimelessJewelCatalog.Entry entry)
+        {
+            string first = entry.Name.Split(' ')[0];
+            return TimelessJewelCatalog.All.Count(e => e.Name.Contains(first, StringComparison.OrdinalIgnoreCase)) == 1
+                ? first
+                : entry.Name.Replace(' ', '_');
+        }
+
+        private static string SizeName(int size) => size switch { 0 => "small", 1 => "medium", _ => "large" };
     }
 }

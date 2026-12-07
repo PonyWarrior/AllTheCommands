@@ -1,0 +1,45 @@
+using DualMod.AllTheCommands.Shared;
+
+namespace DualMod.AllTheCommands.Server.Foulborn;
+
+/// <summary>
+/// The live game data the Foulborn Creator reads, for one player's league (a Ruthless character has its own item,
+/// unique and modifier catalogs). Implemented by the Gateway entry point, which reads ItemCatalog, UniqueCatalog,
+/// MutatedUniqueCatalog, ItemRolls and the stat descriptions; this assembly only filters, pages and checks rules.
+/// </summary>
+public interface IFoulbornCatalog
+{
+    IReadOnlyList<FbClassInfo> Classes { get; }
+
+    /// <summary>Every craftable base (ItemCrafter.Craftable).</summary>
+    IReadOnlyList<FbBaseInfo> Bases { get; }
+
+    /// <summary>Every unique the server can create, one entry per variant.</summary>
+    IReadOnlyList<FbUniqueInfo> Uniques { get; }
+
+    /// <summary>A base with its own implicits (with ranges) and its rare affix limits, or null.</summary>
+    (FbBaseInfo Base, IReadOnlyList<FbModInfo> Implicits, int MaxPrefixes, int MaxSuffixes)? BaseDetail(string baseId);
+
+    /// <summary>A unique as the server creates it, or null with why.</summary>
+    FbUniqueDetailResponse? UniqueDetail(string name);
+
+    /// <summary>One pool's modifiers for the base (and unique), or null with why.</summary>
+    IReadOnlyList<FbModInfo>? Pool(string pool, string baseId, string unique, int itemLevel, out string? error);
+
+    /// <summary>What a spec is checked against, or null with why (unknown unique or base).</summary>
+    RuleContext? Context(FbSpec spec, out string? error);
+}
+
+/// <summary>What building an item did.</summary>
+public sealed record FbBuildOutcome(bool Success, bool Delivered, string Message, FbItemPreview? Preview);
+
+/// <summary>What the Foulborn Creator needs from the Gateway.</summary>
+public interface IFoulbornHost
+{
+    /// <summary>The catalog of the player's league, or null with why (not in game, game data missing).</summary>
+    IFoulbornCatalog? CatalogFor(string connectionId, out string? error);
+
+    /// <summary>Builds the checked item with the game's own item code, words it, and with <paramref name="deliver"/> puts
+    /// it in the player's main inventory as /item does.</summary>
+    Task<FbBuildOutcome> BuildAsync(string connectionId, FoulbornPlan plan, bool deliver, CancellationToken cancellationToken);
+}

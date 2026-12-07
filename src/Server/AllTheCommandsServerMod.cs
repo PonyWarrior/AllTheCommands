@@ -37,6 +37,41 @@ public sealed class AllTheCommandsServerMod : IDisposable
             await session.SendAsync(channel, await ExecuteAsync(session.ConnectionId, request, ct), cancellationToken: ct)));
     }
 
+    /// <summary>Answers the unique roll editor's requests with <paramref name="rolls"/>.</summary>
+    public void AttachRolls(IUniqueRollsHost rolls)
+    {
+        ArgumentNullException.ThrowIfNull(rolls);
+        string channel = AllTheCommandsProtocol.ChannelName;
+        _subscriptions.Add(_bridge.On<RollsRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, DescribeRolls(rolls, session.ConnectionId, request), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<RollsBuildRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, await BuildRollsAsync(rolls, session.ConnectionId, request, ct), cancellationToken: ct)));
+    }
+
+    private RollsResponse DescribeRolls(IUniqueRollsHost rolls, string connectionId, RollsRequest request)
+    {
+        try { return rolls.Describe(connectionId, request); }
+        catch (Exception ex)
+        {
+            _log($"[all-the-commands] rolls of '{request.Unique}' failed: {ex.Message}");
+            return new RollsResponse(request.RequestId, request.Unique, false, "The server could not read that unique.", []);
+        }
+    }
+
+    private async Task<RollsBuildResponse> BuildRollsAsync(IUniqueRollsHost rolls, string connectionId, RollsBuildRequest request, CancellationToken ct)
+    {
+        // One item build per player at a time, as with commands.
+        if (!_running.TryAdd(connectionId, 0))
+            return new RollsBuildResponse(request.RequestId, request.Unique, false, "Another command is still running.");
+        try { return await rolls.BuildAsync(connectionId, request, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _log($"[all-the-commands] making '{request.Unique}' failed: {ex.Message}");
+            return new RollsBuildResponse(request.RequestId, request.Unique, false, "The server could not make that unique.");
+        }
+        finally { _running.TryRemove(connectionId, out _); }
+    }
+
     public CatalogResponse BuildCatalog(string connectionId, int requestId)
     {
         var (commands, error) = _host.GetCommands(connectionId, AllTheCommandsProtocol.GmCommandsModId);

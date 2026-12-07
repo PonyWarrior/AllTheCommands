@@ -24,8 +24,11 @@ scripts/deploy.ps1        build + walidacja + instalacja
 
 ```powershell
 ./scripts/deploy.ps1 -AuditOnly   # sam build i walidacja, bez zmian w grze
-./scripts/deploy.ps1              # instalacja do D:\LocalExile-src (instalacja z włączonym LECE)
+./scripts/deploy.ps1              # instalacja do D:\LocalExile-src (instalacja z włączonym LECE) + restart gry
+./scripts/deploy.ps1 -NoRestart   # instalacja bez zamykania gry
 ```
+
+Serwer przeładowuje moda sam (hot reload), więc skrypt restartuje tylko klienta (`Game.patched.exe`) z tym samym `--patching-server`, co działająca gra.
 
 W grze okno otwiera się przyciskiem **Commands** (HUD, prawy górny róg) albo klawiszem **Insert**.
 
@@ -40,3 +43,13 @@ W grze okno otwiera się przyciskiem **Commands** (HUD, prawy górny róg) albo 
 ## Nowa zakładka
 
 Zaimplementuj `ITabPage` ([src/Client/Ui/ITabPage.cs](src/Client/Ui/ITabPage.cs)) i dopisz jej fabrykę w `TabFactories` w [AllTheCommandsClientMod.cs](src/Client/AllTheCommandsClientMod.cs).
+
+## Diagnostyka plików .ui
+
+Gdy gra nie wczyta layoutu, w `logs\nativemods-shim.log` jest tylko `0xE06D7363`, bez numeru linii. Wtedy:
+
+1. Podziel plik na kawałki w `client/Metadata/UI/Mods/all-the-commands/probe/<nazwa>.ui`. Każdy kawałek ma mieć własne id roota.
+2. Zainstaluj: `./scripts/deploy.ps1 -NoRestart`.
+3. Uruchom grę ze zmienną `ATC_UI_PROBE=<nazwa1>,<nazwa2>`. Na ekranie logowania mod wczyta każdy kawałek i zapisze w logu `[probe] OK/FAIL`.
+
+Znane pułapki 3.29: `max_length` na `TextBox` wywala parser, więc limit ustawia się w kodzie przez `ITextBox.MaxLength`. Pola tekstowe deklaruj jak w przykładach LECE: `font = Fonts[ "TextBox" ].Normal;` i `caret_colour = Colours.White;`.
