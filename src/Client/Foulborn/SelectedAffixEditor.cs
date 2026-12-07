@@ -99,6 +99,8 @@ public sealed class SelectedAffixEditor : IDisposable
         FoulbornRole.Original => "Unique",
         FoulbornRole.Mutated => "Foulborn",
         FoulbornRole.UniqueImplicit => "Unique implicit",
+        FoulbornRole.CorruptedImplicit => "Corruption implicit",
+        FoulbornRole.EldritchImplicit => m.Info.Generation == FoulbornProtocol.ExarchGeneration ? "Exarch implicit" : "Eater implicit",
         FoulbornRole.Affix => m.Info.Generation == 1 ? "Prefix" : "Suffix",
         _ => m.Role,
     } + (m.Fractured ? ", fractured" : "") + (m.Empowered ? ", empowered" : "");
@@ -120,6 +122,8 @@ public sealed class SelectedAffixEditor : IDisposable
         {
             FoulbornRole.Mutated => FoulbornColours.Mutated,
             FoulbornRole.UniqueImplicit => FoulbornColours.UniqueImplicit,
+            FoulbornRole.CorruptedImplicit => FoulbornColours.Corrupted,
+            FoulbornRole.EldritchImplicit => FoulbornColours.Eldritch,
             _ => FoulbornColours.Modifier,
         };
 

@@ -23,7 +23,7 @@ public sealed class UniqueRollsGatewayHost(Func<string, Player?> playerOf, Actio
     {
         if (playerOf(connectionId) is not { } player)
             return new RollsResponse(request.RequestId, request.Unique, false, "The character is not in game.", []);
-        var catalog = FoulbornGameCatalog.For(Game.ItemsFor(player), Game.UniquesFor(player), Game.RollsFor(player));
+        var catalog = FoulbornGameCatalog.For(Game.ItemsFor(player), Game.UniquesFor(player), Game.RollsFor(player), Game.EssencesFor(player));
         if (catalog.UniqueDetail(request.Unique) is not { } detail)
             return new RollsResponse(request.RequestId, request.Unique, false, $"The server has no rolls for \"{request.Unique}\".", []);
 

@@ -22,6 +22,7 @@ public static class FoulbornColours
     public const string Empowered = "rgb(255, 150, 80)";
     public const string Corrupted = "rgb(210, 40, 40)";
     public const string Property = "rgb(127, 127, 127)";
+    public const string Eldritch = "rgb(150, 220, 200)";
 
     public static string ForKind(string kind) => kind switch
     {
@@ -30,6 +31,8 @@ public static class FoulbornColours
         "empowered" => Empowered,
         "volatile" => Corrupted,
         "unique_implicit" => UniqueImplicit,
+        "corrupted_implicit" => Corrupted,
+        "eldritch_implicit" => Eldritch,
         "enchant" => Enchant,
         _ => Modifier,
     };
@@ -92,11 +95,17 @@ public sealed class PolledTextBox
 /// <summary>Small helpers for the tab's .ui controls.</summary>
 internal static class UiBits
 {
-    /// <summary>Sets a .ui label's text cut to its width (a 3.29 label wraps and spills otherwise).</summary>
-    public static void Set(ILabel? label, string text, float width, float charWidth, string? colour = null)
+    /// <summary>Shows the whole of a cut label text on hover; set by the tab while it is built, null otherwise.</summary>
+    public static CutTextTips? Tips { get; set; }
+
+    /// <summary>Sets a .ui label's text cut to its width (a 3.29 label wraps and spills otherwise); while it is cut, the
+    /// whole text is the label's tooltip. <paramref name="tip"/> false for a label that sits on a control with its own
+    /// tooltip (a label's tooltip would hide that one).</summary>
+    public static void Set(ILabel? label, string text, float width, float charWidth, string? colour = null, bool tip = true)
     {
         if (label is null) return;
-        label.Text = TextFit.Fit(text, width, charWidth);
+        if (tip && Tips is { } tips) tips.Set(label, text, width, charWidth);
+        else label.Text = TextFit.Fit(text, width, charWidth);
         if (colour is not null) label.ForegroundColor = colour;
     }
 

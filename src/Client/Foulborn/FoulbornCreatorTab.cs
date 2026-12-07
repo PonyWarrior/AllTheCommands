@@ -28,6 +28,7 @@ public sealed class FoulbornCreatorTab : ITabPage
     private SelectedAffixEditor? _editor;
     private ItemPreviewPanel? _preview;
     private PresetBar? _presets;
+    private CutTextTips? _tips;
     private ILabel? _uniqueModeCaption, _baseModeCaption;
     private bool _classesRequested;
     private float _previewIn = -1f;
@@ -50,6 +51,9 @@ public sealed class FoulbornCreatorTab : ITabPage
             _main.SetStatus("The Item Creator layout failed to load (see logs/nativemods-shim.log).", Theme.Error);
             return;
         }
+
+        _tips = new CutTextTips(_context.Game.Tooltips);
+        UiBits.Tips = _tips;
 
         _uniqueModeCaption = UiBits.CaptionOf(_layout, "mode_unique_button");
         _baseModeCaption = UiBits.CaptionOf(_layout, "mode_base_button");
@@ -208,7 +212,11 @@ public sealed class FoulbornCreatorTab : ITabPage
     /// <summary>Corrupted or not; taking corruption away also takes the Volatile Vaal Orb away.</summary>
     private void ToggleCorrupted()
     {
-        if (_draft.Corrupted) _draft.SetVolatile(false);
+        if (_draft.Corrupted)
+        {
+            _draft.SetVolatile(false);
+            if (_draft.RemoveCorruptedImplicits() > 0) Say("Not corrupted: its corruption implicits were taken off.", Theme.TextMuted);
+        }
         _draft.Corrupted = !_draft.Corrupted;
         DraftChanged();
     }
@@ -343,6 +351,9 @@ public sealed class FoulbornCreatorTab : ITabPage
         _editor = null;
         _preview = null;
         _presets = null;
+        if (ReferenceEquals(UiBits.Tips, _tips)) UiBits.Tips = null;
+        _tips?.Dispose();
+        _tips = null;
         _layout = null;
     }
 }

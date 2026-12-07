@@ -21,13 +21,27 @@ public sealed class FoulbornRulesTests
     static readonly FbModInfo PrefixSameFamily = Mod("Pre1b", 1, 10, ("p1b", 1, 5));
     static readonly FbModInfo Suffix1 = Mod("Suf1", 2, 20, ("s1", 1, 5));
 
+    static readonly FbModInfo Vaal1 = Mod("Vaal1", FoulbornProtocol.CorruptedGeneration, 30, ("v1", 1, 5));
+    static readonly FbModInfo Vaal2 = Mod("Vaal2", FoulbornProtocol.CorruptedGeneration, 31, ("v2", 1, 5));
+    static readonly FbModInfo Vaal3 = Mod("Vaal3", FoulbornProtocol.CorruptedGeneration, 32, ("v3", 1, 5));
+    static readonly FbModInfo Exarch1 = Mod("ExarchA1", FoulbornProtocol.ExarchGeneration, 40, ("e1", 1, 5));
+    static readonly FbModInfo Exarch2 = Mod("ExarchB1", FoulbornProtocol.ExarchGeneration, 41, ("e2", 1, 5));
+    static readonly FbModInfo Eater1 = Mod("EaterA1", FoulbornProtocol.EaterGeneration, 42, ("e3", 1, 5));
+
+    static FbModInfo? Find(string id, params FbModInfo[] mods) => mods.FirstOrDefault(m => m.Id == id);
+
     static RuleContext UniqueContext() => new([Implicit], [Original0, Original1], [Mutation],
         id => id == UniqueImpl.Id ? UniqueImpl : null,
-        id => new[] { Prefix1, Suffix1 }.FirstOrDefault(m => m.Id == id), 3, 3, true);
+        id => new[] { Prefix1, Suffix1 }.FirstOrDefault(m => m.Id == id), 3, 3, true,
+        CorruptedImplicit: id => Find(id, Vaal1, Vaal2, Vaal3));
 
     static RuleContext BaseContext() => new([Implicit], [], [],
         _ => null,
-        id => new[] { Prefix1, Prefix2, Prefix3, Prefix4, PrefixSameFamily, Suffix1 }.FirstOrDefault(m => m.Id == id), 3, 3, false);
+        id => new[] { Prefix1, Prefix2, Prefix3, Prefix4, PrefixSameFamily, Suffix1 }.FirstOrDefault(m => m.Id == id), 3, 3, false,
+        CorruptedImplicit: id => Find(id, Vaal1, Vaal2, Vaal3),
+        EldritchImplicit: id => Find(id, Exarch1, Exarch2, Eater1));
+
+    static FbModChoice Added(string id, string role) => new(id, role, [3]);
 
     static FbSpec Unique(params FbModChoice[] extra) => new(FoulbornMode.Unique, "Test Unique", "", "unique", 86, 0, false,
         [new("Impl", FoulbornRole.OwnImplicit, [15], 0), .. extra]);
@@ -195,4 +209,63 @@ public sealed class FoulbornRulesTests
     [Fact]
     public void Unscalable_stat_keeps_its_range_under_volatile() =>
         Assert.Equal((2, 4), FoulbornBounds.Of(new FbStatRange("s", 2, 4, Scalable: false), empowered: false, volatileScaled: true));
+
+    [Fact]
+    public void Corruption_implicit_needs_a_corrupted_item()
+    {
+        var vaal = Added("Vaal1", FoulbornRole.CorruptedImplicit);
+        Assert.Null(FoulbornRules.Check(Base("rare", vaal), BaseContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("Only a corrupted item"));
+
+        var plan = FoulbornRules.Check(Base("rare", vaal) with { Corrupted = true }, BaseContext(), out errors);
+        Assert.Empty(errors);
+        Assert.Equal(["Impl", "Vaal1"], plan!.Implicits.Select(m => m.Mod.Id));
+    }
+
+    [Fact]
+    public void Corrupted_unique_takes_a_corruption_implicit_after_its_own()
+    {
+        var spec = Unique(Orig0, Orig1, Added("Vaal1", FoulbornRole.CorruptedImplicit), new FbModChoice("UniqueImplA", FoulbornRole.UniqueImplicit, [15]))
+            with { Corrupted = true };
+        var plan = FoulbornRules.Check(spec, UniqueContext(), out var errors);
+        Assert.Empty(errors);
+        Assert.Equal(["Impl", "UniqueImplA", "Vaal1"], plan!.Implicits.Select(m => m.Mod.Id));
+    }
+
+    [Fact]
+    public void At_most_two_corruption_implicits()
+    {
+        var spec = Base("rare", Added("Vaal1", FoulbornRole.CorruptedImplicit), Added("Vaal2", FoulbornRole.CorruptedImplicit),
+            Added("Vaal3", FoulbornRole.CorruptedImplicit)) with { Corrupted = true };
+        Assert.Null(FoulbornRules.Check(spec, BaseContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains($"At most {FoulbornProtocol.MaxCorruptedImplicits} corruption"));
+    }
+
+    [Fact]
+    public void Unknown_corruption_implicit_is_rejected()
+    {
+        var spec = Base("rare", Added("Pre1", FoulbornRole.CorruptedImplicit)) with { Corrupted = true };
+        Assert.Null(FoulbornRules.Check(spec, BaseContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("not a corruption implicit"));
+    }
+
+    [Fact]
+    public void One_exarch_and_one_eater_implicit()
+    {
+        var plan = FoulbornRules.Check(Base("rare", Added("EaterA1", FoulbornRole.EldritchImplicit), Added("ExarchA1", FoulbornRole.EldritchImplicit)),
+            BaseContext(), out var errors);
+        Assert.Empty(errors);
+        Assert.Equal(["Impl", "ExarchA1", "EaterA1"], plan!.Implicits.Select(m => m.Mod.Id));
+
+        Assert.Null(FoulbornRules.Check(Base("rare", Added("ExarchA1", FoulbornRole.EldritchImplicit), Added("ExarchB1", FoulbornRole.EldritchImplicit)),
+            BaseContext(), out errors));
+        Assert.Contains(errors, e => e.Contains("one Searing Exarch"));
+    }
+
+    [Fact]
+    public void Unique_gets_no_eldritch_implicit()
+    {
+        Assert.Null(FoulbornRules.Check(Unique(Orig0, Orig1, Added("ExarchA1", FoulbornRole.EldritchImplicit)), UniqueContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("normal, magic and rare items only"));
+    }
 }

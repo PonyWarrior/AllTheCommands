@@ -15,6 +15,7 @@ public sealed class MainWindow : IDisposable
     private readonly List<ITabPage> _pages = [];
     private readonly ITabContainer? _tabs;
     private readonly ILabel? _status;
+    private readonly CutTextTips _statusTips;
     private bool _disposed;
 
     public event Action? Closed;
@@ -28,6 +29,7 @@ public sealed class MainWindow : IDisposable
         _window = context.Game.Ui.Load(AllTheCommandsProtocol.PanelUiPath, AllTheCommandsProtocol.PanelWindowId);
         _window.Closed += OnWindowClosed;
         _status = _window.Find<ILabel>("status_label");
+        _statusTips = new CutTextTips(context.Game.Tooltips);
 
         if (_window.Find<IButton>("close_button") is { } close)
             close.Clicked += Close;
@@ -61,7 +63,7 @@ public sealed class MainWindow : IDisposable
     public void SetStatus(string text, string? colour = null)
     {
         if (_disposed || _status is null) return;
-        _status.Text = TextFit.Fit(text, 700f, TextFit.Small); // status_label in Panel.ui is 700 wide
+        _statusTips.Set(_status, text, 700f, TextFit.Small); // status_label in Panel.ui is 700 wide
         _status.ForegroundColor = colour ?? Theme.TextMuted;
     }
 
@@ -107,6 +109,7 @@ public sealed class MainWindow : IDisposable
             catch (Exception ex) { _context.Logger.Warn($"Tab '{page.Title}' failed to dispose: {ex.Message}"); }
         }
         _pages.Clear();
+        _statusTips.Dispose();
         if (_window.IsOpen)
             _window.Close();
         _window.Dispose();

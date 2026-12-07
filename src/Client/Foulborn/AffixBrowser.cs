@@ -17,6 +17,8 @@ public sealed class AffixBrowser : IDisposable
     private const float ListWidth = 530f;
     private const string AllTags = "All categories";
     private static readonly string[] Sides = ["Both sides", "Prefixes only", "Suffixes only"];
+    // The classes Eldritch Embers and Ichors work on (ItemRolls.EldritchImplicit).
+    private static readonly HashSet<string> EldritchClasses = new(StringComparer.Ordinal) { "Helmet", "Body Armour", "Gloves", "Boots" };
 
     private readonly FoulbornClient _client;
     private readonly ScrollingList _list;
@@ -78,8 +80,11 @@ public sealed class AffixBrowser : IDisposable
         {
             _pools = draft.Mode == FoulbornMode.Unique
                 ? [.. (draft.UniqueMutations > 0 ? new[] { (FoulbornPool.Mutated, "Foulborn mods") } : []),
-                   (FoulbornPool.UniqueImplicit, "Unique implicits"), (FoulbornPool.Affix, "Fractured affix")]
-                : [(FoulbornPool.Affix, "Affixes"), (FoulbornPool.UniqueImplicit, "Unique implicits")];
+                   (FoulbornPool.UniqueImplicit, "Unique implicits"), (FoulbornPool.Affix, "Fractured affix"),
+                   (FoulbornPool.Corrupted, "Corruption implicits")]
+                : [(FoulbornPool.Affix, "Affixes"), (FoulbornPool.Essence, "Essence mods"), (FoulbornPool.UniqueImplicit, "Unique implicits"),
+                   .. (EldritchClasses.Contains(draft.Base?.ClassId ?? "") ? new[] { (FoulbornPool.Eldritch, "Eldritch implicits") } : []),
+                   (FoulbornPool.Corrupted, "Corruption implicits")];
             UiBits.Refill(_poolCombo, [.. _pools.Select(p => p.Label)], null);
             _tags = [];
         }
@@ -102,7 +107,8 @@ public sealed class AffixBrowser : IDisposable
             ShowMessage("Choose an item first.");
             return;
         }
-        string side = Pool == FoulbornPool.Affix ? _sideCombo.SelectedIndex switch { 1 => "prefix", 2 => "suffix", _ => "" } : "";
+        bool sided = Pool is FoulbornPool.Affix or FoulbornPool.Essence;
+        string side = sided ? _sideCombo.SelectedIndex switch { 1 => "prefix", 2 => "suffix", _ => "" } : "";
         string tag = _tagCombo.SelectedIndex > 0 && _tagCombo.SelectedIndex - 1 < _tags.Count ? _tags[_tagCombo.SelectedIndex - 1] : "";
         // A Foulborn modifier replaces a slot, so only the ones already chosen are left out; any other pool leaves out the
         // item's modifiers and their families.
@@ -111,15 +117,19 @@ public sealed class AffixBrowser : IDisposable
         var excludeFamilies = mutated ? [] : draft.Mods.SelectMany(m => m.Info.Families).Distinct().ToList();
         var request = new FbModsRequest(0, Pool, draft.Base?.Id ?? "", draft.Mode == FoulbornMode.Unique ? draft.Unique?.Name ?? "" : "",
             draft.ItemLevel, _search.Text, side, tag, offset, PageSize, excludeIds, excludeFamilies);
-        string signature = $"{request with { RequestId = 0, ExcludeIds = [], ExcludeFamilies = [] }}|{string.Join(',', excludeIds)}|{string.Join(',', excludeFamilies)}";
+        string signature = $"{request with { RequestId = 0, ExcludeIds = [], ExcludeFamilies = [] }}|{draft.Corrupted || draft.Volatile}|{string.Join(',', excludeIds)}|{string.Join(',', excludeFamilies)}";
         if (!force && signature == _signature) return;
         _signature = signature;
         _client.RequestMods(request);
-        if (_sideHost is not null) _sideHost.Visible = Pool == FoulbornPool.Affix;
+        if (_sideHost is not null) _sideHost.Visible = sided;
         UiBits.Set(_hint, Pool switch
         {
             FoulbornPool.Mutated => "Each replaces its original",
             FoulbornPool.UniqueImplicit => $"Up to {FoulbornProtocol.MaxUniqueImplicits} extra",
+            FoulbornPool.Corrupted => draft.Corrupted || draft.Volatile ? $"Up to {FoulbornProtocol.MaxCorruptedImplicits}" : "Corrupt the item first",
+            FoulbornPool.Eldritch => "One Exarch, one Eater",
+            FoulbornPool.Essence when draft.Mode == FoulbornMode.Unique => "One, fractured",
+            FoulbornPool.Essence => "Any item level",
             _ when draft.Mode == FoulbornMode.Unique => "One, fractured",
             _ => $"Item level {draft.ItemLevel}",
         }, 250f, TextFit.Small);
@@ -161,6 +171,7 @@ public sealed class AffixBrowser : IDisposable
     {
         string line = m.Lines.Count == 0 ? m.Id : m.Lines.Count == 1 ? m.Lines[0] : $"{m.Lines[0]} (+{m.Lines.Count - 1})";
         string side = m.Generation switch { 1 => "P", 2 => "S", _ => "" };
+        if (Pool == FoulbornPool.Essence) return $"{side} {line}";
         return Pool == FoulbornPool.Affix ? $"{side}{(m.Tier > 0 ? m.Tier.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")} {line}" : line;
     }
 
@@ -168,6 +179,8 @@ public sealed class AffixBrowser : IDisposable
     {
         FoulbornPool.Mutated => FoulbornColours.Mutated,
         FoulbornPool.UniqueImplicit => FoulbornColours.UniqueImplicit,
+        FoulbornPool.Corrupted => FoulbornColours.Corrupted,
+        FoulbornPool.Eldritch => FoulbornColours.Eldritch,
         _ when _draft?.Mode == FoulbornMode.Unique => FoulbornColours.Fractured,
         _ => FoulbornColours.Modifier,
     };
@@ -185,7 +198,8 @@ public sealed class AffixBrowser : IDisposable
             new($"Id: {m.Id}", Theme.TextMuted),
         };
         if (m.Source.StartsWith("Replaces", StringComparison.Ordinal)) facts.Add(new TooltipLine(m.Source, FoulbornColours.Mutated));
-        else if (m.Source.Length > 0 && m.Source is not ("Prefix" or "Suffix")) facts.Add(new TooltipLine($"From: {m.Source}", Theme.TextMuted));
+        else if (m.Source.Length > 0 && m.Source is not ("Prefix" or "Suffix"))
+            facts.AddRange(TextFit.Wrap($"From: {m.Source}", 70).Select(line => new TooltipLine(line, Theme.TextMuted)));
         foreach (FbStatRange s in m.Stats)
             facts.Add(new TooltipLine($"{s.Stat}: {(s.Min == s.Max ? s.Min.ToString(System.Globalization.CultureInfo.InvariantCulture) : $"{s.Min} to {s.Max}")}", Theme.TextFaint));
         if (m.Tags.Count > 0) facts.Add(new TooltipLine($"Categories: {string.Join(", ", m.Tags)}", Theme.TextFaint));
@@ -195,7 +209,16 @@ public sealed class AffixBrowser : IDisposable
     }
 
     public static string Kind(FbModInfo m) => m.Id.StartsWith("MutatedUnique", StringComparison.Ordinal) ? "Foulborn modifier"
-        : m.Generation switch { 1 => "Prefix", 2 => "Suffix", 3 => "Unique / implicit modifier", 5 => "Corruption implicit", _ => $"Generation {m.Generation}" };
+        : m.Generation switch
+        {
+            1 => "Prefix",
+            2 => "Suffix",
+            3 => "Unique / implicit modifier",
+            FoulbornProtocol.CorruptedGeneration => "Corruption implicit",
+            FoulbornProtocol.ExarchGeneration => "Searing Exarch implicit",
+            FoulbornProtocol.EaterGeneration => "Eater of Worlds implicit",
+            _ => $"Generation {m.Generation}",
+        };
 
     private void ShowMessage(string text)
     {

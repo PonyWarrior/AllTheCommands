@@ -16,9 +16,11 @@ public sealed class DraftMod(FbModInfo info, string role, int slot, int[] values
     public bool Empowered { get; set; }
 
     /// <summary>Added by the player (can be removed), as opposed to a slot of the unique or base.</summary>
-    public bool Added => Role is FoulbornRole.UniqueImplicit or FoulbornRole.Affix;
+    public bool Added => Role is FoulbornRole.UniqueImplicit or FoulbornRole.Affix or FoulbornRole.CorruptedImplicit
+        or FoulbornRole.EldritchImplicit;
 
-    public bool IsImplicit => Role is FoulbornRole.OwnImplicit or FoulbornRole.UniqueImplicit;
+    public bool IsImplicit => Role is FoulbornRole.OwnImplicit or FoulbornRole.UniqueImplicit or FoulbornRole.CorruptedImplicit
+        or FoulbornRole.EldritchImplicit;
 
     public FbModChoice ToChoice() => new(Info.Id, Role, [.. Values], Slot, Fractured, Empowered);
 }
@@ -140,7 +142,16 @@ public sealed class FoulbornDraft
             case FoulbornPool.UniqueImplicit:
                 return Mods.Count(m => m.Role == FoulbornRole.UniqueImplicit) >= FoulbornProtocol.MaxUniqueImplicits
                     ? $"At most {FoulbornProtocol.MaxUniqueImplicits} unique implicits." : null;
-            case FoulbornPool.Affix:
+            case FoulbornPool.Corrupted:
+                if (!Corrupted && !Volatile) return "Corrupt the item first (Corrupted: yes).";
+                return Mods.Count(m => m.Role == FoulbornRole.CorruptedImplicit) >= FoulbornProtocol.MaxCorruptedImplicits
+                    ? $"At most {FoulbornProtocol.MaxCorruptedImplicits} corruption implicits." : null;
+            case FoulbornPool.Eldritch:
+                if (Mode != FoulbornMode.Base) return "Eldritch implicits go on normal, magic and rare items only.";
+                return Mods.Any(m => m.Role == FoulbornRole.EldritchImplicit && m.Info.Generation == info.Generation)
+                    ? $"The item already has a {(info.Generation == FoulbornProtocol.ExarchGeneration ? "Searing Exarch" : "Eater of Worlds")} implicit."
+                    : null;
+            case FoulbornPool.Affix or FoulbornPool.Essence:
                 if (Mode == FoulbornMode.Unique)
                     return Mods.Any(m => m.Role == FoulbornRole.Affix) ? "A unique can get one extra (fractured) affix." : null;
                 if (Rarity == "normal") return "A normal item has no affixes: make it magic or rare.";
@@ -190,7 +201,7 @@ public sealed class FoulbornDraft
             target.Empowered = false;
             return target;
         }
-        var mod = new DraftMod(info, pool == FoulbornPool.UniqueImplicit ? FoulbornRole.UniqueImplicit : FoulbornRole.Affix, -1, values);
+        var mod = new DraftMod(info, RoleOf(pool), -1, values);
         // A unique's extra affix is Exciting Items' fractured one; a rare's affix past a side's limit fractures its side.
         if (mod.Role == FoulbornRole.Affix && Mode == FoulbornMode.Unique) mod.Fractured = true;
         if (mod.Role == FoulbornRole.Affix && Mode == FoulbornMode.Base && Rarity == "rare")
@@ -206,6 +217,18 @@ public sealed class FoulbornDraft
         Mods.Add(mod);
         return mod;
     }
+
+    /// <summary>The role a modifier from <paramref name="pool"/> takes on the item (an essence's modifier is an affix).</summary>
+    public static string RoleOf(string pool) => pool switch
+    {
+        FoulbornPool.UniqueImplicit => FoulbornRole.UniqueImplicit,
+        FoulbornPool.Corrupted => FoulbornRole.CorruptedImplicit,
+        FoulbornPool.Eldritch => FoulbornRole.EldritchImplicit,
+        _ => FoulbornRole.Affix,
+    };
+
+    /// <summary>Takes the corruption implicits off (the item is no longer corrupted); how many there were.</summary>
+    public int RemoveCorruptedImplicits() => Mods.RemoveAll(m => m.Role == FoulbornRole.CorruptedImplicit);
 
     /// <summary>Removes an added modifier, or turns a mutation back into the unique's original. False for a fixed slot.</summary>
     public bool Remove(DraftMod mod, Random random)

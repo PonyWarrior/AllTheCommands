@@ -58,6 +58,8 @@ In game, open the window with the **Commands** button (HUD, top-right corner) or
 
 - **Unique** mode starts from a unique (optionally only those with a Foulborn version); **Base** mode starts from an item base.
 - Offers only the modifiers the item can really have: Foulborn mutations, up to 3 unique implicits and affixes. Each value can be set by hand, at its minimum, maximum or at random, and one modifier can be empowered past its range.
+- More pools in the modifier browser: **Essence mods** (the modifier each essence forces on the base's item class, any item level; they count as prefixes and suffixes), **Eldritch implicits** (Searing Exarch and Eater of Worlds, tiers 1-6, one of each, on normal, magic and rare helmets, body armours, gloves and boots) and **Corruption implicits** (the base's Vaal implicits at the item level, up to 2, only while the item is corrupted). The item keeps its own implicits next to them.
+- A text cut to fit its place shows in full when hovered.
 - Item level, quality, rarity, corruption and a Volatile Vaal toggle; presets can be saved and loaded.
 - The server checks every item against LocalExile's data and rules and builds it with the game's own code, so the preview and the generated item are the same.
 
