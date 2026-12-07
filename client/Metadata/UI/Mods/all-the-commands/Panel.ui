@@ -4,14 +4,14 @@
 
 <DEFINITIONS>
 
-const $w = 1180;
-const $inner = 1144;
+const $w = 1460;
+const $inner = 1424;
 
 begin Frame
 	id = all_the_commands_panel;
 	aspect_mode = scaley;
-	size = $w, 880;
-	min_size = $w, 860;
+	size = $w, 1000;
+	min_size = $w, 980;
 	auto_size = false, true;
 	float = centre;
 	y = 70;
@@ -74,7 +74,7 @@ begin Frame
 
 		begin Frame
 			id = tabs_host;
-			size = $inner, 700;
+			size = $inner, 820;
 			background_colour = argb( 236, 13, 12, 14 );
 			pixel_border_colour = rgb( 64, 53, 40 );
 		end
@@ -87,7 +87,7 @@ begin Frame
 			begin Label
 				id = status_label;
 				location = 4, 0;
-				size = 550, 34;
+				size = 700, 34;
 				auto_size = false;
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormal;
@@ -97,7 +97,7 @@ begin Frame
 
 			begin Label
 				id = author_label;
-				location = 560, 0;
+				location = 710, 0;
 				size = 276, 34;
 				auto_size = false;
 				text_align = MiddleCentre;

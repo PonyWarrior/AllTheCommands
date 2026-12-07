@@ -11,7 +11,7 @@ public sealed partial class CommandCatalogTests
     [Fact]
     public void Warnings_fit_beside_the_parameters_they_share_space_with()
     {
-        int width = TextFit.Chars(370f, TextFit.Small);
+        int width = TextFit.Chars(CommandDetailView.ParamInputWidth, TextFit.Small);
         foreach (string name in CommandCatalog.DescribedNames)
         {
             CommandEntry entry = CommandCatalog.Describe(new CommandInfo(name, "/" + name, []));

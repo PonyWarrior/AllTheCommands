@@ -17,14 +17,15 @@ public sealed class CommandDetailView : IDisposable
     private const int DescriptionLines = 3;
     private const int WarningLines = 5;
     // Widths of the labels in GmCommandsTab.ui, in .ui units: every text set at runtime is fitted to them (TextFit).
-    private const float TextWidth = 660f;
-    private const float ParamLabelWidth = 170f;
-    private const float ParamHintWidth = 200f;
-    private const float ParamInputWidth = 370f;
-    private const float SuggestionsWidth = 272f;
-    private const float SuggestionsHeight = 9 * Theme.RowHeight;
-    private const float SuggestionsCaptionWidth = 276f;
-    private const float ResultWidth = 400f;
+    private const float TextWidth = 920f;
+    private const float ParamLabelWidth = 200f;
+    private const float ParamHintWidth = 240f;
+    public const float ParamInputWidth = 440f;
+    private const float SuggestionsWidth = 454f;
+    private const float SuggestionsHeight = 10 * Theme.RowHeight;
+    private const float SuggestionsCaptionWidth = 460f;
+    private const float SuggestionsSourceWidth = 462f;
+    private const float ResultWidth = 660f;
     private static readonly int DescriptionWidth = TextFit.Chars(TextWidth, TextFit.Normal);
     private static readonly int WarningWidth = TextFit.Chars(ParamInputWidth, TextFit.Small);
     private const float ConfirmWindow = 4f;
@@ -39,6 +40,12 @@ public sealed class CommandDetailView : IDisposable
     private readonly ParamSlot[] _slots = new ParamSlot[SlotCount];
     private readonly IButton _execute;
     private readonly IUiControl _suggestionsPanel;
+    private readonly ITextBox _suggestionsSearch;
+    private readonly IUiControl _sourceHost;
+    private readonly IComboBox _source;
+    private readonly List<int> _sourceSlots = [];
+    private bool _sourceSyncing;
+    private string _searchSeen = string.Empty;
     private readonly ScrollingList _suggestions;
     private readonly List<IDisposable> _tooltips = [];
     private IDisposable? _resultTooltip;
@@ -67,6 +74,13 @@ public sealed class CommandDetailView : IDisposable
         _executeLabel = root.Require<ILabel>("execute_label");
         _suggestionsCaption = root.Require<ILabel>("suggestions_caption");
         _suggestionsPanel = root.Require<IUiControl>("suggestions_panel");
+        _suggestionsSearch = root.Require<ITextBox>("suggestions_search");
+        _suggestionsSearch.MaxLength = 64;
+        _sourceHost = root.Require<IUiControl>("suggestions_source_host");
+        _source = context.Game.Ui.CreateComboBox(_sourceHost, "suggestions_source");
+        _source.SetPosition(0f, 0f);
+        _source.SetSize(SuggestionsSourceWidth, 32f);
+        _source.SelectionChanged += OnSourceChanged;
         for (int i = 0; i < DescriptionLines; i++)
             _description[i] = root.Require<ILabel>($"desc_line_{i}");
         for (int i = 0; i < WarningLines; i++)
@@ -170,6 +184,21 @@ public sealed class CommandDetailView : IDisposable
         if (entry.Params.Count > SlotCount)
             _context.Logger.Warn($"/{entry.Name} has {entry.Params.Count} parameters; only {SlotCount} are shown.");
 
+        // With more than one lookup parameter (a cluster jewel's theme and notables) a switch picks whose list is shown.
+        _sourceSyncing = true;
+        try
+        {
+            _source.ClearItems();
+            _sourceSlots.Clear();
+            for (int i = 0; i < entry.Params.Count && i < SlotCount; i++)
+            {
+                if (entry.Params[i].LookupKind is null) continue;
+                _sourceSlots.Add(i);
+                _source.AddItem($"Search {entry.Params[i].Label}");
+            }
+        }
+        finally { _sourceSyncing = false; }
+
         // A lookup parameter shows its catalog's first values straight away.
         int lookup = FirstLookupSlot(entry);
         if (lookup >= 0)
@@ -191,6 +220,15 @@ public sealed class CommandDetailView : IDisposable
                 OnInputChanged(i);
             }
         }
+        if (_lookupSlot >= 0)
+        {
+            string search = TextBoxText.Read(_suggestionsSearch);
+            if (search != _searchSeen)
+            {
+                _searchSeen = search;
+                _lookupDelay = LookupDelay;
+            }
+        }
         if (_armed)
         {
             _confirmRemaining -= deltaSeconds;
@@ -203,7 +241,9 @@ public sealed class CommandDetailView : IDisposable
             if (_lookupDelay < 0f && _entry is { } entry && _lookupSlot >= 0 && _lookupSlot < entry.Params.Count
                 && entry.Params[_lookupSlot].LookupKind is { } kind)
             {
-                _client.RequestValues(kind, LookupQuery(entry.Params[_lookupSlot], _slots[_lookupSlot].CurrentText()));
+                // The search box above the list wins; empty, the parameter's own text is the query.
+                string search = _searchSeen.Trim();
+                _client.RequestValues(kind, search.Length > 0 ? search : LookupQuery(entry.Params[_lookupSlot], _slots[_lookupSlot].CurrentText()));
             }
         }
     }
@@ -219,11 +259,33 @@ public sealed class CommandDetailView : IDisposable
     private void BeginLookup(int index, bool immediately)
     {
         if (_entry is not { } entry || entry.Params[index].LookupKind is null) return;
+        if (index != _lookupSlot) ClearSearch();
         _lookupSlot = index;
         _lookupDelay = immediately ? 0f : LookupDelay;
         _suggestionsCaption.Text = TextFit.Fit($"Suggestions - {entry.Params[index].Label}", SuggestionsCaptionWidth, TextFit.SmallCaps);
         _suggestionsCaption.Visible = true;
         _suggestionsPanel.Visible = true;
+        _suggestionsSearch.Visible = true;
+        _sourceHost.Visible = _sourceSlots.Count > 1;
+        int source = _sourceSlots.IndexOf(index);
+        if (source >= 0 && _source.SelectedIndex != source)
+        {
+            _sourceSyncing = true;
+            try { _source.SelectedIndex = source; }
+            finally { _sourceSyncing = false; }
+        }
+    }
+
+    private void OnSourceChanged(int index)
+    {
+        if (_sourceSyncing || index < 0 || index >= _sourceSlots.Count) return;
+        BeginLookup(_sourceSlots[index], immediately: true);
+    }
+
+    private void ClearSearch()
+    {
+        TextBoxText.Write(_suggestionsSearch, string.Empty);
+        _searchSeen = string.Empty;
     }
 
     private void OnValuesReceived(ValuesResponse response)
@@ -257,7 +319,8 @@ public sealed class CommandDetailView : IDisposable
         {
             // Replace the word being typed (the search), keep the values picked before it.
             List<string> words = [.. _slots[_lookupSlot].CurrentText().Split(' ', StringSplitOptions.RemoveEmptyEntries)];
-            if (words.Count > 0 && !_picked.Contains(words[^1])) words.RemoveAt(words.Count - 1);
+            // A query typed in the parameter itself is its last word: the pick replaces it.
+            if (_searchSeen.Trim().Length == 0 && words.Count > 0 && !_picked.Contains(words[^1])) words.RemoveAt(words.Count - 1);
             if (!words.Contains(picked, StringComparer.OrdinalIgnoreCase)) words.Add(picked);
             _picked.Add(picked);
             picked = string.Join(' ', words) + " ";
@@ -273,6 +336,9 @@ public sealed class CommandDetailView : IDisposable
         _suggestionValues = [];
         _suggestionsCaption.Visible = false;
         _suggestionsPanel.Visible = false;
+        _suggestionsSearch.Visible = false;
+        _sourceHost.Visible = false;
+        ClearSearch();
     }
 
     private void OnExecuteClicked()
@@ -427,6 +493,7 @@ public sealed class CommandDetailView : IDisposable
         _client.ValuesReceived -= OnValuesReceived;
         _client.ExecuteCompleted -= OnExecuteCompleted;
         _execute.Clicked -= OnExecuteClicked;
+        _source.SelectionChanged -= OnSourceChanged;
         _suggestions.Dispose();
         _resultTooltip?.Dispose();
         foreach (IDisposable tooltip in _tooltips) tooltip.Dispose();

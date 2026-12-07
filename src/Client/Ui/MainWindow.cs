@@ -61,7 +61,7 @@ public sealed class MainWindow : IDisposable
     public void SetStatus(string text, string? colour = null)
     {
         if (_disposed || _status is null) return;
-        _status.Text = TextFit.Fit(text, 550f, TextFit.Small); // status_label in Panel.ui is 550 wide
+        _status.Text = TextFit.Fit(text, 700f, TextFit.Small); // status_label in Panel.ui is 700 wide
         _status.ForegroundColor = colour ?? Theme.TextMuted;
     }
 
