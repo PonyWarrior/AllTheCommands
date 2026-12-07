@@ -57,6 +57,19 @@ public static class TextFit
         return lines;
     }
 
+    /// <summary><see cref="Wrap(string?, int)"/> kept to <paramref name="maxLines"/> lines, the last ending in "..."
+    /// when text was left out.</summary>
+    public static IReadOnlyList<string> Wrap(string? text, int maxChars, int maxLines)
+    {
+        IReadOnlyList<string> lines = Wrap(text, maxChars);
+        if (lines.Count <= maxLines) return lines;
+        var kept = lines.Take(Math.Max(1, maxLines)).ToList();
+        string last = kept[^1];
+        int room = Math.Max(1, Math.Max(4, maxChars) - 3);
+        kept[^1] = (last.Length > room ? last[..room] : last).TrimEnd() + "...";
+        return kept;
+    }
+
     /// <summary><see cref="Wrap(string?, int)"/> for a row <paramref name="width"/> units wide.</summary>
     public static IReadOnlyList<string> Wrap(string? text, float width, float charWidth) => Wrap(text, Chars(width, charWidth));
 }

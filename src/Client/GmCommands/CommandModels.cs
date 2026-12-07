@@ -54,6 +54,17 @@ public sealed record ParamSpec(string Label, ParamKind Kind)
     /// <summary>Text put into the editor when the command is selected.</summary>
     public string? Default { get; init; }
 
+    /// <summary>Most characters the editor takes. The command line as a whole must stay within
+    /// <see cref="Shared.AllTheCommandsProtocol.MaxArgumentsLength"/>.</summary>
+    public int MaxLength { get; init; } = DefaultMaxLength;
+
+    /// <summary>Shows the whole text wrapped under the editor, with a character count: for long pasted values (item
+    /// JSON) the one-line box cannot show. Only on a command's sole parameter, since the preview takes the space of the
+    /// other parameter rows.</summary>
+    public bool Preview { get; init; }
+
+    public const int DefaultMaxLength = 200;
+
     public static ParamSpec Text(string label, bool optional = false, string? hint = null) =>
         new(label, ParamKind.Text) { Optional = optional, Hint = hint ?? (optional ? "optional" : null) };
 

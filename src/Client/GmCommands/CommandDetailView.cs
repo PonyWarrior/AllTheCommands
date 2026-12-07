@@ -38,6 +38,9 @@ public sealed class CommandDetailView : IDisposable
     private const float RollOneBoxLabelWidth = 364f;
     private const float RollFullWidth = 440f;
     private const float RollsDelay = 0.4f;
+    // The long-text preview under a ParamSpec.Preview parameter: preview_line_* in GmCommandsTab.ui.
+    public const int PreviewLines = 14;
+    public const float PreviewLineWidth = 904f;
 
     private readonly IClientContext _context;
     private readonly CommandClient _client;
@@ -63,6 +66,10 @@ public sealed class CommandDetailView : IDisposable
     private RollsResponse? _rolls;
     private string _rollsSeen = string.Empty;
     private float _rollsDelay = -1f;
+    private readonly ILabel _previewCaption;
+    private readonly IUiControl _previewPanel;
+    private readonly ILabel[] _previewLines = new ILabel[PreviewLines];
+    private int _previewSlot = -1;
 
     private CommandEntry? _entry;
     private IReadOnlyList<ValueOption> _suggestionValues = [];
@@ -113,7 +120,8 @@ public sealed class CommandDetailView : IDisposable
                 root.Require<ITextBox>($"param_input_{i}"),
                 choiceHost,
                 combo);
-            _slots[i].Input.MaxLength = 200; // set here: the 3.29 .ui parser rejects max_length on a TextBox
+            // Set in code: the 3.29 .ui parser rejects max_length on a TextBox. ShowEntry sets each parameter's own.
+            _slots[i].Input.MaxLength = ParamSpec.DefaultMaxLength;
             // A hint cut to fit shows in full on hover.
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(_slots[i].Hint, () => _hintText[index] is { Length: > 0 } hint
                 ? TooltipContent.FromLines(_slots[index].Label.Text, [new TooltipLine(hint, Theme.TextMuted)], titleColor: Theme.Gold)
@@ -138,6 +146,11 @@ public sealed class CommandDetailView : IDisposable
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Full, () => RollTooltip(index)));
         }
 
+        _previewCaption = root.Require<ILabel>("preview_caption");
+        _previewPanel = root.Require<IUiControl>("preview_panel");
+        for (int i = 0; i < PreviewLines; i++)
+            _previewLines[i] = root.Require<ILabel>($"preview_line_{i}");
+
         IUiControl suggestionsHost = root.Require<IUiControl>("suggestions_host");
         _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", SuggestionsWidth, SuggestionsHeight, small: true);
         _suggestions.RowSelected += OnSuggestionSelected;
@@ -160,6 +173,7 @@ public sealed class CommandDetailView : IDisposable
         ClearRolls();
         _rollsSeen = string.Empty;
         _rollsDelay = -1f;
+        _previewSlot = -1;
 
         if (entry is null)
         {
@@ -171,6 +185,7 @@ public sealed class CommandDetailView : IDisposable
             SetWarning(null);
             foreach (ParamSlot slot in _slots) slot.Row.Visible = false;
             _execute.Visible = false;
+            UpdatePreview();
             return;
         }
 
@@ -210,9 +225,12 @@ public sealed class CommandDetailView : IDisposable
             }
             else
             {
+                slot.Input.MaxLength = spec.MaxLength;
                 slot.SetTextSilently(spec.Default ?? string.Empty);
+                if (spec.Preview && _previewSlot < 0) _previewSlot = i;
             }
         }
+        UpdatePreview();
 
         if (entry.Params.Count > SlotCount)
             _context.Logger.Warn($"/{entry.Name} has {entry.Params.Count} parameters; only {SlotCount} are shown.");
@@ -310,6 +328,7 @@ public sealed class CommandDetailView : IDisposable
     private void OnInputChanged(int index)
     {
         Disarm();
+        if (index == _previewSlot) UpdatePreview();
         if (_entry is { } entry && index < entry.Params.Count && entry.Params[index].Kind == ParamKind.Lookup)
             BeginLookup(index, immediately: false);
     }
@@ -533,6 +552,32 @@ public sealed class CommandDetailView : IDisposable
         IReadOnlyList<string> lines = UsageText.Wrap(text, DescriptionWidth, DescriptionLines);
         for (int i = 0; i < DescriptionLines; i++)
             _description[i].Text = i < lines.Count ? lines[i] : string.Empty;
+    }
+
+    /// <summary>Shows the preview parameter's whole text wrapped under it, with how many characters it holds: the
+    /// one-line box shows only a slice of a pasted JSON, and a paste cut at the limit is easy to miss.</summary>
+    private void UpdatePreview()
+    {
+        bool shown = _entry is { } entry && _previewSlot >= 0 && _previewSlot < entry.Params.Count;
+        _previewCaption.Visible = shown;
+        _previewPanel.Visible = shown;
+        if (!shown)
+        {
+            foreach (ILabel line in _previewLines) line.Text = string.Empty;
+            return;
+        }
+
+        ParamSpec spec = _entry!.Params[_previewSlot];
+        string text = _slots[_previewSlot].CurrentText();
+        bool full = text.Length >= spec.MaxLength;
+        _previewCaption.Text = TextFit.Fit(full
+            ? $"Preview - {text.Length} / {spec.MaxLength} characters - limit, may be cut"
+            : $"Preview - {text.Length} / {spec.MaxLength} characters", TextWidth, TextFit.SmallCaps);
+        _previewCaption.ForegroundColor = full ? Theme.Warning : "rgb(150, 92, 70)";
+
+        IReadOnlyList<string> lines = TextFit.Wrap(text, TextFit.Chars(PreviewLineWidth, TextFit.Small), PreviewLines);
+        for (int i = 0; i < PreviewLines; i++)
+            _previewLines[i].Text = i < lines.Count ? lines[i] : string.Empty;
     }
 
     private void SetWarning(string? text)

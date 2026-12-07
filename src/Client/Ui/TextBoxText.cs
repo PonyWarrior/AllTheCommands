@@ -40,7 +40,8 @@ internal static class TextBoxText
             ? Marshal.GetDelegateForFunctionPointer<WStringAssign>(assign)
             : null;
     }
-    private const int MaxChars = 1024;
+    // A sanity bound on the length read from game memory, well above any box's MaxLength.
+    private const int MaxChars = 4096;
 
     /// <summary>The box's current text: the content string read directly, or LECE's read when that is not possible.
     /// (LECE's read falls back to the last text written from code, which is stale once the player edits it.)</summary>

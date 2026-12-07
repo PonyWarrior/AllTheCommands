@@ -1157,6 +1157,181 @@ begin Frame
 		end
 
 		begin Label
+			id = preview_caption;
+			location = 18, 282;
+			size = 920, 20;
+			visible = false;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormalSC;
+			foreground_colour = rgb( 150, 92, 70 );
+			text = "";
+		end
+
+		begin Frame
+			id = preview_panel;
+			location = 18, 304;
+			size = 920, 288;
+			visible = false;
+			background_colour = argb( 236, 6, 6, 8 );
+			pixel_border_colour = rgb( 62, 52, 40 );
+
+			begin Label
+				id = preview_line_0;
+				location = 8, 4;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_1;
+				location = 8, 24;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_2;
+				location = 8, 44;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_3;
+				location = 8, 64;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_4;
+				location = 8, 84;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_5;
+				location = 8, 104;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_6;
+				location = 8, 124;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_7;
+				location = 8, 144;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_8;
+				location = 8, 164;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_9;
+				location = 8, 184;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_10;
+				location = 8, 204;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_11;
+				location = 8, 224;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_12;
+				location = 8, 244;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+
+			begin Label
+				id = preview_line_13;
+				location = 8, 264;
+				size = 904, 20;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 216, 208, 192 );
+				text = "";
+			end
+		end
+
+		begin Label
 			id = result_label;
 			location = 272, 620;
 			size = 660, 44;

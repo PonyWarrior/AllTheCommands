@@ -28,8 +28,8 @@ public static class AllTheCommandsProtocol
     /// <summary>The server mod whose chat commands the GM Commands tab drives.</summary>
     public const string GmCommandsModId = "gm-commands";
 
-    /// <summary>Longest argument string the server accepts for one command.</summary>
-    public const int MaxArgumentsLength = 512;
+    /// <summary>Longest argument string the server accepts for one command (room for a pasted item JSON).</summary>
+    public const int MaxArgumentsLength = 1024;
 
     /// <summary>Most completion values returned for one <see cref="ValuesRequest"/>.</summary>
     public const int MaxValuesPerRequest = 40;

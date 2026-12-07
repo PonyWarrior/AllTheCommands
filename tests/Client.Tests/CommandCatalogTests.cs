@@ -116,6 +116,38 @@ public sealed partial class CommandCatalogTests
         return null;
     }
 
+    [Fact]
+    public void Previews_are_on_a_commands_sole_parameter_and_fit_the_server_limit()
+    {
+        foreach (string name in CommandCatalog.DescribedNames)
+        {
+            CommandEntry entry = CommandCatalog.Describe(new CommandInfo(name, "/" + name, []));
+            int total = entry.Params.Sum(p => p.Kind == ParamKind.Choice ? 0 : p.MaxLength + 1);
+            Assert.True(total <= AllTheCommandsProtocol.MaxArgumentsLength, $"/{name} can send {total} characters");
+            if (!entry.Params.Any(p => p.Preview)) continue;
+            Assert.Single(entry.Params);
+            Assert.Null(entry.Warning);
+            Assert.Null(entry.Params[0].LookupKind);
+        }
+    }
+
+    [Fact]
+    public void Give_crafted_item_takes_a_long_json_with_a_preview()
+    {
+        CommandEntry entry = CommandCatalog.Describe(new CommandInfo("item_give", "/item_give <json>", []));
+        ParamSpec json = Assert.Single(entry.Params);
+        Assert.True(json.Preview);
+        Assert.Equal(CommandCatalog.ItemJsonMaxLength, json.MaxLength);
+        Assert.True(json.MaxLength > ParamSpec.DefaultMaxLength);
+    }
+
+    [Fact]
+    public void Preview_lines_hold_a_full_item_json()
+    {
+        int perLine = TextFit.Chars(CommandDetailView.PreviewLineWidth, TextFit.Small);
+        Assert.True(perLine * CommandDetailView.PreviewLines >= CommandCatalog.ItemJsonMaxLength);
+    }
+
     [GeneratedRegex("""\.Add\("([a-z_]+)",""")]
     private static partial Regex AddRegex();
 }

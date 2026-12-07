@@ -45,4 +45,14 @@ public sealed class TextFitTests
         Assert.Equal(text, string.Join(" ", lines.Select(l => l.Trim())));
         Assert.Equal(["short"], ScrollingList.Lines("short", 20, wrap: true));
     }
+
+    [Fact]
+    public void WrapKeepsToMaxLinesEndingInEllipsis()
+    {
+        IReadOnlyList<string> lines = TextFit.Wrap(new string('x', 50), 10, 3);
+        Assert.Equal(3, lines.Count);
+        Assert.Equal("xxxxxxxxxx", lines[0]);
+        Assert.Equal("xxxxxxx...", lines[2]);
+        Assert.Equal(["abcd", "efgh"], TextFit.Wrap("abcdefgh", 4, 2));
+    }
 }
