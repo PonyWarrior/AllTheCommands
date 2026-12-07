@@ -67,13 +67,16 @@ public sealed class ScrollingList : IDisposable
     public event Action<int>? RowSelected;
 
     /// <param name="small">Rows in the small font (for long values such as suggestions).</param>
-    public ScrollingList(IClientContext context, IUiControl host, string idPrefix, float width, float height, bool small = false)
+    /// <param name="scrollbarRoom">Width kept free on the right for the scrollbar; a list sized to never scroll can
+    /// keep less.</param>
+    public ScrollingList(IClientContext context, IUiControl host, string idPrefix, float width, float height, bool small = false,
+        float scrollbarRoom = ScrollbarRoom)
     {
         _context = context;
         _idPrefix = idPrefix;
         _width = width;
         _height = height;
-        _rowWidth = width - ScrollbarRoom;
+        _rowWidth = width - scrollbarRoom;
         _rowUi = small ? AllTheCommandsProtocol.ListRowSmallUiPath : AllTheCommandsProtocol.ListRowUiPath;
         _charWidth = small ? TextFit.Small : TextFit.Normal;
         _scroll = context.Game.Ui.CreateScrollableFrame(host, $"{idPrefix}_scroll");

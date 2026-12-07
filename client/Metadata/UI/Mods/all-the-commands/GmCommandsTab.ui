@@ -1,5 +1,7 @@
 // All The Commands - GM Commands tab layout, loaded into the tab's page with IUiService.CreateWindowInto.
-// The category combo box, the command list and the suggestion list are created at runtime inside their *_host frames.
+// The category picker rows, the command list and the suggestion list are created at runtime inside their *_host frames.
+// category_popup is the picker category_button opens: tall enough for every category, so it never scrolls, and the
+// root's last child, so it draws over the panels below it.
 // TextBox: no max_length here (3.29 rejects it; MaxLength is set in code).
 // Stock 3.29 controls only, unique sibling ids, no margin on Picture inside StackLayout.
 
@@ -74,10 +76,37 @@ begin Frame
 			text = "Category";
 		end
 
-		begin Frame
-			id = category_host;
+		begin BasicButton
+			id = category_button;
 			location = 414, 22;
 			size = 300, 34;
+			mouse_enabled = true;
+			background_colour = argb( 236, 6, 6, 8 );
+			pixel_border_colour = rgb( 92, 76, 56 );
+
+			begin Label
+				id = category_value;
+				location = 10, 0;
+				size = 250, 34;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.Normal;
+				foreground_colour = rgb( 236, 230, 218 );
+				mouse_enabled = false;
+				text = "All categories";
+			end
+
+			begin Label
+				id = category_arrow;
+				location = 266, 0;
+				size = 26, 34;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 186, 160, 116 );
+				mouse_enabled = false;
+				text = "v";
+			end
 		end
 
 		begin Label
@@ -1136,6 +1165,22 @@ begin Frame
 			font = Fonts.SmallNormal;
 			foreground_colour = rgb( 150, 140, 122 );
 			text = "";
+		end
+	end
+
+	begin Frame
+		id = category_popup;
+		location = 414, 58;
+		size = 300, 400;
+		visible = false;
+		mouse_enabled = true;
+		background_colour = argb( 250, 8, 8, 10 );
+		pixel_border_colour = rgb( 104, 86, 62 );
+
+		begin Frame
+			id = category_popup_host;
+			location = 0, 5;
+			size = 300, 390;
 		end
 	end
 end
