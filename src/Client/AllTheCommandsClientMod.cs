@@ -9,7 +9,7 @@ using LocalExile.Client.Sdk.Engine;
 namespace DualMod.AllTheCommands.Client;
 
 /// <summary>
-/// Client half of <c>all-the-commands</c>: the HUD button and the Insert hotkey that toggle the window, the protocol
+/// Client half of <c>all-the-commands</c>: the HUD button and the F8 hotkey that toggle the window, the protocol
 /// client, and the list of tabs. To add a tab, add its factory to <see cref="TabFactories"/>.
 /// </summary>
 public sealed class AllTheCommandsClientMod : IClientMod
@@ -42,19 +42,20 @@ public sealed class AllTheCommandsClientMod : IClientMod
             AllTheCommandsProtocol.SlotButtonId,
             "Commands",
             ToggleWindow,
-            new SlotAttachmentOptions(Order: 50, Width: 108f, Height: 26f, Tooltip: "All The Commands (Insert)")));
+            new SlotAttachmentOptions(Order: 50, Width: 108f, Height: 26f, Tooltip: "All The Commands (F8)")));
 
         context.TrackDisposable(context.Game.Input.Keybinds.Register(
             AllTheCommandsProtocol.ToggleKeybindId,
             "Toggle All The Commands",
-            KeyChord.FromKey(0x2D), // VK_INSERT
+            // VK_F8. Not Insert: LECE 1.5.0's shared overlay toggles on Insert and swallows the key before mods see it.
+            KeyChord.FromKey(0x77),
             () =>
             {
                 if (!_unloading)
                     ToggleWindow();
             },
-            // Insert types nothing, so it may fire while a text box has focus. It must: a search box that still had focus
-            // when the window closed kept it while hidden, and with this false Insert could no longer open the window.
+            // F8 types nothing, so it may fire while a text box has focus. It must: a search box that still had focus
+            // when the window closed kept it while hidden, and with this false F8 could no longer open the window.
             allowWhenTextInputFocused: true,
             suppressGameInput: true));
 
