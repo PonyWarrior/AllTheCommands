@@ -53,3 +53,7 @@ Gdy gra nie wczyta layoutu, w `logs\nativemods-shim.log` jest tylko `0xE06D7363`
 3. Uruchom grę ze zmienną `ATC_UI_PROBE=<nazwa1>,<nazwa2>`. Na ekranie logowania mod wczyta każdy kawałek i zapisze w logu `[probe] OK/FAIL`.
 
 Znane pułapki 3.29: `max_length` na `TextBox` wywala parser, więc limit ustawia się w kodzie przez `ITextBox.MaxLength`. Pola tekstowe deklaruj jak w przykładach LECE: `font = Fonts[ "TextBox" ].Normal;` i `caret_colour = Colours.White;`.
+
+## Współtworzenie i licencja
+
+Pull requesty są mile widziane. Jak je przygotować, opisuje [CONTRIBUTING.md](CONTRIBUTING.md). Projekt jest na licencji [MIT](LICENSE).
