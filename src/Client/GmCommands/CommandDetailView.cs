@@ -103,6 +103,7 @@ public sealed class CommandDetailView : IDisposable
         _suggestionsSearch.MaxLength = 64;
         _sourceHost = root.Require<IUiControl>("suggestions_source_host");
         _source = context.Game.Ui.CreateComboBox(_sourceHost, "suggestions_source");
+        Dropdowns.Track(_source);
         _source.SetPosition(0f, 0f);
         _source.SetSize(SuggestionsSourceWidth, 32f);
         _source.SelectionChanged += OnSourceChanged;
@@ -116,6 +117,7 @@ public sealed class CommandDetailView : IDisposable
             int index = i;
             IUiControl choiceHost = root.Require<IUiControl>($"param_choice_host_{i}");
             IComboBox combo = context.Game.Ui.CreateComboBox(choiceHost, $"param_choice_{i}");
+            Dropdowns.Track(combo);
             combo.SetPosition(0f, 0f);
             combo.SetSize(ParamInputWidth, 32f);
             _slots[i] = new ParamSlot(

@@ -124,6 +124,7 @@ internal static class UiBits
         combo.SetSize(width, height);
         foreach (string item in items) combo.AddItem(item);
         combo.SelectedIndex = 0;
+        Dropdowns.Track(combo);
         return combo;
     }
 
