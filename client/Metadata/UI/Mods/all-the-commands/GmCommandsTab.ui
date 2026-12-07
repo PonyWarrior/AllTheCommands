@@ -503,6 +503,40 @@ begin Frame
 				text = "";
 			end
 
+			begin BasicButton
+				id = roll_pick_0;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_0;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_0;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
+			end
+
 			begin TextBox
 				id = roll_value_0_0;
 				location = 296, 0;
@@ -557,6 +591,40 @@ begin Frame
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
+			end
+
+			begin BasicButton
+				id = roll_pick_1;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_1;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_1;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
 			end
 
 			begin TextBox
@@ -615,6 +683,40 @@ begin Frame
 				text = "";
 			end
 
+			begin BasicButton
+				id = roll_pick_2;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_2;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_2;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
+			end
+
 			begin TextBox
 				id = roll_value_2_0;
 				location = 296, 0;
@@ -669,6 +771,40 @@ begin Frame
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
+			end
+
+			begin BasicButton
+				id = roll_pick_3;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_3;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_3;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
 			end
 
 			begin TextBox
@@ -727,6 +863,40 @@ begin Frame
 				text = "";
 			end
 
+			begin BasicButton
+				id = roll_pick_4;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_4;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_4;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
+			end
+
 			begin TextBox
 				id = roll_value_4_0;
 				location = 296, 0;
@@ -781,6 +951,40 @@ begin Frame
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
+			end
+
+			begin BasicButton
+				id = roll_pick_5;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_5;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_5;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
 			end
 
 			begin TextBox
@@ -839,6 +1043,40 @@ begin Frame
 				text = "";
 			end
 
+			begin BasicButton
+				id = roll_pick_6;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_6;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_6;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
+			end
+
 			begin TextBox
 				id = roll_value_6_0;
 				location = 296, 0;
@@ -893,6 +1131,40 @@ begin Frame
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
+			end
+
+			begin BasicButton
+				id = roll_pick_7;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_7;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_7;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
 			end
 
 			begin TextBox
@@ -951,6 +1223,40 @@ begin Frame
 				text = "";
 			end
 
+			begin BasicButton
+				id = roll_pick_8;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_8;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_8;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
+			end
+
 			begin TextBox
 				id = roll_value_8_0;
 				location = 296, 0;
@@ -1005,6 +1311,40 @@ begin Frame
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
+			end
+
+			begin BasicButton
+				id = roll_pick_9;
+				location = 0, 0;
+				size = 364, 28;
+				visible = false;
+				mouse_enabled = true;
+				background_colour = argb( 236, 6, 6, 8 );
+				pixel_border_colour = rgb( 92, 76, 56 );
+
+				begin Label
+					id = roll_pick_text_9;
+					location = 8, 0;
+					size = 330, 28;
+					auto_size = false;
+					text_align = MiddleLeft;
+					font = Fonts.SmallNormal;
+					foreground_colour = rgb( 236, 230, 218 );
+					mouse_enabled = false;
+					text = "";
+				end
+
+				begin Label
+					id = roll_pick_arrow_9;
+					location = 338, 0;
+					size = 22, 28;
+					auto_size = false;
+					text_align = MiddleCentre;
+					font = Fonts.SmallNormalSC;
+					foreground_colour = rgb( 186, 160, 116 );
+					mouse_enabled = false;
+					text = ">";
+				end
 			end
 
 			begin TextBox
