@@ -72,7 +72,8 @@ public sealed class FoulbornGatewayHost(Func<string, Player?> playerOf, Action<s
         await Program.Send(player, InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory),
             inventory.NextRevision(PlayerInventories.MainInventory), [], [added]), $"0x00bf inventory 1: Item Creator {preview.Name}");
         log($"Item Creator: {preview.Name} ({preview.BaseName}) for {player.Character.Name}: {plan.Mods.Count} modifiers"
-            + (plan.Foulborn ? ", Foulborn" : "") + (plan.FracturedCount > 0 ? $", {plan.FracturedCount} fractured" : ""));
+            + (plan.Foulborn ? ", Foulborn" : "") + (plan.FracturedCount > 0 ? $", {plan.FracturedCount} fractured" : "")
+            + (plan.Spec.Free ? ", free mode" : "") + (plan.Spec.Free && plan.Spec.Vestigial ? ", Vestigial" : ""));
         return new FbBuildOutcome(true, true, $"{preview.Name} is in your inventory.", preview);
     }
 }
@@ -219,6 +220,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
 
         _implicitSources = new(BuildImplicitSources);
+        // PublicationOnly: a failed build is not cached, so the next request tries again instead of failing until a restart.
+        _anyMods = new(BuildAnyMods, LazyThreadSafetyMode.PublicationOnly);
     }
 
     /// <summary>Adds an entry per legacy version (LegacyUniques) the game data can make: its unique is in the data, its
@@ -276,6 +279,40 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         return explicitSets.Any(ids => LegacyUniques.SameAs(legacy, implicitIds, ids, Range));
     }
 
+    // ---- free mode: every modifier of the game data ----
+
+    readonly Lazy<(List<FbModInfo> List, Dictionary<string, FbModInfo> ById)> _anyMods;
+
+    (List<FbModInfo> List, Dictionary<string, FbModInfo> ById) BuildAnyMods()
+    {
+        var list = new List<FbModInfo>();
+        foreach (var m in _items.Mods.All)
+        {
+            if (m.Stats.Count == 0) continue;
+            // One modifier the stat descriptions cannot word must not take the whole list down: it is listed by its id
+            // (and worded by its id in the preview, ValueLines). One the data cannot even range is left out.
+            try { list.Add(Info(m, i => m.RangeAt(i), FreeSource(m))); }
+            catch (Exception)
+            {
+                try
+                {
+                    list.Add(new FbModInfo(m.Id, m.Name, m.GenerationType, m.Level, [], [.. m.Families],
+                        [.. m.Stats.Select((st, i) => new FbStatRange(st.Name, Math.Min(m.RangeAt(i).Min, m.RangeAt(i).Max),
+                            Math.Max(m.RangeAt(i).Min, m.RangeAt(i).Max)))], [m.Id], FreeSource(m), 0));
+                }
+                catch (Exception) { }
+            }
+        }
+        var byId = new Dictionary<string, FbModInfo>(StringComparer.Ordinal);
+        foreach (var info in list) byId.TryAdd(info.Id, info);
+        return (list, byId);
+    }
+
+    static string FreeSource(ModCatalog.Mod m) => m.Id.StartsWith("MutatedUnique", StringComparison.Ordinal) ? "Foulborn"
+        : m.GenerationType switch { 1 => "Prefix", 2 => "Suffix", 3 => "Implicit / unique", 5 => "Corruption", _ => $"Generation {m.GenerationType}" };
+
+    public FbModInfo? AnyMod(string id) => _anyMods.Value.ById.GetValueOrDefault(id);
+
     static Dictionary<string, string> ClassNames()
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -294,8 +331,13 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     static IReadOnlyList<string> Lines(ModCatalog.Mod mod, Func<int, (int Min, int Max)> range) =>
         ModWording.RangeLines([.. mod.Stats.Select((s, i) => (s.Name, range(i).Min, range(i).Max))], Describe);
 
-    static IReadOnlyList<string> ValueLines(ModCatalog.Mod mod, IReadOnlyList<int> values) =>
-        ModWording.Lines([.. mod.Stats.Select(s => s.Name)], values, Describe);
+    /// <summary>The modifier's lines at these values; one the stat descriptions cannot word (free mode lists those too)
+    /// is shown as its id and values instead of failing the preview and the build.</summary>
+    static IReadOnlyList<string> ValueLines(ModCatalog.Mod mod, IReadOnlyList<int> values)
+    {
+        try { return ModWording.Lines([.. mod.Stats.Select(s => s.Name)], values, Describe); }
+        catch (Exception) { return [$"{mod.Id}: {string.Join(", ", values)}"]; }
+    }
 
     static StatDescription? Describe(string stat) => Descriptions.For(stat) is { } d
         ? DescriptionCache.GetValue(d, x => new StatDescription(x.Stats,
@@ -501,6 +543,9 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                     return [];
                 }
                 return EldritchImplicits(type);
+            case FoulbornPool.AnyImplicit:
+            case FoulbornPool.AnyExplicit:
+                return _anyMods.Value.List;
             default:
                 error = $"Unknown pool \"{pool}\".";
                 return null;
@@ -693,12 +738,22 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                 error = $"The server cannot create the unique \"{spec.Unique}\".";
                 return null;
             }
-            if (unique.FracturedCount > 0 && plan.FracturedCount > 0)
+            if (!spec.Free && unique.FracturedCount > 0 && plan.FracturedCount > 0)
             {
                 error = $"{entry.DefinitionName} has fractured modifiers of its own: it cannot get another.";
                 return null;
             }
-            (item, type, name) = (unique with { FracturedCount = (byte)(unique.FracturedCount + plan.FracturedCount) }, uniqueType, entry.DefinitionName);
+            // In free mode the plan names every explicit, the unique's own included, so its fractured count is the plan's.
+            // The unique's own fractured modifiers (its first FracturedCount explicits) come as plain originals from the
+            // draft: they stay fractured, and so go first.
+            if (spec.Free && unique.FracturedCount > 0)
+                plan = plan with
+                {
+                    Mods = [.. plan.Mods.Select(m => m.Role == FoulbornRole.Original && m.Slot >= 0 && m.Slot < unique.FracturedCount
+                        ? m with { Fractured = true } : m)],
+                };
+            byte fractured = (byte)(spec.Free ? plan.FracturedCount : unique.FracturedCount + plan.FracturedCount);
+            (item, type, name) = (unique with { FracturedCount = fractured }, uniqueType, entry.DefinitionName);
         }
         else
         {
@@ -707,7 +762,13 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                 error = $"No craftable base \"{spec.BaseId}\".";
                 return null;
             }
-            var rarity = spec.Rarity.ToLowerInvariant() switch { "magic" => ItemRarity.Magic, "rare" => ItemRarity.Rare, _ => ItemRarity.Normal };
+            var rarity = spec.Rarity.ToLowerInvariant() switch
+            {
+                "magic" => ItemRarity.Magic,
+                "rare" => ItemRarity.Rare,
+                "unique" when spec.Free => ItemRarity.Unique,
+                _ => ItemRarity.Normal,
+            };
             var (sockets, links) = _items.DefaultSockets(baseType, spec.ItemLevel, random: Random.Shared);
             item = ItemCatalog.Create(baseType, sockets, links) with
             {
@@ -733,9 +794,10 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         item = item with
         {
             ItemLevel = (byte)Math.Clamp(spec.ItemLevel, 1, 100),
-            Quality = (byte)Math.Clamp(spec.Quality, 0, FoulbornRules.MaxQuality),
+            Quality = (byte)Math.Clamp(spec.Quality, 0, spec.Free ? FoulbornProtocol.MaxFreeQuality : FoulbornRules.MaxQuality),
             Corrupted = item.Corrupted || spec.Corrupted || spec.Volatile,
             Foulborn = plan.Foulborn,
+            Vestigial = spec.Free ? spec.Vestigial : item.Vestigial,
             Mods = [.. kept.Where(m => m.Section == ModSection.Enchant), .. implicitMods.OfType<ItemMod>(), .. explicitMods.OfType<ItemMod>(),
                 .. kept.Where(m => m.Section != ModSection.Enchant)],
         };
@@ -753,7 +815,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             Corrupted: item.Corrupted,
             Fractured: item.FracturedCount,
             Implicits: [.. enchantLines, .. plan.Implicits.SelectMany(p => PreviewLines(p, spec.Volatile))],
-            Explicits: [.. plan.Explicits.SelectMany(p => PreviewLines(p, spec.Volatile))]);
+            Explicits: [.. plan.Explicits.SelectMany(p => PreviewLines(p, spec.Volatile))],
+            Vestigial: item.Vestigial);
         return (item, type, preview);
     }
 
@@ -775,7 +838,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                 FoulbornRole.UniqueImplicit => "unique_implicit",
                 FoulbornRole.CorruptedImplicit => "corrupted_implicit",
                 FoulbornRole.EldritchImplicit => "eldritch_implicit",
-                FoulbornRole.OwnImplicit => "implicit",
+                FoulbornRole.OwnImplicit or FoulbornRole.FreeImplicit => "implicit",
+                _ when planned.Mod.Id.StartsWith("MutatedUnique", StringComparison.Ordinal) => "mutated",
                 _ => "explicit",
             };
         foreach (string line in ValueLines(mod, planned.Values))

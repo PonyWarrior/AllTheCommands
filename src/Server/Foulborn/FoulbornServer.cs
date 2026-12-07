@@ -119,7 +119,18 @@ public sealed class FoulbornServer : IDisposable
         try { context = catalog.Context(spec, out error); }
         catch (Exception ex) { _log($"Foulborn context failed: {ex}"); return Fail(ex.Message); }
         if (context is null) return Fail(error ?? "Unknown item.");
-        if (FoulbornRules.Check(spec, context, out var errors) is not { } plan)
+        FoulbornPlan? plan;
+        IReadOnlyList<string> errors;
+        // The free check reads the ALL mods catalog, built on first use over every modifier: a failure there answers
+        // the request like any other instead of leaving it unanswered.
+        try
+        {
+            plan = spec.Free
+                ? FoulbornRules.CheckFree(spec, context, catalog.AnyMod, out errors)
+                : FoulbornRules.Check(spec, context, out errors);
+        }
+        catch (Exception ex) { _log($"Foulborn check failed: {ex}"); return Fail(ex.Message); }
+        if (plan is null)
             return Fail(errors.Count == 1 ? errors[0] : $"{errors.Count} problems: {errors[0]}", errors);
 
         if (!_building.TryAdd(connectionId, 0)) return Fail("Another item is still being made.");

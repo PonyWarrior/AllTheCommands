@@ -28,6 +28,9 @@ public interface IFoulbornCatalog
 
     /// <summary>What a spec is checked against, or null with why (unknown unique or base).</summary>
     RuleContext? Context(FbSpec spec, out string? error);
+
+    /// <summary>Free mode: any modifier of the game data by its Mods.dat Id, worded with its own ranges, or null.</summary>
+    FbModInfo? AnyMod(string id);
 }
 
 /// <summary>What building an item did.</summary>

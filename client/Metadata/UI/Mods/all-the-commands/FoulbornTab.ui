@@ -54,6 +54,25 @@ begin Frame
 				text = "Item Base";
 			end
 		end
+		begin BasicButton
+			id = free_button;
+			location = 402, 0;
+			size = 128, 34;
+			mouse_enabled = true;
+			background_colour = argb( 236, 30, 26, 24 );
+			pixel_border_colour = rgb( 104, 86, 62 );
+			begin Label
+				id = free_label;
+				location = 0, 0;
+				size = 128, 34;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 206, 190, 160 );
+				mouse_enabled = false;
+				text = "Free: off";
+			end
+		end
 		begin Label
 			id = preset_caption;
 			location = 536, 0;
@@ -836,18 +855,18 @@ begin Frame
 		begin Frame
 			id = preview_list_panel;
 			location = 6, 152;
-			size = 480, 364;
+			size = 480, 326;
 			background_colour = argb( 236, 5, 4, 4 );
 			pixel_border_colour = rgb( 62, 44, 30 );
 			begin Frame
 				id = preview_list_host;
 				location = 0, 2;
-				size = 480, 360;
+				size = 480, 322;
 			end
 		end
 		begin Label
 			id = preview_status;
-			location = 12, 520;
+			location = 12, 482;
 			size = 468, 26;
 			auto_size = false;
 			text_align = MiddleLeft;
@@ -857,7 +876,7 @@ begin Frame
 		end
 		begin Label
 			id = ilvl_caption;
-			location = 12, 552;
+			location = 12, 514;
 			size = 124, 32;
 			auto_size = false;
 			text_align = MiddleLeft;
@@ -867,7 +886,7 @@ begin Frame
 		end
 		begin TextBox
 			id = ilvl_box;
-			location = 138, 552;
+			location = 138, 514;
 			size = 56, 32;
 			font = Fonts[ "TextBox" ].Normal;
 			caret_colour = Colours.White;
@@ -878,7 +897,7 @@ begin Frame
 		end
 		begin Label
 			id = quality_caption;
-			location = 206, 552;
+			location = 206, 514;
 			size = 96, 32;
 			auto_size = false;
 			text_align = MiddleLeft;
@@ -888,7 +907,7 @@ begin Frame
 		end
 		begin TextBox
 			id = quality_box;
-			location = 304, 552;
+			location = 304, 514;
 			size = 52, 32;
 			font = Fonts[ "TextBox" ].Normal;
 			caret_colour = Colours.White;
@@ -899,7 +918,7 @@ begin Frame
 		end
 		begin BasicButton
 			id = apply_props_button;
-			location = 364, 552;
+			location = 364, 514;
 			size = 116, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
@@ -918,12 +937,12 @@ begin Frame
 		end
 		begin Frame
 			id = rarity_host;
-			location = 12, 591;
+			location = 12, 553;
 			size = 230, 30;
 		end
 		begin BasicButton
 			id = volatile_button;
-			location = 12, 590;
+			location = 12, 552;
 			size = 230, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
@@ -942,7 +961,7 @@ begin Frame
 		end
 		begin BasicButton
 			id = corrupt_button;
-			location = 250, 590;
+			location = 250, 552;
 			size = 230, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
@@ -957,6 +976,44 @@ begin Frame
 				foreground_colour = rgb( 206, 190, 160 );
 				mouse_enabled = false;
 				text = "Corrupted: no";
+			end
+		end
+		begin BasicButton
+			id = vestigial_button;
+			location = 12, 590;
+			size = 230, 32;
+			mouse_enabled = true;
+			background_colour = argb( 236, 30, 26, 24 );
+			pixel_border_colour = rgb( 104, 86, 62 );
+			begin Label
+				id = vestigial_label;
+				location = 0, 0;
+				size = 230, 32;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 206, 190, 160 );
+				mouse_enabled = false;
+				text = "Vestigial: no";
+			end
+		end
+		begin BasicButton
+			id = foulborn_button;
+			location = 250, 590;
+			size = 230, 32;
+			mouse_enabled = true;
+			background_colour = argb( 236, 30, 26, 24 );
+			pixel_border_colour = rgb( 104, 86, 62 );
+			begin Label
+				id = foulborn_label;
+				location = 0, 0;
+				size = 230, 32;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 206, 190, 160 );
+				mouse_enabled = false;
+				text = "Foulborn: auto";
 			end
 		end
 		begin BasicButton

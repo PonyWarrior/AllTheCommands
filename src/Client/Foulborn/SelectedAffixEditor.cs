@@ -102,6 +102,8 @@ public sealed class SelectedAffixEditor : IDisposable
         FoulbornRole.CorruptedImplicit => "Corruption implicit",
         FoulbornRole.EldritchImplicit => m.Info.Generation == FoulbornProtocol.ExarchGeneration ? "Exarch implicit" : "Eater implicit",
         FoulbornRole.Affix => m.Info.Generation == 1 ? "Prefix" : "Suffix",
+        FoulbornRole.FreeImplicit => "Implicit (free)",
+        FoulbornRole.FreeExplicit => m.Info.Generation switch { 1 => "Prefix (free)", 2 => "Suffix (free)", _ => "Explicit (free)" },
         _ => m.Role,
     } + (m.Fractured ? ", fractured" : "") + (m.Empowered ? ", empowered" : "");
 
@@ -124,6 +126,7 @@ public sealed class SelectedAffixEditor : IDisposable
             FoulbornRole.UniqueImplicit => FoulbornColours.UniqueImplicit,
             FoulbornRole.CorruptedImplicit => FoulbornColours.Corrupted,
             FoulbornRole.EldritchImplicit => FoulbornColours.Eldritch,
+            _ when m.Info.Id.StartsWith("MutatedUnique", StringComparison.Ordinal) => FoulbornColours.Mutated,
             _ => FoulbornColours.Modifier,
         };
 
@@ -150,7 +153,8 @@ public sealed class SelectedAffixEditor : IDisposable
             var (low, high) = _draft!.Bounds(mod, i);
             return low == high ? low.ToString(CultureInfo.InvariantCulture) : $"{low} to {high}";
         });
-        string why = (mod.Empowered ? " (empowered)" : "") + (_draft!.VolatileScales(mod) ? " (Volatile Vaal)" : "");
+        string why = (mod.Empowered ? " (empowered)" : "") + (_draft!.VolatileScales(mod) ? " (Volatile Vaal)" : "")
+            + (_draft.Free ? " (free: any value)" : "");
         UiBits.Set(_range, $"Range: {string.Join(" | ", ranges)}{why}", 520f, TextFit.Small, Theme.Text);
         _values.Write(string.Join(" ", mod.Values.Select(v => v.ToString(CultureInfo.InvariantCulture))));
         if (_removeCaption is not null) _removeCaption.Text = mod.Role == FoulbornRole.Mutated ? "Restore" : "Remove";
@@ -199,6 +203,13 @@ public sealed class SelectedAffixEditor : IDisposable
     private void ToggleFractured()
     {
         if (Selected is not { } mod) { Say("Select a modifier first.", Theme.Warning); return; }
+        if (_draft?.Free == true)
+        {
+            if (mod.IsImplicit) { Say("An implicit cannot be fractured.", Theme.Warning); return; }
+            mod.Fractured = !mod.Fractured;
+            Commit(mod);
+            return;
+        }
         if (mod.Role != FoulbornRole.Affix) { Say("Only an added prefix or suffix can be fractured.", Theme.Warning); return; }
         if (_draft?.Mode == FoulbornMode.Unique) { Say("A unique's extra affix is always fractured (Exciting Items).", Theme.Warning); return; }
         mod.Fractured = !mod.Fractured;

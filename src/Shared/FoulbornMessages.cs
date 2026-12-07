@@ -29,6 +29,15 @@ public static class FoulbornProtocol
 
     /// <summary>How much stronger an empowered modifier may roll than the top of its range (Exciting Items: 10-100%).</summary>
     public const int MaxEmpowerPercent = 100;
+
+    /// <summary>Most modifiers a free-mode spec may name.</summary>
+    public const int MaxFreeSpecMods = 64;
+
+    /// <summary>Highest quality free mode gives (the item's quality is one byte).</summary>
+    public const int MaxFreeQuality = 255;
+
+    /// <summary>The widest value free mode lets a stat take, on the client and on the server.</summary>
+    public const int FreeValueLimit = 1_000_000_000;
 }
 
 /// <summary>What kind of item the creator starts from.</summary>
@@ -66,6 +75,16 @@ public static class FoulbornRole
     /// <summary>A Searing Exarch or Eater of Worlds implicit (Eldritch Ember or Ichor) of a normal, magic or rare helmet,
     /// body armour, pair of gloves or boots: at most one of each.</summary>
     public const string EldritchImplicit = "eldritch_implicit";
+
+    /// <summary>Free mode: any modifier of the game data, as an implicit.</summary>
+    public const string FreeImplicit = "free_implicit";
+
+    /// <summary>Free mode: any modifier of the game data, as an explicit (prefix, suffix or anything else).</summary>
+    public const string FreeExplicit = "free_explicit";
+
+    /// <summary>The roles whose modifier goes in the item's implicit list.</summary>
+    public static bool IsImplicit(string role) => role is OwnImplicit or UniqueImplicit or CorruptedImplicit or EldritchImplicit
+        or FreeImplicit;
 }
 
 /// <summary>Which pool an affix query lists.</summary>
@@ -89,6 +108,14 @@ public static class FoulbornPool
 
     /// <summary>The Searing Exarch and Eater of Worlds implicits the base can have, every tier.</summary>
     public const string Eldritch = "eldritch";
+
+    /// <summary>Free mode: every modifier of the game data, added as an implicit.</summary>
+    public const string AnyImplicit = "any_implicit";
+
+    /// <summary>Free mode: every modifier of the game data, added as an explicit.</summary>
+    public const string AnyExplicit = "any_explicit";
+
+    public static bool IsAny(string pool) => pool is AnyImplicit or AnyExplicit;
 }
 
 /// <summary>One stat of a modifier and the range it rolls in (the unique's own range where it has one).</summary>
@@ -191,8 +218,13 @@ public sealed record FbModChoice(string Id, string Role, IReadOnlyList<int> Valu
 /// <param name="Rarity">normal, magic or rare (base mode).</param>
 /// <param name="Volatile">A unique corrupted by a Volatile Vaal Orb: each of its own (and Foulborn) modifiers may be
 /// 0.78 to 1.22 times its roll (<see cref="FoulbornBounds"/>). Implies <paramref name="Corrupted"/>.</param>
+/// <param name="Free">Free mode: the server checks only that the item and every modifier exist and that each modifier
+/// gets one value per stat; no limits on how many, which ones, their values, families or rarity.</param>
+/// <param name="Vestigial">Free mode: the item is Vestigial (Mods flag bit 10; currency cannot change it).</param>
+/// <param name="Foulborn">Free mode: the item is Foulborn even without a mutated modifier (null: only when it has one).</param>
 public sealed record FbSpec(string Mode, string Unique, string BaseId, string Rarity, int ItemLevel, int Quality,
-    bool Corrupted, IReadOnlyList<FbModChoice> Mods, bool Volatile = false);
+    bool Corrupted, IReadOnlyList<FbModChoice> Mods, bool Volatile = false, bool Free = false, bool Vestigial = false,
+    bool? Foulborn = null);
 
 /// <summary>C→S: builds the item: <paramref name="Deliver"/> false only words it (the preview), true also puts it in the
 /// main inventory.</summary>
@@ -205,7 +237,8 @@ public sealed record FbPreviewLine(string Text, string Kind);
 
 /// <summary>The item exactly as the server built it.</summary>
 public sealed record FbItemPreview(string Name, string BaseName, string Rarity, int ItemLevel, int Quality, bool Foulborn,
-    bool Corrupted, int Fractured, IReadOnlyList<FbPreviewLine> Implicits, IReadOnlyList<FbPreviewLine> Explicits);
+    bool Corrupted, int Fractured, IReadOnlyList<FbPreviewLine> Implicits, IReadOnlyList<FbPreviewLine> Explicits,
+    bool Vestigial = false);
 
 /// <summary>S→C: the built item (the preview), or the reasons it cannot be built.</summary>
 /// <param name="Delivered">The item went into the inventory.</param>
