@@ -184,7 +184,8 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
             // /unique_jewel and /radius_jewel take the whole name, spaces and all, as their only argument.
             AllTheCommandsProtocol.UniqueJewelKind => UniqueJewelCatalogue.Global.Concat(UniqueJewelCatalogue.Special)
                 .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
-                .Select(e => (e.Name, e.Corrupted ? $"{e.Base}, corrupted" : e.Base)),
+                .Select(e => (e.Name, e.Corrupted ? $"{e.Base}, corrupted" : e.Base))
+                .Concat(OtherUniqueJewels()),
             AllTheCommandsProtocol.RadiusJewelKind => RadiusJewelCatalogue.All
                 .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
                 .Select(e => (e.Name, e.Base)),
@@ -218,6 +219,29 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
                 string name = passiveNames.GetValueOrDefault(Letters(words))
                     ?? System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(words.Replace('_', ' '));
                 yield return (mod.Id, name);
+            }
+        }
+
+        /// <summary>
+        /// Unique jewels the Gateway's UniqueJewelCatalogue leaves out but UniqueCatalog makes: the encounter jewels
+        /// (Sublime Vision, Watcher's Eye, ...) and the radius ones (The Light of Meaning, ...). Picking one loads its
+        /// rolls, and the window builds it through UniqueCatalog (UniqueRollsGatewayHost), as it does a radius jewel.
+        /// Cluster, timeless and Impossible Escape jewels have their own commands and stay out.
+        /// </summary>
+        private static IEnumerable<(string Value, string Detail)> OtherUniqueJewels()
+        {
+            var listed = new HashSet<string>(UniqueJewelCatalogue.Names, StringComparer.OrdinalIgnoreCase);
+            foreach (var definition in GameDataCatalog.Uniques)
+            {
+                string id = definition.BaseTypeId;
+                if (!id.StartsWith("Metadata/Items/Jewels/", StringComparison.Ordinal)
+                    || id.Contains("PassiveTreeExpansion", StringComparison.Ordinal)
+                    || id.Contains("JewelTimeless", StringComparison.Ordinal)
+                    || definition.Name.Equals("Impossible Escape", StringComparison.OrdinalIgnoreCase)
+                    || !listed.Add(definition.Name))
+                    continue;
+                string baseName = Program.Items.ById(id)?.Name ?? id[(id.LastIndexOf('/') + 1)..];
+                yield return (definition.Name, definition.Corrupted ? $"{baseName}, corrupted" : baseName);
             }
         }
 

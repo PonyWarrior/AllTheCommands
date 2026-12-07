@@ -227,7 +227,7 @@ public static class CommandCatalog
         },
         ["unique_jewel"] = new(Jewels, "Unique Jewel")
         {
-            Description = "A global unique jewel into the inventory. Pick one to choose each roll below (empty = max).",
+            Description = "A unique jewel into the inventory. Pick one to choose each roll below (empty = max).",
             Params = [ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.UniqueJewelKind)],
         },
         ["radius_jewel"] = new(Jewels, "Radius Jewel")
