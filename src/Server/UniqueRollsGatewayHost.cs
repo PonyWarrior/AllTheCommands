@@ -23,16 +23,66 @@ public sealed class UniqueRollsGatewayHost(Func<string, Player?> playerOf, Actio
     {
         if (playerOf(connectionId) is not { } player)
             return new RollsResponse(request.RequestId, request.Unique, false, "The character is not in game.", []);
-        var catalog = FoulbornGameCatalog.For(Game.ItemsFor(player), Game.UniquesFor(player), Game.RollsFor(player), Game.EssencesFor(player));
+        var items = Game.ItemsFor(player);
+        var catalog = FoulbornGameCatalog.For(items, Game.UniquesFor(player), Game.RollsFor(player), Game.EssencesFor(player));
         if (catalog.UniqueDetail(request.Unique) is not { } detail)
             return new RollsResponse(request.RequestId, request.Unique, false, $"The server has no rolls for \"{request.Unique}\".", []);
 
-        var mods = detail.Implicits.Select(m => Mod(m, "implicit")).Concat(detail.Explicits.Select(m => Mod(m, "explicit"))).ToList();
+        var choices = Game.UniquesFor(player).Find(request.Unique) is { } definition ? Choices(definition) : null;
+        var mods = detail.Implicits.Select(m => Mod(m, "implicit"))
+            .Concat(detail.Explicits.Select(m => Mod(m, "explicit") with { Options = Options(catalog, items.Mods, choices, m.Id) }))
+            .ToList();
         return new RollsResponse(request.RequestId, request.Unique, true, null, mods);
     }
 
     static RollMod Mod(FbModInfo info, string section) =>
-        new(info.Id, section, info.Lines, [.. info.Stats.Select(s => new RollValue(s.Stat, s.Min, s.Max, s.Max))]);
+        new(info.Id, section, info.Lines, Values(info, null));
+
+    static IReadOnlyList<RollValue> Values(FbModInfo info, int?[]? fixedValues) =>
+        [.. info.Stats.Select((s, i) => fixedValues is not null && i < fixedValues.Length && fixedValues[i] is int v
+            ? new RollValue(s.Stat, v, v, v)
+            : new RollValue(s.Stat, s.Min, s.Max, s.Max))];
+
+    /// <summary>
+    /// The affixes a unique can have in place of a rolled one: each pool its encounter modifiers are drawn from (Sublime
+    /// Vision, Watcher's Eye, ...), and a radius jewel's variants (The Light of Meaning, Thread of Hope, ...), with the
+    /// value a variant fixes. Null when the unique has none.
+    /// </summary>
+    static AffixChoices? Choices(UniqueCatalog.Definition definition)
+    {
+        var pools = new List<IReadOnlyList<string>>();
+        foreach (var group in definition.RollGroups ?? [])
+            pools.Add([.. group.Options.Where((_, i) => group.Weights is not { } w || i >= w.Length || w[i] > 0)]);
+
+        var fixedValues = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (RadiusJewelCatalogue.All.FirstOrDefault(e => e.Name.Equals(definition.Name, StringComparison.OrdinalIgnoreCase))
+            is { Variants: { Length: > 0 } variants })
+        {
+            pools.Add([.. variants.Select(v => v.ModId).Distinct(StringComparer.Ordinal)]);
+            foreach (var variant in variants)
+                if (variant.Value is int value)
+                    fixedValues.TryAdd(variant.ModId, value);
+        }
+        return pools.Count > 0 ? new AffixChoices(pools, fixedValues) : null;
+    }
+
+    sealed record AffixChoices(List<IReadOnlyList<string>> Pools, Dictionary<string, int> FixedValues);
+
+    static IReadOnlyList<RollChoice>? Options(FoulbornGameCatalog catalog, ModCatalog mods, AffixChoices? choices, string modId)
+    {
+        if (choices is null || RollChoices.PoolOf(modId, choices.Pools) is not { } pool) return null;
+        var options = new List<RollChoice>();
+        foreach (string id in pool)
+            if (catalog.Word(id, "option") is { } info)
+                options.Add(new RollChoice(id, info.Lines, Values(info, FixedRing(id, choices, mods))));
+        return options.Count > 1 ? options : null;
+    }
+
+    /// <summary>A variant's fixed value goes on its variable ring stat, as RadiusJewelCatalogue.CreateMod puts it.</summary>
+    static int?[]? FixedRing(string modId, AffixChoices choices, ModCatalog mods) =>
+        choices.FixedValues.TryGetValue(modId, out int value) && mods.ById(modId) is { } mod
+            ? [.. mod.Stats.Select(s => s.Id == Stat.LocalJewelVariableRingRadiusValue ? value : (int?)null)]
+            : null;
 
     public async Task<RollsBuildResponse> BuildAsync(string connectionId, RollsBuildRequest request, CancellationToken cancellationToken)
     {
@@ -57,19 +107,37 @@ public sealed class UniqueRollsGatewayHost(Func<string, Player?> playerOf, Actio
         if (request.Values.Count != listed.Count)
             return Fail("The modifiers changed; pick the unique again.");
 
+        // The chosen affixes: each row only to one of its own options (the pools Describe offered), none twice.
+        var choices = Choices(definition);
+        List<string> rolledIds = [.. listed.Select(m => items.Mods.ByHash(m.Hash)!.Id)];
+        List<IReadOnlyList<string>?> options = [.. listed.Select((m, k) => m.Section == ModSection.Explicit && choices is not null
+            ? RollChoices.PoolOf(rolledIds[k], choices.Pools) : null)];
+        if (RollChoices.Validate(rolledIds, request.ModIds, options) is { } choiceError)
+            return Fail(choiceError);
+        var effective = RollChoices.Effective(rolledIds, request.ModIds);
+
         var chosen = new Dictionary<ItemMod, ItemMod>(ReferenceEqualityComparer.Instance);
         for (int k = 0; k < listed.Count; k++)
         {
             ItemMod original = listed[k];
-            ModCatalog.Mod mod = items.Mods.ByHash(original.Hash)!;
+            bool swapped = effective[k] != rolledIds[k];
+            if (items.Mods.ById(effective[k]) is not { } mod)
+                return Fail($"The server has no affix {effective[k]}.");
             IReadOnlyList<int> wanted = request.Values[k];
-            var values = original.Values.ToArray();
-            for (int i = 0; i < values.Length && i < wanted.Count; i++)
+            int[] values = swapped ? mod.MaxValues().ToArray() : original.Values.ToArray();
+            int?[]? fixedValues = swapped && choices is not null ? FixedRing(mod.Id, choices, items.Mods) : null;
+            for (int i = 0; i < values.Length; i++)
             {
-                var (min, max) = rolls?.Invoke(mod, original.Section, i) ?? mod.RangeAt(i);
+                if (fixedValues is not null && i < fixedValues.Length && fixedValues[i] is int fixedValue)
+                {
+                    values[i] = fixedValue;
+                    continue;
+                }
+                if (i >= wanted.Count) continue;
+                var (min, max) = (swapped ? null : rolls?.Invoke(mod, original.Section, i)) ?? mod.RangeAt(i);
                 values[i] = Math.Clamp(wanted[i], Math.Min(min, max), Math.Max(min, max));
             }
-            chosen[original] = original with { Values = values };
+            chosen[original] = swapped ? new ItemMod(original.Section, mod.Hash, values) : original with { Values = values };
         }
         item = item with { Mods = [.. item.Mods.Select(m => chosen.TryGetValue(m, out var c) ? c : m)] };
 

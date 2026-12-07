@@ -339,6 +339,10 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         })];
     }
 
+    /// <summary>A modifier by Mods Id, worded with its own ranges (the roll editor's affix options); null when unknown.</summary>
+    public FbModInfo? Word(string modId, string source) =>
+        _items.Mods.ById(modId) is { } mod ? Info(mod, mod.RangeAt, source) : null;
+
     public FbUniqueDetailResponse? UniqueDetail(string name)
     {
         if (CreateUnique(name) is not var (item, type, entry))
