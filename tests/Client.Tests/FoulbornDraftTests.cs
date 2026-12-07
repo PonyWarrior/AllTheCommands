@@ -1,0 +1,151 @@
+using DualMod.AllTheCommands.Client.Foulborn;
+using DualMod.AllTheCommands.Shared;
+using Xunit;
+
+namespace AllTheCommands.Client.Tests;
+
+public sealed class FoulbornDraftTests
+{
+    static FbModInfo Mod(string id, int generation, int family, int min = 10, int max = 20) =>
+        new(id, id, generation, 1, [], [family], [new FbStatRange(id + "_stat", min, max)], [id], "test", 0);
+
+    static readonly FbUniqueInfo UniqueInfo = new("Test Unique", "base", "Base", "Ring", "Rings", 1);
+    static readonly FbBaseInfo BaseInfo = new("base", "Base", "Ring", "Rings", 1, 1, 1, false, []);
+
+    static FoulbornDraft UniqueDraft()
+    {
+        var draft = new FoulbornDraft();
+        draft.StartUnique(new FbUniqueDetailResponse(1, UniqueInfo, BaseInfo, 80, [Mod("Impl", 3, 1)],
+            [Mod("Orig0", 3, 2), Mod("Orig1", 3, 3)], [Mod("MutX", 3, 4)], null), new Random(1));
+        return draft;
+    }
+
+    static FoulbornDraft RareDraft()
+    {
+        var draft = new FoulbornDraft();
+        draft.StartBase(new FbBaseDetailResponse(1, BaseInfo, [Mod("Impl", 3, 1)], 3, 3, null), new Random(1), 86);
+        return draft;
+    }
+
+    [Fact]
+    public void Start_unique_fills_slots_with_values_in_range()
+    {
+        var draft = UniqueDraft();
+        Assert.Equal(3, draft.Mods.Count);
+        Assert.All(draft.Mods, m => Assert.InRange(m.Values[0], 10, 20));
+        Assert.False(draft.IsFoulborn);
+    }
+
+    [Fact]
+    public void Mutation_needs_selected_slot_and_remove_restores_original()
+    {
+        var draft = UniqueDraft();
+        var mutation = Mod("MutX", 3, 4);
+        Assert.NotNull(draft.CanAdd(mutation, FoulbornPool.Mutated, null));
+        var slot = draft.Mods.First(m => m.Info.Id == "Orig0");
+        Assert.Null(draft.CanAdd(mutation, FoulbornPool.Mutated, slot));
+        draft.Add(mutation, FoulbornPool.Mutated, slot, new Random(1));
+        Assert.True(draft.IsFoulborn);
+        Assert.Equal(0, slot.Slot);
+        Assert.True(draft.Remove(slot, new Random(1)));
+        Assert.Equal("Orig0", slot.Info.Id);
+        Assert.False(draft.IsFoulborn);
+    }
+
+    [Fact]
+    public void Fixed_slots_cannot_be_removed() =>
+        Assert.False(UniqueDraft() is var d && d.Remove(d.Mods[0], new Random(1)));
+
+    [Fact]
+    public void Unique_extra_affix_is_fractured_and_single()
+    {
+        var draft = UniqueDraft();
+        var added = draft.Add(Mod("Pre1", 1, 10), FoulbornPool.Affix, null, new Random(1));
+        Assert.True(added.Fractured);
+        Assert.NotNull(draft.CanAdd(Mod("Suf1", 2, 20), FoulbornPool.Affix, null));
+    }
+
+    [Fact]
+    public void Unique_implicits_capped()
+    {
+        var draft = UniqueDraft();
+        for (int i = 0; i < FoulbornProtocol.MaxUniqueImplicits; i++)
+            draft.Add(Mod("UI" + i, 3, 30 + i), FoulbornPool.UniqueImplicit, null, new Random(1));
+        Assert.NotNull(draft.CanAdd(Mod("UI9", 3, 99), FoulbornPool.UniqueImplicit, null));
+    }
+
+    [Fact]
+    public void Same_family_and_duplicates_blocked()
+    {
+        var draft = RareDraft();
+        draft.Add(Mod("Pre1", 1, 10), FoulbornPool.Affix, null, new Random(1));
+        Assert.NotNull(draft.CanAdd(Mod("Pre1", 1, 10), FoulbornPool.Affix, null));
+        Assert.NotNull(draft.CanAdd(Mod("Pre1b", 1, 10), FoulbornPool.Affix, null));
+    }
+
+    [Fact]
+    public void Rare_fourth_prefix_fractures_the_side_and_fifth_is_refused()
+    {
+        var draft = RareDraft();
+        for (int i = 0; i < 4; i++)
+            draft.Add(Mod("Pre" + i, 1, 10 + i), FoulbornPool.Affix, null, new Random(1));
+        Assert.All(draft.Mods.Where(m => m.Role == FoulbornRole.Affix), m => Assert.True(m.Fractured));
+        Assert.NotNull(draft.CanAdd(Mod("Pre9", 1, 99), FoulbornPool.Affix, null));
+    }
+
+    [Fact]
+    public void Magic_allows_one_per_side()
+    {
+        var draft = RareDraft();
+        draft.Rarity = "magic";
+        draft.Add(Mod("Pre1", 1, 10), FoulbornPool.Affix, null, new Random(1));
+        Assert.NotNull(draft.CanAdd(Mod("Pre2", 1, 11), FoulbornPool.Affix, null));
+        Assert.Null(draft.CanAdd(Mod("Suf1", 2, 20), FoulbornPool.Affix, null));
+    }
+
+    [Fact]
+    public void Empowered_is_exclusive_and_clamps_when_turned_off()
+    {
+        var draft = UniqueDraft();
+        var a = draft.Mods[1];
+        var b = draft.Mods[2];
+        draft.SetEmpowered(a, true);
+        Assert.Equal((10, 40), FoulbornDraft.Bounds(a, 0));
+        a.Values[0] = 40;
+        draft.SetEmpowered(b, true);
+        Assert.False(a.Empowered);
+        Assert.Equal(20, a.Values[0]);
+    }
+
+    [Fact]
+    public void Parse_values_checks_count_number_and_bounds()
+    {
+        var mod = UniqueDraft().Mods[1];
+        Assert.Equal([15], FoulbornDraft.ParseValues(mod, "15", out _)!);
+        Assert.Null(FoulbornDraft.ParseValues(mod, "15 16", out var count));
+        Assert.NotNull(count);
+        Assert.Null(FoulbornDraft.ParseValues(mod, "x", out _));
+        Assert.Null(FoulbornDraft.ParseValues(mod, "21", out _));
+    }
+
+    [Fact]
+    public void Roll_min_max()
+    {
+        var info = Mod("M", 1, 1, 3, 9);
+        Assert.Equal([3], FoulbornDraft.Roll(info, FoulbornDraft.RollKind.Min, new Random(1)));
+        Assert.Equal([9], FoulbornDraft.Roll(info, FoulbornDraft.RollKind.Max, new Random(1)));
+    }
+
+    [Fact]
+    public void Preset_round_trips_spec()
+    {
+        var draft = UniqueDraft();
+        draft.Add(Mod("MutX", 3, 4), FoulbornPool.Mutated, draft.Mods[1], new Random(1));
+        var preset = draft.ToPreset("p");
+        var copy = new FoulbornDraft();
+        copy.Load(preset);
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(draft.ToSpec()), System.Text.Json.JsonSerializer.Serialize(copy.ToSpec()));
+        Assert.True(copy.Remove(copy.Mods[1], new Random(1)));
+        Assert.Equal("Orig0", copy.Mods[1].Info.Id);
+    }
+}

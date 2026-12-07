@@ -1,0 +1,175 @@
+namespace DualMod.AllTheCommands.Shared;
+
+// Foulborn Creator protocol. Every list is a paged server query: one bridge message carries at most 64 KB, and the game
+// data (about 1,500 craftable bases, 1,000 uniques, thousands of modifiers) is far larger than that.
+
+/// <summary>Constants of the Foulborn Creator protocol.</summary>
+public static class FoulbornProtocol
+{
+    /// <summary>Most rows one list page carries (each row is a few hundred bytes at most).</summary>
+    public const int MaxPageSize = 80;
+
+    /// <summary>Most modifiers one item spec may name.</summary>
+    public const int MaxSpecMods = 32;
+
+    /// <summary>Most extra unique implicits an item may get (Exciting Items' limit).</summary>
+    public const int MaxUniqueImplicits = 3;
+
+    /// <summary>Highest quality the creator gives (ordinary quality currency stops at 20%).</summary>
+    public const int MaxQuality = 20;
+
+    /// <summary>How much stronger an empowered modifier may roll than the top of its range (Exciting Items: 10-100%).</summary>
+    public const int MaxEmpowerPercent = 100;
+}
+
+/// <summary>What kind of item the creator starts from.</summary>
+public static class FoulbornMode
+{
+    /// <summary>An existing unique (UniqueCatalog), optionally turned Foulborn with its own MutatedUnique* modifiers.</summary>
+    public const string Unique = "unique";
+
+    /// <summary>A craftable base (ItemCrafter.Craftable) rolled as a normal, magic or rare item.</summary>
+    public const string Base = "base";
+}
+
+/// <summary>What one modifier of an item spec is. The server checks each against the pool its role allows.</summary>
+public static class FoulbornRole
+{
+    /// <summary>An implicit of the base type or of the unique itself (kept in its slot; values may change).</summary>
+    public const string OwnImplicit = "own_implicit";
+
+    /// <summary>One of the unique's own explicit modifiers (kept in its slot; values may change).</summary>
+    public const string Original = "original";
+
+    /// <summary>A MutatedUnique* (Foulborn) modifier of this unique, replacing the original explicit in <c>Slot</c>.</summary>
+    public const string Mutated = "mutated";
+
+    /// <summary>A unique item's modifier added as an extra implicit (Exciting Items' "unique implicit").</summary>
+    public const string UniqueImplicit = "unique_implicit";
+
+    /// <summary>A prefix or suffix from the base's own affix pool at the item level.</summary>
+    public const string Affix = "affix";
+}
+
+/// <summary>Which pool an affix query lists.</summary>
+public static class FoulbornPool
+{
+    /// <summary>The unique's MutatedUnique* (Foulborn) modifiers.</summary>
+    public const string Mutated = "mutated";
+
+    /// <summary>Unique modifiers that may go on the base as extra implicits.</summary>
+    public const string UniqueImplicit = "unique_implicit";
+
+    /// <summary>The base's prefixes and suffixes at the item level.</summary>
+    public const string Affix = "affix";
+}
+
+/// <summary>One stat of a modifier and the range it rolls in (the unique's own range where it has one).</summary>
+/// <param name="Stat">The Stats.dat Id.</param>
+public sealed record FbStatRange(string Stat, int Min, int Max);
+
+/// <summary>One modifier as the browser and the editor show it.</summary>
+/// <param name="Id">Mods.dat Id: what a spec and a preset store.</param>
+/// <param name="Name">The affix name ("Virile"); often empty for unique modifiers.</param>
+/// <param name="Generation">Mods.dat GenerationType: 1 prefix, 2 suffix, 3 unique / base implicit, ...</param>
+/// <param name="Level">The item level the modifier needs.</param>
+/// <param name="Tags">Mods.dat ImplicitTags (the category filter).</param>
+/// <param name="Families">Mods.dat Families: two modifiers of one family cannot share an item.</param>
+/// <param name="Lines">The modifier worded as the client words it, with each rolling value as (min-max).</param>
+/// <param name="Source">Where it comes from: the unique it belongs to, "base", the pool name.</param>
+/// <param name="Tier">Tier within its series on this base (1 best), 0 when it has none.</param>
+public sealed record FbModInfo(string Id, string Name, int Generation, int Level, IReadOnlyList<string> Tags,
+    IReadOnlyList<int> Families, IReadOnlyList<FbStatRange> Stats, IReadOnlyList<string> Lines, string Source, int Tier);
+
+/// <summary>An item class (ItemClasses Id and name) with how many bases and uniques it has.</summary>
+public sealed record FbClassInfo(string Id, string Name, int Bases, int Uniques);
+
+/// <summary>One craftable base.</summary>
+public sealed record FbBaseInfo(string Id, string Name, string ClassId, string ClassName, int DropLevel, int Width, int Height,
+    bool Quality, IReadOnlyList<string> ImplicitLines);
+
+/// <summary>One unique (one entry per variant: "Name (Variant)").</summary>
+/// <param name="Mutations">How many MutatedUnique* (Foulborn) modifiers it has; 0 means no Foulborn version exists.</param>
+public sealed record FbUniqueInfo(string Name, string BaseId, string BaseName, string ClassId, string ClassName, int Mutations);
+
+/// <summary>C→S: the item classes.</summary>
+public sealed record FbClassesRequest(int RequestId);
+
+/// <summary>S→C: the item classes, or why the creator cannot work.</summary>
+public sealed record FbClassesResponse(int RequestId, bool Available, string? Error, IReadOnlyList<FbClassInfo> Classes);
+
+/// <summary>C→S: a page of bases whose name contains <paramref name="Query"/>, of <paramref name="ClassId"/> (empty: all).</summary>
+public sealed record FbBasesRequest(int RequestId, string Query, string ClassId, int Offset, int Limit);
+
+public sealed record FbBasesResponse(int RequestId, IReadOnlyList<FbBaseInfo> Bases, int Total, int Offset);
+
+/// <summary>C→S: a page of uniques; <paramref name="FoulbornOnly"/> keeps those with a Foulborn version.</summary>
+public sealed record FbUniquesRequest(int RequestId, string Query, string ClassId, bool FoulbornOnly, int Offset, int Limit);
+
+public sealed record FbUniquesResponse(int RequestId, IReadOnlyList<FbUniqueInfo> Uniques, int Total, int Offset);
+
+/// <summary>C→S: one base's details.</summary>
+public sealed record FbBaseDetailRequest(int RequestId, string BaseId, int ItemLevel);
+
+/// <summary>S→C: the base, its own implicits (with their ranges) and its affix limits.</summary>
+/// <param name="Implicits">The implicits a new item of the base gets, in slot order.</param>
+/// <param name="MaxPrefixes">The rare limit per side for this base (3/3, jewels 2/2).</param>
+public sealed record FbBaseDetailResponse(int RequestId, FbBaseInfo? Base, IReadOnlyList<FbModInfo> Implicits,
+    int MaxPrefixes, int MaxSuffixes, string? Error);
+
+/// <summary>C→S: one unique's details.</summary>
+public sealed record FbUniqueDetailRequest(int RequestId, string Name);
+
+/// <summary>S→C: a unique as the server creates it: its base, implicits and explicits in slot order (each with the
+/// unique's own roll ranges), and its MutatedUnique* (Foulborn) modifiers.</summary>
+public sealed record FbUniqueDetailResponse(int RequestId, FbUniqueInfo? Unique, FbBaseInfo? Base, int ItemLevel,
+    IReadOnlyList<FbModInfo> Implicits, IReadOnlyList<FbModInfo> Explicits, IReadOnlyList<FbModInfo> Mutations, string? Error);
+
+/// <summary>C→S: a page of one pool's modifiers that may go on the base.</summary>
+/// <param name="Pool">A <see cref="FoulbornPool"/> value.</param>
+/// <param name="Unique">The unique (for the mutated pool), or empty.</param>
+/// <param name="Side">"prefix", "suffix" or empty for both (the affix pool).</param>
+/// <param name="Tag">A modifier tag (category), or empty.</param>
+/// <param name="ExcludeIds">Modifiers already on the item: not listed again.</param>
+/// <param name="ExcludeFamilies">Families of the item's modifiers: a modifier of one of them cannot join the item, so it
+/// is not listed.</param>
+public sealed record FbModsRequest(int RequestId, string Pool, string BaseId, string Unique, int ItemLevel, string Query,
+    string Side, string Tag, int Offset, int Limit, IReadOnlyList<string> ExcludeIds, IReadOnlyList<int> ExcludeFamilies);
+
+/// <summary>S→C: the page, the total that matched, and every tag of the whole pool (for the category filter).</summary>
+public sealed record FbModsResponse(int RequestId, string Pool, IReadOnlyList<FbModInfo> Mods, int Total, int Offset,
+    IReadOnlyList<string> Tags, string? Error);
+
+/// <summary>One modifier of an item spec.</summary>
+/// <param name="Role">A <see cref="FoulbornRole"/> value.</param>
+/// <param name="Values">One value per stat, in the modifier's stat order.</param>
+/// <param name="Slot">For own implicits, originals and mutations: the slot it fills (index in the unique's or base's list).</param>
+/// <param name="Fractured">An affix that is fractured.</param>
+/// <param name="Empowered">The one modifier allowed past the top of its range (up to <see cref="FoulbornProtocol.MaxEmpowerPercent"/>%).</param>
+public sealed record FbModChoice(string Id, string Role, IReadOnlyList<int> Values, int Slot = -1, bool Fractured = false,
+    bool Empowered = false);
+
+/// <summary>The item the player composed. Presets store this record as it is.</summary>
+/// <param name="Mode">A <see cref="FoulbornMode"/> value.</param>
+/// <param name="Unique">The unique's name (unique mode).</param>
+/// <param name="BaseId">The BaseItemTypes Id (base mode; ignored for a unique, whose base is its own).</param>
+/// <param name="Rarity">normal, magic or rare (base mode).</param>
+public sealed record FbSpec(string Mode, string Unique, string BaseId, string Rarity, int ItemLevel, int Quality,
+    bool Corrupted, IReadOnlyList<FbModChoice> Mods);
+
+/// <summary>C→S: builds the item: <paramref name="Deliver"/> false only words it (the preview), true also puts it in the
+/// main inventory.</summary>
+public sealed record FbBuildRequest(int RequestId, FbSpec Spec, bool Deliver);
+
+/// <summary>One tooltip line of a built item.</summary>
+/// <param name="Kind">implicit, unique_implicit, explicit, mutated, fractured, empowered, enchant, crafted.</param>
+public sealed record FbPreviewLine(string Text, string Kind);
+
+/// <summary>The item exactly as the server built it.</summary>
+public sealed record FbItemPreview(string Name, string BaseName, string Rarity, int ItemLevel, int Quality, bool Foulborn,
+    bool Corrupted, int Fractured, IReadOnlyList<FbPreviewLine> Implicits, IReadOnlyList<FbPreviewLine> Explicits);
+
+/// <summary>S→C: the built item (the preview), or the reasons it cannot be built.</summary>
+/// <param name="Delivered">The item went into the inventory.</param>
+public sealed record FbBuildResponse(int RequestId, bool Success, bool Delivered, string Message, IReadOnlyList<string> Errors,
+    FbItemPreview? Preview);

@@ -16,6 +16,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using DualMod.AllTheCommands.Server;
+using DualMod.AllTheCommands.Server.Foulborn;
 using DualMod.AllTheCommands.Shared;
 using GameServer.Modding;
 using LocalExile.Client.Sdk.Extend;
@@ -25,6 +26,7 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
 {
     private LocalExileGatewayHost? _gatewayHost;
     private AllTheCommandsServerMod? _serverMod;
+    private FoulbornServer? _foulborn;
 
     public void Load(IModContext mod)
     {
@@ -41,11 +43,20 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
 
         _serverMod = new AllTheCommandsServerMod(_gatewayHost.Bridge, new GatewayCommandHost(_gatewayHost), mod.Log);
         _serverMod.Attach();
-        mod.Log("Loaded 'all-the-commands' (GM Commands window bridge).");
+
+        // The Foulborn Creator tab (FoulbornGatewayHost.cs): the item data and the item itself come from the live Gateway.
+        LocalExileGatewayHost host = _gatewayHost;
+        _foulborn = new FoulbornServer(_gatewayHost.Bridge, new FoulbornGatewayHost(
+            connectionId => host.TryGetPlayer(connectionId, out object? obj) && obj is Player p && !p.Closed ? p : null,
+            mod.Log), mod.Log);
+        _foulborn.Attach();
+        mod.Log("Loaded 'all-the-commands' (GM Commands window bridge, Foulborn Creator).");
     }
 
     public void Dispose()
     {
+        _foulborn?.Dispose();
+        _foulborn = null;
         _serverMod?.Dispose();
         _serverMod = null;
         _gatewayHost?.Dispose();

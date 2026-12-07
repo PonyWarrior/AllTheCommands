@@ -1,0 +1,526 @@
+#nullable enable
+// The Foulborn Creator's Gateway side for 'all-the-commands'. Like AllTheCommandsLocalExileEntry.cs, LocalExile's ModHost
+// compiles this file at load time against the live Gateway and the Game module (mod.json depends on Game), so it is the
+// only place the Creator touches game types. Everything it reads and calls is LocalExile's own:
+// - ItemCatalog / ItemCrafter.Craftable: the craftable bases, their implicits, classes, sockets;
+// - UniqueCatalog (Game.UniquesFor): the uniques, their own roll ranges (RollsOf) and Create, which gives a unique its
+//   name word, art and sockets;
+// - MutatedUniqueCatalog.MutatedModsFor: each unique's MutatedUnique* (Foulborn) modifiers; an item with one gets
+//   Item.Foulborn, as MutatedUniqueCatalog.Mutate and the Breach module mark it;
+// - ItemRolls (Game.RollsFor): a base's affix pool at an item level, its rare limits, rare names;
+// - StatDescriptions: the client's wording of modifiers (the server words nothing itself);
+// - Game.ItemsOf + PlayerInventories + InstanceItems.InventoryChange + Program.Send: the delivery /item uses.
+// Unique implicits follow the Exciting Items mod's Wild mode and default blacklist (that mod's code is private to it).
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using System.Threading.Tasks;
+using DualMod.AllTheCommands.Server.Foulborn;
+using DualMod.AllTheCommands.Shared;
+using GameServer.Core;
+using GameServer.Core.Protocol.Instance;
+
+public sealed class FoulbornGatewayHost(Func<string, Player?> playerOf, Action<string> log) : IFoulbornHost
+{
+    public IFoulbornCatalog? CatalogFor(string connectionId, out string? error)
+    {
+        if (playerOf(connectionId) is not { } player)
+        {
+            error = "The character is not in game.";
+            return null;
+        }
+        var items = Game.ItemsFor(player);
+        if (items.Error is { } dataError)
+        {
+            error = dataError;
+            return null;
+        }
+        error = null;
+        return FoulbornGameCatalog.For(items, Game.UniquesFor(player), Game.RollsFor(player));
+    }
+
+    public async Task<FbBuildOutcome> BuildAsync(string connectionId, FoulbornPlan plan, bool deliver, CancellationToken cancellationToken)
+    {
+        if (playerOf(connectionId) is not { } player)
+            return new FbBuildOutcome(false, false, "The character is not in game.", null);
+        var catalog = FoulbornGameCatalog.For(Game.ItemsFor(player), Game.UniquesFor(player), Game.RollsFor(player));
+        if (catalog.Build(plan, out string? error) is not { } built)
+            return new FbBuildOutcome(false, false, error ?? "The item could not be made.", null);
+
+        var (item, type, preview) = built;
+        if (!deliver)
+            return new FbBuildOutcome(true, false, "Preview of the item the server will make.", preview);
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var inventory = Game.ItemsOf(player);
+        if (inventory.FreeCell(PlayerInventories.MainInventory, type.Width, type.Height, Game.ShapeOf) is not { } cell)
+            return new FbBuildOutcome(false, false, $"No room in the inventory for a {type.Width}x{type.Height} item.", preview);
+        var added = inventory.Put(PlayerInventories.MainInventory, new InventoryItem(inventory.NewItemId(), cell.X, cell.Y, item));
+        await Program.Send(player, InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory),
+            inventory.NextRevision(PlayerInventories.MainInventory), [], [added]), $"0x00bf inventory 1: Foulborn Creator {preview.Name}");
+        log($"Foulborn Creator: {preview.Name} ({preview.BaseName}) for {player.Character.Name}: {plan.Mods.Count} modifiers"
+            + (plan.Foulborn ? ", Foulborn" : "") + (plan.FracturedCount > 0 ? $", {plan.FracturedCount} fractured" : ""));
+        return new FbBuildOutcome(true, true, $"{preview.Name} is in your inventory.", preview);
+    }
+}
+
+/// <summary>The Creator's view of one league's game data, built once per catalog revision.</summary>
+public sealed class FoulbornGameCatalog : IFoulbornCatalog
+{
+    static readonly ConditionalWeakTable<UniqueCatalog, FoulbornGameCatalog> Cache = new();
+    static readonly Lock CacheLock = new();
+    static StatDescriptions? _descriptions;
+
+    // Exciting Items (LocalExile-Mods/mods/excitingitems): which unique modifiers may be extra implicits, in Wild mode.
+    static readonly string[] SlotWords =
+    [
+        "local_", "socketed", "ring", "amulet", "belt", "quiver", "shield", "off_hand", "main_hand", "weapon", "boots",
+        "gloves", "helmet", "body_armour", "flask", "jewel", "wand", "bow", "staff", "sword", "axe", "mace", "claw",
+        "dagger", "sceptre", "one_hand", "two_hand", "dual_wield", "wielding", "while_holding", "unarmed", "this_item",
+        "item_", "radius", "passive",
+    ];
+    static readonly HashSet<string> JewelClasses = new(StringComparer.OrdinalIgnoreCase) { "Jewel", "AbyssJewel" };
+    static readonly HashSet<string> NotGear = new(StringComparer.OrdinalIgnoreCase)
+        { "Jewel", "AbyssJewel", "AnimalCharm", "Map", "MapFragment", "Relic", "SanctumRelic", "Tincture" };
+    // Its default blacklist: Mods ids (by start), stat: pieces of stat ids, class: kinds of item whose uniques' modifiers stay.
+    static readonly string[] BlacklistIds = ["LevelRequirementOverride", "RemoveStats", "LocalNoWhiteSockets"];
+    static readonly string[] BlacklistStats =
+        ["in_radius", "jewel_radius", "radius_jewel", "alternate_tree", "variable_ring", "_index", "unique_jewel", "allocated",
+         "notable", "cluster_jewel", "local_unique_"];
+    static readonly HashSet<string> BlacklistClasses = new(StringComparer.OrdinalIgnoreCase)
+        { "LifeFlask", "ManaFlask", "HybridFlask", "UtilityFlask", "Tincture", "MapKey", "AtlasRelic", "Relic", "SanctumRelic" };
+
+    sealed class Source(ModCatalog.Mod mod, bool bound, Dictionary<int, (int Min, int Max)> ranges, string unique)
+    {
+        public ModCatalog.Mod Mod => mod;
+        public bool Bound => bound;
+        public Dictionary<int, (int Min, int Max)> Ranges => ranges;
+        public string Unique => unique;
+        public HashSet<string> Classes { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public bool Jewel => Classes.Overlaps(JewelClasses);
+        public bool Gear => Classes.Any(c => !NotGear.Contains(c));
+    }
+
+    /// <summary>One entry of the unique list: a definition, one of its variants picked by name.</summary>
+    sealed record UniqueEntry(FbUniqueInfo Info, string DefinitionName, UniqueCatalog.Definition Definition);
+
+    readonly ItemCatalog _items;
+    readonly UniqueCatalog _uniques;
+    readonly ItemRolls _rolls;
+    readonly long _revision;
+    readonly Dictionary<string, string> _classNames;
+    readonly Dictionary<string, ItemCatalog.BaseType> _bases;
+    readonly Dictionary<string, UniqueEntry> _uniqueEntries;
+    readonly Lazy<List<Source>> _implicitSources;
+
+    public IReadOnlyList<FbClassInfo> Classes { get; }
+    public IReadOnlyList<FbBaseInfo> Bases { get; }
+    public IReadOnlyList<FbUniqueInfo> Uniques { get; }
+
+    public static FoulbornGameCatalog For(ItemCatalog items, UniqueCatalog uniques, ItemRolls rolls)
+    {
+        lock (CacheLock)
+        {
+            if (Cache.TryGetValue(uniques, out var cached) && cached._revision == uniques.Revision && ReferenceEquals(cached._items, items))
+                return cached;
+            var built = new FoulbornGameCatalog(items, uniques, rolls);
+            Cache.AddOrUpdate(uniques, built);
+            return built;
+        }
+    }
+
+    static StatDescriptions Descriptions => _descriptions ??= StatDescriptions.Load();
+
+    FoulbornGameCatalog(ItemCatalog items, UniqueCatalog uniques, ItemRolls rolls)
+    {
+        _items = items;
+        _uniques = uniques;
+        _rolls = rolls;
+        _revision = uniques.Revision;
+        _classNames = ClassNames();
+
+        _bases = new(StringComparer.Ordinal);
+        var bases = new List<FbBaseInfo>();
+        foreach (var t in items.All)
+        {
+            if (!ItemCrafter.Craftable(items, t) || !_bases.TryAdd(t.Id, t)) continue;
+            bases.Add(BaseInfo(t));
+        }
+        Bases = bases;
+
+        _uniqueEntries = new(StringComparer.OrdinalIgnoreCase);
+        var list = new List<FbUniqueInfo>();
+        foreach (var definition in uniques.All)
+        {
+            int mutations = MutatedUniqueCatalog.MutatedModsFor(definition.Name, items.Mods).Count;
+            var forms = definition.Variants is { Length: > 0 } variants
+                ? variants.Select(v => (Name: $"{definition.Name} ({v.Name})", BaseId: v.BaseTypeId ?? definition.BaseTypeId))
+                : [(Name: definition.Name, BaseId: definition.BaseTypeId)];
+            foreach (var (name, baseId) in forms)
+            {
+                if (items.Find(baseId) is not { Supported: true } type || _uniqueEntries.ContainsKey(name)) continue;
+                var info = new FbUniqueInfo(name, type.Id, type.Name, type.Class, ClassName(type.Class), mutations);
+                _uniqueEntries[name] = new UniqueEntry(info, definition.Name, definition);
+                list.Add(info);
+            }
+        }
+        Uniques = list;
+
+        Classes = [.. bases.Select(b => b.ClassId).Concat(list.Select(u => u.ClassId)).Distinct(StringComparer.Ordinal)
+            .Select(c => new FbClassInfo(c, ClassName(c), bases.Count(b => b.ClassId == c), list.Count(u => u.ClassId == c)))
+            .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
+
+        _implicitSources = new(BuildImplicitSources);
+    }
+
+    static Dictionary<string, string> ClassNames()
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!ClientTables.Has("ItemClasses")) return names;
+        foreach (var row in ClientTables.Table("ItemClasses"))
+            if (row.Text("Id") is { Length: > 0 } id) names.TryAdd(id, row.Text("Name") ?? id);
+        return names;
+    }
+
+    string ClassName(string id) => _classNames.TryGetValue(id, out string? name) && name.Length > 0 ? name : id;
+
+    FbBaseInfo BaseInfo(ItemCatalog.BaseType t) =>
+        new(t.Id, t.Name, t.Class, ClassName(t.Class), t.DropLevel, t.Width, t.Height, t.Components.Contains("Quality"),
+            [.. (t.Implicits ?? []).SelectMany(m => Lines(m, i => m.RangeAt(i)))]);
+
+    static IReadOnlyList<string> Lines(ModCatalog.Mod mod, Func<int, (int Min, int Max)> range) =>
+        ModWording.RangeLines([.. mod.Stats.Select((s, i) => (s.Name, range(i).Min, range(i).Max))], Describe);
+
+    static IReadOnlyList<string> ValueLines(ModCatalog.Mod mod, IReadOnlyList<int> values) =>
+        ModWording.Lines([.. mod.Stats.Select(s => s.Name)], values, Describe);
+
+    static StatDescription? Describe(string stat) => Descriptions.For(stat) is { } d
+        ? DescriptionCache.GetValue(d, x => new StatDescription(x.Stats,
+            [.. x.Variants.Select(v => new StatVariant(v.Conditions, v.Text, v.Handlers))]))
+        : null;
+
+    static readonly ConditionalWeakTable<StatDescriptions.Description, StatDescription> DescriptionCache = new();
+
+    static FbModInfo Info(ModCatalog.Mod mod, Func<int, (int Min, int Max)> range, string source, int tier = 0)
+    {
+        var stats = mod.Stats.Select((s, i) =>
+        {
+            var (min, max) = range(i);
+            return new FbStatRange(s.Name, Math.Min(min, max), Math.Max(min, max));
+        }).ToList();
+        return new FbModInfo(mod.Id, mod.Name, mod.GenerationType, mod.Level, [.. mod.Tags.Order(StringComparer.Ordinal)],
+            [.. mod.Families], stats, Lines(mod, range), source, tier);
+    }
+
+    // ---- bases ----
+
+    public (FbBaseInfo Base, IReadOnlyList<FbModInfo> Implicits, int MaxPrefixes, int MaxSuffixes)? BaseDetail(string baseId)
+    {
+        if (!_bases.TryGetValue(baseId, out var type)) return null;
+        var created = ItemCatalog.Create(type);
+        var (prefixes, suffixes) = _rolls.RareMaxAffixes(created);
+        return (BaseInfo(type), BaseImplicits(type, created), prefixes, suffixes);
+    }
+
+    /// <summary>A new item's own implicits, by slot, with the mods' ranges.</summary>
+    List<FbModInfo> BaseImplicits(ItemCatalog.BaseType type, Item created) =>
+        [.. created.Mods.Where(m => m.Section == ModSection.Implicit)
+            .Select(m => _items.Mods.ByHash(m.Hash))
+            .OfType<ModCatalog.Mod>()
+            .Select(mod => Info(mod, i => mod.RangeAt(i), type.Name))];
+
+    // ---- uniques ----
+
+    /// <summary>A unique's item made the same way every time: one seed per name, so the slots of the detail the player
+    /// saw are the slots of the item that is built (a unique that rolls which modifiers it has, as Grand Spectrum does,
+    /// keeps the same ones).</summary>
+    (Item Item, ItemCatalog.BaseType Type, UniqueEntry Entry)? CreateUnique(string name)
+    {
+        if (!_uniqueEntries.TryGetValue(name, out var entry)) return null;
+        var definition = _uniques.Find(entry.Info.Name) ?? entry.Definition;
+        if (_uniques.Create(definition, new Random(Seed(entry.Info.Name))) is not { } item) return null;
+        if (_items.ByHash(item.TypeHash) is not { } type) return null;
+        return (item, type, entry);
+    }
+
+    static int Seed(string text)
+    {
+        unchecked
+        {
+            int hash = (int)2166136261;
+            foreach (char c in text.ToLowerInvariant()) hash = (hash ^ c) * 16777619;
+            return hash & 0x7fffffff;
+        }
+    }
+
+    (List<FbModInfo> Implicits, List<FbModInfo> Explicits) UniqueSlots(Item item, string uniqueName)
+    {
+        var rolls = _uniques.RollsOf(item);
+        FbModInfo? Slot(ItemMod m)
+        {
+            if (_items.Mods.ByHash(m.Hash) is not { } mod) return null;
+            return Info(mod, i => rolls?.Invoke(mod, m.Section, i) ?? mod.RangeAt(i), uniqueName);
+        }
+        return ([.. item.Mods.Where(m => m.Section == ModSection.Implicit).Select(Slot).OfType<FbModInfo>()],
+                [.. item.Mods.Where(m => m.Section == ModSection.Explicit).Select(Slot).OfType<FbModInfo>()]);
+    }
+
+    List<FbModInfo> Mutations(string definitionName) =>
+        [.. MutatedUniqueCatalog.MutatedModsFor(definitionName, _items.Mods).Select(mod => Info(mod, i => mod.RangeAt(i), "Foulborn"))];
+
+    public FbUniqueDetailResponse? UniqueDetail(string name)
+    {
+        if (CreateUnique(name) is not var (item, type, entry))
+            return null;
+        var (implicits, explicits) = UniqueSlots(item, entry.DefinitionName);
+        return new FbUniqueDetailResponse(0, entry.Info, BaseInfo(type), item.ItemLevel, implicits, explicits,
+            Mutations(entry.DefinitionName), null);
+    }
+
+    // ---- pools ----
+
+    public IReadOnlyList<FbModInfo>? Pool(string pool, string baseId, string unique, int itemLevel, out string? error)
+    {
+        error = null;
+        ItemCatalog.BaseType? type;
+        string definitionName = "";
+        if (unique.Length > 0)
+        {
+            if (!_uniqueEntries.TryGetValue(unique, out var entry) || _items.Find(entry.Info.BaseId) is not { } uniqueType)
+            {
+                error = $"Unknown unique \"{unique}\".";
+                return null;
+            }
+            type = uniqueType;
+            definitionName = entry.DefinitionName;
+        }
+        else if (!_bases.TryGetValue(baseId, out type))
+        {
+            error = $"No craftable base \"{baseId}\".";
+            return null;
+        }
+
+        switch (pool)
+        {
+            case FoulbornPool.Mutated:
+                if (definitionName.Length == 0) { error = "Only a unique has Foulborn modifiers."; return null; }
+                return Mutations(definitionName);
+            case FoulbornPool.UniqueImplicit:
+                if (!ImplicitTarget(type))
+                {
+                    error = $"{type.Name}: Exciting Items gives no unique implicits to this kind of item.";
+                    return [];
+                }
+                return [.. _implicitSources.Value.Where(s => Fits(s, type)).Select(s => SourceInfo(s))];
+            case FoulbornPool.Affix:
+                return Affixes(type, itemLevel);
+            default:
+                error = $"Unknown pool \"{pool}\".";
+                return null;
+        }
+    }
+
+    FbModInfo SourceInfo(Source s) =>
+        Info(s.Mod, i => s.Ranges.TryGetValue(i, out var r) ? r : s.Mod.RangeAt(i), s.Unique);
+
+    /// <summary>The base's prefixes and suffixes at the item level (ItemRolls.Pool), each with its tier in its series
+    /// (1 the best this base can roll at item level 100).</summary>
+    List<FbModInfo> Affixes(ItemCatalog.BaseType type, int itemLevel)
+    {
+        var all = _rolls.Pool(type, 100).Select(p => p.Mod).Where(m => m.GenerationType is 1 or 2).ToList();
+        static string Series(ModCatalog.Mod m) =>
+            $"{m.GenerationType}|{m.ModType}|{string.Join(',', m.Families)}|{string.Join(',', m.Stats.Select(s => s.Id))}";
+        var tiers = all.GroupBy(Series)
+            .SelectMany(g => g.OrderByDescending(m => m.Level).Select((m, i) => (m.Id, Tier: i + 1)))
+            .ToDictionary(x => x.Id, x => x.Tier, StringComparer.Ordinal);
+        return [.. _rolls.Pool(type, itemLevel).Select(p => p.Mod).Where(m => m.GenerationType is 1 or 2)
+            .OrderBy(m => m.GenerationType).ThenBy(m => m.ModType, StringComparer.Ordinal).ThenByDescending(m => m.Level)
+            .Select(m => Info(m, i => m.RangeAt(i), m.GenerationType == 1 ? "Prefix" : "Suffix", tiers.GetValueOrDefault(m.Id)))];
+    }
+
+    // Exciting Items' Target: gear and jewels with mods; not flasks, maps, cluster jewels or Timeless Jewels.
+    static bool ImplicitTarget(ItemCatalog.BaseType type) => type.Components.Contains("Mods") && !type.Components.Contains("Flask")
+        && !type.Components.Contains("Map") && !type.Components.Contains("MapKey")
+        && (JewelClasses.Contains(type.Class) ? !type.Id.Contains("PassiveTreeExpansion") && !type.Id.Contains("Timeless") : !NotGear.Contains(type.Class));
+
+    // Exciting Items' Rule in Wild mode: jewels and gear never mix; a modifier is welcome on its own kind of item; one bound
+    // to its item (local, or naming a slot) stays there; any other goes on any gear.
+    static bool Fits(Source source, ItemCatalog.BaseType type)
+    {
+        bool jewel = JewelClasses.Contains(type.Class);
+        if (jewel ? !source.Jewel : !source.Gear) return false;
+        if (source.Classes.Contains(type.Class)) return true;
+        return !source.Bound;
+    }
+
+    static bool Blacklisted(ModCatalog.Mod mod) =>
+        BlacklistIds.Any(id => mod.Id.StartsWith(id, StringComparison.OrdinalIgnoreCase))
+        || mod.Stats.Any(s => BlacklistStats.Any(piece => s.Name.Contains(piece, StringComparison.OrdinalIgnoreCase)));
+
+    List<Source> BuildImplicitSources()
+    {
+        var byId = new Dictionary<string, Source>(StringComparer.Ordinal);
+        foreach (var unique in _uniques.All)
+        {
+            string? baseClass = _items.Find(unique.BaseTypeId)?.Class;
+            var ids = unique.Mods.Concat(unique.Variants?.SelectMany(v => v.Mods) ?? []);
+            foreach (string modId in ids.Distinct())
+            {
+                if (_items.Mods.ById(modId) is not { Stats.Count: > 0 } mod || Blacklisted(mod)) continue;
+                if (!byId.TryGetValue(modId, out var source))
+                {
+                    string words = (mod.Id + " " + string.Join(' ', mod.Stats.Select(s => s.Name))).ToLowerInvariant();
+                    bool bound = mod.Stats.Any(s => s.Local) || SlotWords.Any(words.Contains);
+                    var ranges = (unique.Ranges ?? []).Where(r => r.Mod == modId && !r.Implicit)
+                        .GroupBy(r => r.Stat).ToDictionary(g => g.Key, g => (g.First().Min, g.First().Max));
+                    byId[modId] = source = new Source(mod, bound, ranges, unique.Name);
+                }
+                if (baseClass is not null) source.Classes.Add(baseClass);
+            }
+        }
+        // A modifier only flasks, maps or the like have stays with them.
+        return [.. byId.Values.Where(s => s.Classes.Count > 0 && !s.Classes.All(BlacklistClasses.Contains))
+            .OrderBy(s => s.Unique, StringComparer.OrdinalIgnoreCase)];
+    }
+
+    // ---- checking and building ----
+
+    public RuleContext? Context(FbSpec spec, out string? error)
+    {
+        error = null;
+        if (spec.Mode == FoulbornMode.Unique)
+        {
+            if (CreateUnique(spec.Unique ?? "") is not var (item, type, entry))
+            {
+                error = $"The server cannot create the unique \"{spec.Unique}\".";
+                return null;
+            }
+            var (implicits, explicits) = UniqueSlots(item, entry.DefinitionName);
+            var (prefixes, suffixes) = _rolls.RareMaxAffixes(item);
+            return Rules(type, implicits, explicits, Mutations(entry.DefinitionName), spec.ItemLevel, prefixes, suffixes);
+        }
+        if (!_bases.TryGetValue(spec.BaseId ?? "", out var baseType))
+        {
+            error = $"No craftable base \"{spec.BaseId}\".";
+            return null;
+        }
+        var created = ItemCatalog.Create(baseType);
+        var (maxPrefixes, maxSuffixes) = _rolls.RareMaxAffixes(created);
+        return Rules(baseType, BaseImplicits(baseType, created), [], [], spec.ItemLevel, maxPrefixes, maxSuffixes);
+    }
+
+    RuleContext Rules(ItemCatalog.BaseType type, List<FbModInfo> implicits, List<FbModInfo> explicits, List<FbModInfo> mutations,
+        int itemLevel, int prefixes, int suffixes)
+    {
+        var implicitPool = ImplicitTarget(type)
+            ? _implicitSources.Value.Where(s => Fits(s, type)).ToDictionary(s => s.Mod.Id, s => s, StringComparer.Ordinal)
+            : [];
+        var affixes = new Lazy<Dictionary<string, FbModInfo>>(() =>
+            Affixes(type, Math.Clamp(itemLevel, 1, 100)).ToDictionary(m => m.Id, StringComparer.Ordinal));
+        return new RuleContext(implicits, explicits, mutations,
+            id => implicitPool.TryGetValue(id, out var s) ? SourceInfo(s) : null,
+            id => affixes.Value.GetValueOrDefault(id),
+            prefixes, suffixes, type.Components.Contains("Quality"));
+    }
+
+    /// <summary>The item a checked plan describes, made with the game's own code, and its wording.</summary>
+    public (Item Item, ItemCatalog.BaseType Type, FbItemPreview Preview)? Build(FoulbornPlan plan, out string? error)
+    {
+        error = null;
+        FbSpec spec = plan.Spec;
+        Item item;
+        ItemCatalog.BaseType type;
+        string name;
+        if (spec.Mode == FoulbornMode.Unique)
+        {
+            if (CreateUnique(spec.Unique) is not var (unique, uniqueType, entry))
+            {
+                error = $"The server cannot create the unique \"{spec.Unique}\".";
+                return null;
+            }
+            if (unique.FracturedCount > 0 && plan.FracturedCount > 0)
+            {
+                error = $"{entry.DefinitionName} has fractured modifiers of its own: it cannot get another.";
+                return null;
+            }
+            (item, type, name) = (unique with { FracturedCount = (byte)(unique.FracturedCount + plan.FracturedCount) }, uniqueType, entry.DefinitionName);
+        }
+        else
+        {
+            if (!_bases.TryGetValue(spec.BaseId, out var baseType))
+            {
+                error = $"No craftable base \"{spec.BaseId}\".";
+                return null;
+            }
+            var rarity = spec.Rarity.ToLowerInvariant() switch { "magic" => ItemRarity.Magic, "rare" => ItemRarity.Rare, _ => ItemRarity.Normal };
+            var (sockets, links) = _items.DefaultSockets(baseType, spec.ItemLevel, random: Random.Shared);
+            item = ItemCatalog.Create(baseType, sockets, links) with
+            {
+                Rarity = rarity,
+                Identified = true,
+                NameWords = rarity == ItemRarity.Rare ? _rolls.RareName(baseType, Random.Shared) : [],
+                FracturedCount = (byte)plan.FracturedCount,
+            };
+            (type, name) = (baseType, "");
+            if (rarity == ItemRarity.Rare) name = _rolls.NameOf(item.NameWords);
+        }
+
+        // The item's own lists stay where nothing replaces them (a cluster jewel's enchantments, a unique's hidden mods);
+        // its implicits and explicits are the plan's, in the plan's order.
+        var kept = item.Mods.Where(m => m.Section is not (ModSection.Implicit or ModSection.Explicit)).ToList();
+        var implicitMods = plan.Implicits.Select(p => Mod(p, ModSection.Implicit)).ToList();
+        var explicitMods = plan.Explicits.Select(p => Mod(p, ModSection.Explicit)).ToList();
+        if (implicitMods.Any(m => m is null) || explicitMods.Any(m => m is null))
+        {
+            error = "A modifier is missing from the game data.";
+            return null;
+        }
+        item = item with
+        {
+            ItemLevel = (byte)Math.Clamp(spec.ItemLevel, 1, 100),
+            Quality = (byte)Math.Clamp(spec.Quality, 0, FoulbornRules.MaxQuality),
+            Corrupted = item.Corrupted || spec.Corrupted,
+            Foulborn = plan.Foulborn,
+            Mods = [.. kept.Where(m => m.Section == ModSection.Enchant), .. implicitMods.OfType<ItemMod>(), .. explicitMods.OfType<ItemMod>(),
+                .. kept.Where(m => m.Section != ModSection.Enchant)],
+        };
+
+        var enchantLines = kept.Where(m => m.Section == ModSection.Enchant)
+            .SelectMany(m => _items.Mods.ByHash(m.Hash) is { } mod ? ValueLines(mod, m.Values) : Array.Empty<string>())
+            .Select(text => new FbPreviewLine(text, "enchant"));
+        var preview = new FbItemPreview(
+            Name: name.Length > 0 ? name : type.Name,
+            BaseName: type.Name,
+            Rarity: item.Rarity.ToString().ToLowerInvariant(),
+            ItemLevel: item.ItemLevel,
+            Quality: item.Quality,
+            Foulborn: item.Foulborn,
+            Corrupted: item.Corrupted,
+            Fractured: item.FracturedCount,
+            Implicits: [.. enchantLines, .. plan.Implicits.SelectMany(p => PreviewLines(p))],
+            Explicits: [.. plan.Explicits.SelectMany(p => PreviewLines(p))]);
+        return (item, type, preview);
+    }
+
+    ItemMod? Mod(PlannedMod planned, ModSection section) =>
+        _items.Mods.ById(planned.Mod.Id) is { } mod ? new ItemMod(section, mod.Hash, [.. planned.Values]) : null;
+
+    IEnumerable<FbPreviewLine> PreviewLines(PlannedMod planned)
+    {
+        if (_items.Mods.ById(planned.Mod.Id) is not { } mod) yield break;
+        string kind = planned.Empowered ? "empowered"
+            : planned.Fractured ? "fractured"
+            : planned.Role switch
+            {
+                FoulbornRole.Mutated => "mutated",
+                FoulbornRole.UniqueImplicit => "unique_implicit",
+                FoulbornRole.OwnImplicit => "implicit",
+                _ => "explicit",
+            };
+        foreach (string line in ValueLines(mod, planned.Values))
+            yield return new FbPreviewLine(line, kind);
+    }
+}

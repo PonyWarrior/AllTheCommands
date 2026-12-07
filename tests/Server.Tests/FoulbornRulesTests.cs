@@ -1,0 +1,166 @@
+using DualMod.AllTheCommands.Server.Foulborn;
+using DualMod.AllTheCommands.Shared;
+using Xunit;
+
+namespace AllTheCommands.Server.Tests;
+
+public sealed class FoulbornRulesTests
+{
+    static FbModInfo Mod(string id, int generation, int family, params (string Stat, int Min, int Max)[] stats) =>
+        new(id, id, generation, 1, [], [family], [.. stats.Select(s => new FbStatRange(s.Stat, s.Min, s.Max))], [id], "test", 0);
+
+    static readonly FbModInfo Implicit = Mod("Impl", 3, 1, ("life", 10, 20));
+    static readonly FbModInfo Original0 = Mod("Orig0", 3, 2, ("str", 30, 40));
+    static readonly FbModInfo Original1 = Mod("Orig1", 3, 3, ("dex", 30, 40));
+    static readonly FbModInfo Mutation = Mod("MutatedUniqueX", 3, 4, ("int", 5, 10));
+    static readonly FbModInfo UniqueImpl = Mod("UniqueImplA", 3, 5, ("mana", 10, 20));
+    static readonly FbModInfo Prefix1 = Mod("Pre1", 1, 10, ("p1", 1, 5));
+    static readonly FbModInfo Prefix2 = Mod("Pre2", 1, 11, ("p2", 1, 5));
+    static readonly FbModInfo Prefix3 = Mod("Pre3", 1, 12, ("p3", 1, 5));
+    static readonly FbModInfo Prefix4 = Mod("Pre4", 1, 13, ("p4", 1, 5));
+    static readonly FbModInfo PrefixSameFamily = Mod("Pre1b", 1, 10, ("p1b", 1, 5));
+    static readonly FbModInfo Suffix1 = Mod("Suf1", 2, 20, ("s1", 1, 5));
+
+    static RuleContext UniqueContext() => new([Implicit], [Original0, Original1], [Mutation],
+        id => id == UniqueImpl.Id ? UniqueImpl : null,
+        id => new[] { Prefix1, Suffix1 }.FirstOrDefault(m => m.Id == id), 3, 3, true);
+
+    static RuleContext BaseContext() => new([Implicit], [], [],
+        _ => null,
+        id => new[] { Prefix1, Prefix2, Prefix3, Prefix4, PrefixSameFamily, Suffix1 }.FirstOrDefault(m => m.Id == id), 3, 3, false);
+
+    static FbSpec Unique(params FbModChoice[] extra) => new(FoulbornMode.Unique, "Test Unique", "", "unique", 86, 0, false,
+        [new("Impl", FoulbornRole.OwnImplicit, [15], 0), .. extra]);
+
+    static FbSpec Base(string rarity, params FbModChoice[] extra) => new(FoulbornMode.Base, "", "base", rarity, 86, 0, false,
+        [new("Impl", FoulbornRole.OwnImplicit, [15], 0), .. extra]);
+
+    static FbModChoice Orig0 => new("Orig0", FoulbornRole.Original, [35], 0);
+    static FbModChoice Orig1 => new("Orig1", FoulbornRole.Original, [35], 1);
+    static FbModChoice Affix(string id, bool fractured = false) => new(id, FoulbornRole.Affix, [3], -1, fractured);
+
+    [Fact]
+    public void Plain_unique_passes_and_is_not_foulborn()
+    {
+        var plan = FoulbornRules.Check(Unique(Orig0, Orig1), UniqueContext(), out var errors);
+        Assert.Empty(errors);
+        Assert.NotNull(plan);
+        Assert.False(plan.Foulborn);
+    }
+
+    [Fact]
+    public void Mutation_replacing_a_slot_makes_the_item_foulborn()
+    {
+        var plan = FoulbornRules.Check(Unique(new FbModChoice("MutatedUniqueX", FoulbornRole.Mutated, [7], 0), Orig1), UniqueContext(), out var errors);
+        Assert.Empty(errors);
+        Assert.True(plan!.Foulborn);
+        Assert.Equal(["MutatedUniqueX", "Orig1"], plan.Explicits.Select(m => m.Mod.Id));
+    }
+
+    [Fact]
+    public void Missing_slot_and_double_filled_slot_are_rejected()
+    {
+        Assert.Null(FoulbornRules.Check(Unique(Orig0), UniqueContext(), out var missing));
+        Assert.Contains(missing, e => e.Contains("Modifier 2"));
+        Assert.Null(FoulbornRules.Check(Unique(Orig0, new FbModChoice("MutatedUniqueX", FoulbornRole.Mutated, [7], 0), Orig1), UniqueContext(), out var twice));
+        Assert.Contains(twice, e => e.Contains("filled twice"));
+    }
+
+    [Fact]
+    public void Mutation_not_of_this_unique_is_rejected()
+    {
+        Assert.Null(FoulbornRules.Check(Unique(new FbModChoice("MutatedUniqueOther", FoulbornRole.Mutated, [7], 0), Orig1), UniqueContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("not a Foulborn modifier"));
+    }
+
+    [Fact]
+    public void Values_outside_range_rejected_and_empowered_stretches_range()
+    {
+        Assert.Null(FoulbornRules.Check(Unique(new FbModChoice("Orig0", FoulbornRole.Original, [41], 0), Orig1), UniqueContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("outside 30 to 40"));
+        var plan = FoulbornRules.Check(Unique(new FbModChoice("Orig0", FoulbornRole.Original, [80], 0, Empowered: true), Orig1), UniqueContext(), out errors);
+        Assert.Empty(errors);
+        Assert.NotNull(plan);
+        Assert.Null(FoulbornRules.Check(Unique(new FbModChoice("Orig0", FoulbornRole.Original, [81], 0, Empowered: true), Orig1), UniqueContext(), out _));
+    }
+
+    [Fact]
+    public void Only_one_empowered_modifier()
+    {
+        Assert.Null(FoulbornRules.Check(Unique(new FbModChoice("Orig0", FoulbornRole.Original, [35], 0, Empowered: true),
+            new("Orig1", FoulbornRole.Original, [35], 1, Empowered: true)), UniqueContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("Only one modifier can be empowered"));
+    }
+
+    [Theory]
+    [InlineData(-10, -20, 0)]
+    [InlineData(10, 10, 20)]
+    [InlineData(-5, -10, 10)]
+    public void Bounds_stretch_away_from_zero(int min, int expectedLow, int expectedHigh)
+    {
+        int max = min < 0 && expectedHigh == 0 ? 0 : Math.Abs(min);
+        var (low, high) = FoulbornRules.Bounds(new FbStatRange("s", min, max), empowered: true);
+        Assert.Equal((expectedLow, expectedHigh), (low, high));
+    }
+
+    [Fact]
+    public void Unique_extra_affix_must_be_single_and_fractured()
+    {
+        Assert.NotNull(FoulbornRules.Check(Unique(Orig0, Orig1, Affix("Pre1", fractured: true)), UniqueContext(), out _));
+        Assert.Null(FoulbornRules.Check(Unique(Orig0, Orig1, Affix("Pre1")), UniqueContext(), out var unfractured));
+        Assert.Contains(unfractured, e => e.Contains("must be fractured"));
+        Assert.Null(FoulbornRules.Check(Unique(Orig0, Orig1, Affix("Pre1", true), Affix("Suf1", true)), UniqueContext(), out var two));
+        Assert.Contains(two, e => e.Contains("one extra affix"));
+    }
+
+    [Fact]
+    public void Unique_implicits_capped_at_three_and_unknown_rejected()
+    {
+        Assert.NotNull(FoulbornRules.Check(Unique(Orig0, Orig1, new FbModChoice("UniqueImplA", FoulbornRole.UniqueImplicit, [15])), UniqueContext(), out _));
+        Assert.Null(FoulbornRules.Check(Unique(Orig0, Orig1, new FbModChoice("Nope", FoulbornRole.UniqueImplicit, [15])), UniqueContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("not a unique modifier"));
+    }
+
+    [Fact]
+    public void Base_cannot_be_foulborn()
+    {
+        Assert.Null(FoulbornRules.Check(Base("rare", new FbModChoice("MutatedUniqueX", FoulbornRole.Mutated, [7], 0)), BaseContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("only a unique"));
+    }
+
+    [Fact]
+    public void Rare_side_limit_allows_one_more_only_when_side_fractured()
+    {
+        Assert.NotNull(FoulbornRules.Check(Base("rare", Affix("Pre1"), Affix("Pre2"), Affix("Pre3")), BaseContext(), out _));
+        Assert.Null(FoulbornRules.Check(Base("rare", Affix("Pre1"), Affix("Pre2"), Affix("Pre3"), Affix("Pre4")), BaseContext(), out _));
+        var plan = FoulbornRules.Check(Base("rare", Affix("Pre1", true), Affix("Pre2", true), Affix("Pre3", true), Affix("Pre4", true)), BaseContext(), out var errors);
+        Assert.Empty(errors);
+        Assert.Equal(4, plan!.FracturedCount);
+    }
+
+    [Fact]
+    public void Magic_and_normal_limits()
+    {
+        Assert.NotNull(FoulbornRules.Check(Base("magic", Affix("Pre1"), Affix("Suf1")), BaseContext(), out _));
+        Assert.Null(FoulbornRules.Check(Base("magic", Affix("Pre1"), Affix("Pre2")), BaseContext(), out _));
+        Assert.Null(FoulbornRules.Check(Base("normal", Affix("Pre1")), BaseContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("normal item"));
+    }
+
+    [Fact]
+    public void Same_family_affixes_rejected_once()
+    {
+        Assert.Null(FoulbornRules.Check(Base("rare", Affix("Pre1"), Affix("Pre1b")), BaseContext(), out var errors));
+        Assert.Single(errors, e => e.Contains("same modifier family"));
+    }
+
+    [Fact]
+    public void Quality_rules()
+    {
+        var spec = Base("rare") with { Quality = 10 };
+        Assert.Null(FoulbornRules.Check(spec, BaseContext(), out var errors));
+        Assert.Contains(errors, e => e.Contains("no quality"));
+        Assert.Null(FoulbornRules.Check(Unique(Orig0, Orig1) with { Quality = 21 }, UniqueContext(), out errors));
+        Assert.Contains(errors, e => e.Contains("Quality must be"));
+    }
+}
