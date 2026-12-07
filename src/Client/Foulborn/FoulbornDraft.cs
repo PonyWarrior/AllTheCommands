@@ -17,7 +17,12 @@ public sealed class DraftMod(FbModInfo info, string role, int slot, int[] values
 
     /// <summary>Added by the player (can be removed), as opposed to a slot of the unique or base.</summary>
     public bool Added => Role is FoulbornRole.UniqueImplicit or FoulbornRole.Affix or FoulbornRole.CorruptedImplicit
-        or FoulbornRole.EldritchImplicit or FoulbornRole.FreeImplicit or FoulbornRole.FreeExplicit;
+        or FoulbornRole.EldritchImplicit or FoulbornRole.FreeImplicit or FoulbornRole.FreeExplicit or FoulbornRole.FreeEnchant
+        or FoulbornRole.FreeScourge;
+
+    public bool IsEnchant => Role == FoulbornRole.FreeEnchant;
+
+    public bool IsScourge => Role == FoulbornRole.FreeScourge;
 
     public bool IsImplicit => FoulbornRole.IsImplicit(Role);
 
@@ -52,6 +57,15 @@ public sealed class FoulbornDraft
     /// <summary>Free mode: Foulborn forced on or off; null follows the modifiers (on with a mutated one).</summary>
     public bool? ForceFoulborn { get; set; }
 
+    /// <summary>Free mode: mirrored, split, synthesised and influences (<see cref="FoulbornStates"/>).</summary>
+    public List<string> States { get; } = [];
+
+    /// <summary>Free mode: the sockets ("RRGB BB"), or empty for the base's own.</summary>
+    public string Sockets { get; set; } = "";
+
+    /// <summary>Editing the held item: its inventory id; Generate then replaces it.</summary>
+    public uint? ReplaceHeldId { get; set; }
+
     /// <summary>The widest value free mode lets a stat take (FoulbornProtocol.FreeValueLimit, checked by the server too).</summary>
     public const int FreeValueLimit = FoulbornProtocol.FreeValueLimit;
 
@@ -81,6 +95,9 @@ public sealed class FoulbornDraft
         Volatile = false;
         Vestigial = false;
         ForceFoulborn = null;
+        States.Clear();
+        Sockets = "";
+        ReplaceHeldId = null;
         MutationSlots.Clear();
         Rarity = "rare";
         ItemLevel = 86;
@@ -210,7 +227,13 @@ public sealed class FoulbornDraft
         int[] values = Roll(info, RollKind.Random, random);
         if (FoulbornPool.IsAny(pool) || (Free && pool == FoulbornPool.Mutated && MutationTarget(info, selected) is null))
         {
-            var free = new DraftMod(info, pool == FoulbornPool.AnyImplicit ? FoulbornRole.FreeImplicit : FoulbornRole.FreeExplicit, -1, values);
+            var free = new DraftMod(info, pool switch
+            {
+                FoulbornPool.AnyImplicit => FoulbornRole.FreeImplicit,
+                FoulbornPool.AnyEnchant => FoulbornRole.FreeEnchant,
+                FoulbornPool.AnyScourge => FoulbornRole.FreeScourge,
+                _ => FoulbornRole.FreeExplicit,
+            }, -1, values);
             Mods.Add(free);
             return free;
         }
@@ -344,14 +367,54 @@ public sealed class FoulbornDraft
 
     /// <summary>What the server is asked to build.</summary>
     public FbSpec ToSpec() => new(Mode, Unique?.Name ?? string.Empty, Base?.Id ?? string.Empty, Rarity, ItemLevel, Quality,
-        Corrupted || Volatile, [.. Mods.Select(m => m.ToChoice())], Volatile, Free, Free && Vestigial, Free ? ForceFoulborn : null);
+        Corrupted || Volatile, [.. Mods.Select(m => m.ToChoice())], Volatile, Free, Free && Vestigial, Free ? ForceFoulborn : null,
+        Free && States.Count > 0 ? [.. States] : null, Free && Sockets.Length > 0 ? Sockets : null, Free ? ReplaceHeldId : null);
+
+    /// <summary>
+    /// Puts a pasted item code on the item the draft was just started from (its unique or base): free mode, every
+    /// modifier the code names in its order (the item's own are replaced), its values (missing ones at the top of the
+    /// range, extra ones dropped), and the code's level, quality, rarity and flags. <paramref name="infos"/> are the
+    /// game data's modifiers the server found; the ids it did not find are left out.
+    /// </summary>
+    public void ApplyCode(FoulbornItemCode code, IReadOnlyList<FbModInfo> infos)
+    {
+        Free = true;
+        if (Mode == FoulbornMode.Base) Rarity = code.Rarity;
+        ItemLevel = code.ItemLevel;
+        Quality = code.Quality;
+        Corrupted = code.Corrupted;
+        Vestigial = code.Vestigial;
+        ForceFoulborn = code.Foulborn;
+        States.Clear();
+        States.AddRange(code.States);
+        Sockets = code.Sockets ?? "";
+        var byId = infos.GroupBy(i => i.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        Mods.Clear();
+        foreach (var m in code.Mods)
+        {
+            if (!byId.TryGetValue(m.Id, out var info)) continue;
+            int[] values = [.. info.Stats.Select((s, i) => i < m.Values.Count ? m.Values[i] : s.Max)];
+            Mods.Add(new DraftMod(info, m.Enchant ? FoulbornRole.FreeEnchant : m.Scourge ? FoulbornRole.FreeScourge
+                    : m.Implicit ? FoulbornRole.FreeImplicit : FoulbornRole.FreeExplicit,
+                -1, values)
+            {
+                Fractured = m.Fractured && !m.Implicit && !m.Enchant && !m.Scourge,
+            });
+        }
+    }
+
+    /// <summary>The item as a pasteable code (<see cref="FoulbornItemCode"/>).</summary>
+    public FoulbornItemCode ToCode() => new(Mode == FoulbornMode.Unique ? Unique?.Name : null,
+        Mode == FoulbornMode.Unique ? null : Base?.Id, Mode == FoulbornMode.Unique ? "unique" : Rarity, ItemLevel, Quality,
+        Corrupted || Volatile, Free && Vestigial, Free ? ForceFoulborn : null, Free ? [.. States] : [], Free ? Sockets : null,
+        [.. Mods.Select(m => new FoulbornItemCode.Mod(m.Info.Id, m.IsImplicit, [.. m.Values], m.Fractured, m.IsEnchant, m.IsScourge))]);
 
     /// <summary>Whether the item will be Foulborn: forced in free mode, else with a mutated modifier.</summary>
     public bool WillBeFoulborn => Free && ForceFoulborn is { } forced ? forced
         : IsFoulborn || (Free && Mods.Any(m => m.Info.Id.StartsWith("MutatedUnique", StringComparison.Ordinal)));
 
     /// <summary>A preset: the spec (modifier ids and values, as the server takes them) plus what the window shows.</summary>
-    public FoulbornPreset ToPreset(string name) => new(name, ToSpec(), Unique, Base, UniqueMutations, MaxPrefixes, MaxSuffixes,
+    public FoulbornPreset ToPreset(string name) => new(name, ToSpec() with { ReplaceHeldId = null }, Unique, Base, UniqueMutations, MaxPrefixes, MaxSuffixes,
         [.. Mods.Select(m => m.Info)], [.. Mods.Select(m => m.Original)],
         MutationSlots.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal));
 
@@ -372,6 +435,11 @@ public sealed class FoulbornDraft
         Free = preset.Spec.Free;
         Vestigial = preset.Spec.Free && preset.Spec.Vestigial;
         ForceFoulborn = preset.Spec.Free ? preset.Spec.Foulborn : null;
+        if (preset.Spec.Free)
+        {
+            States.AddRange(preset.Spec.States ?? []);
+            Sockets = preset.Spec.Sockets ?? "";
+        }
         foreach (var (id, slots) in preset.MutationSlots ?? new Dictionary<string, int[]>())
             MutationSlots[id] = slots;
         for (int i = 0; i < preset.Spec.Mods.Count && i < preset.Infos.Count; i++)

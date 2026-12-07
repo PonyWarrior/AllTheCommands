@@ -87,7 +87,8 @@ public sealed class AffixBrowser : IDisposable
                    (FoulbornPool.Corrupted, "Corruption implicits")];
             // Free mode: every modifier of the game data, as an explicit or as an implicit.
             if (draft.Free)
-                _pools = [(FoulbornPool.AnyExplicit, "ALL mods: explicit"), (FoulbornPool.AnyImplicit, "ALL mods: implicit"), .. _pools];
+                _pools = [(FoulbornPool.AnyExplicit, "ALL mods: explicit"), (FoulbornPool.AnyImplicit, "ALL mods: implicit"),
+                    (FoulbornPool.AnyEnchant, "ALL mods: enchant"), (FoulbornPool.AnyScourge, "ALL mods: scourge"), .. _pools];
             UiBits.Refill(_poolCombo, [.. _pools.Select(p => p.Label)], null);
             _tags = [];
         }
@@ -128,7 +129,8 @@ public sealed class AffixBrowser : IDisposable
         if (_sideHost is not null) _sideHost.Visible = sided;
         UiBits.Set(_hint, Pool switch
         {
-            FoulbornPool.AnyExplicit or FoulbornPool.AnyImplicit => "Free: every modifier",
+            FoulbornPool.AnyScourge => "Free: + upside, - downside",
+            _ when FoulbornPool.IsAny(Pool) => "Free: every modifier",
             FoulbornPool.Mutated => "Each replaces its original",
             FoulbornPool.UniqueImplicit => $"Up to {FoulbornProtocol.MaxUniqueImplicits} extra",
             FoulbornPool.Corrupted => draft.Corrupted || draft.Volatile ? $"Up to {FoulbornProtocol.MaxCorruptedImplicits}" : "Corrupt the item first",
@@ -175,7 +177,8 @@ public sealed class AffixBrowser : IDisposable
     private string RowText(FbModInfo m)
     {
         string line = m.Lines.Count == 0 ? m.Id : string.Join(" / ", m.Lines);
-        string side = m.Generation switch { 1 => "P", 2 => "S", _ => "" };
+        // Scourge modifiers (Hellscape*): "+" an upside, "-" a downside, "G" a shift gimmick.
+        string side = m.Generation switch { 1 => "P", 2 => "S", 24 => "+", 25 => "-", 26 => "G", _ => "" };
         if (Pool == FoulbornPool.Essence) return $"{side} {line}";
         if (FoulbornPool.IsAny(Pool)) return $"{(side.Length > 0 ? side : m.Generation == 3 ? "I" : "?")} {line}";
         return Pool == FoulbornPool.Affix ? $"{side}{(m.Tier > 0 ? m.Tier.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")} {line}" : line;
@@ -187,6 +190,7 @@ public sealed class AffixBrowser : IDisposable
         FoulbornPool.UniqueImplicit => FoulbornColours.UniqueImplicit,
         FoulbornPool.Corrupted => FoulbornColours.Corrupted,
         FoulbornPool.Eldritch => FoulbornColours.Eldritch,
+        FoulbornPool.AnyScourge => FoulbornColours.Scourge,
         _ when FoulbornPool.IsAny(Pool) && m.Id.StartsWith("MutatedUnique", StringComparison.Ordinal) => FoulbornColours.Mutated,
         _ when FoulbornPool.IsAny(Pool) => FoulbornColours.Modifier,
         _ when _draft?.Mode == FoulbornMode.Unique && _draft.Free != true => FoulbornColours.Fractured,

@@ -14,6 +14,8 @@ Anyone can propose changes. You don't need any permissions on this repository.
    dotnet test AllTheCommands.slnx -c Release --no-build
    ```
 
+   The Gateway-side item editing (`src/Server/FoulbornGatewayHost.cs`) has its own tests, which need a built LocalExile Gateway as `tools/EntryCheck` does: `dotnet test tools/EditCheck/EditCheck.csproj -c Release -p:LocalExileGatewayBin=<LocalExile>/src/GameServer.Gateway/bin/Debug/net10.0`.
+
 5. Push the branch to your fork and open a **pull request to `main`**.
 
 ## What happens to your PR

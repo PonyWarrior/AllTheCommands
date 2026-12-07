@@ -52,29 +52,124 @@ public sealed class FoulbornGatewayHost(Func<string, Player?> playerOf, Action<s
 
     FoulbornGameCatalog? _reported;
 
+    public async Task<FbBuildOutcome> SimpleAsync(string connectionId, FoulbornItemCode code, CancellationToken cancellationToken)
+    {
+        if (playerOf(connectionId) is not { } player)
+            return new FbBuildOutcome(false, false, "The character is not in game.", null);
+        var items = Game.ItemsFor(player);
+        if (items.Error is { } dataError) return new FbBuildOutcome(false, false, dataError, null);
+        Item item;
+        ItemCatalog.BaseType type;
+        string label;
+        if (code.Gem is { } gemName)
+        {
+            // Every variant of every gem, the ones /gem does not offer (3.29's disabled Awakened supports) included: the
+            // exact name, or the name with " Support" (a partial name would make an arbitrary gem).
+            var found = items.All.Select(t => (Type: t, Gem: items.Gem(t))).Where(x => x.Gem is not null)
+                .SelectMany(x => x.Gem!.Variants.Select(v => (x.Type, Gem: x.Gem!, Variant: v)))
+                .OrderBy(x => x.Variant.Name.Equals(gemName, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .FirstOrDefault(x => x.Variant.Name.Equals(gemName, StringComparison.OrdinalIgnoreCase)
+                    || x.Variant.Name.Equals(gemName + " Support", StringComparison.OrdinalIgnoreCase));
+            if (found.Type is null) return new FbBuildOutcome(false, false, $"No gem \"{gemName}\".", null);
+            if (!found.Type.Supported) return new FbBuildOutcome(false, false, $"{found.Variant.Name} cannot be written by the server yet.", null);
+            // The level the experience gives, up to the cap; one past the cap is the corrupted level (experience -1).
+            int level = Math.Clamp(code.GemLevel, 1, found.Gem.MaxLevel + 1);
+            int experience = level > found.Gem.MaxLevel ? -1 : found.Gem.ExperienceFor(level);
+            item = ItemCatalog.Create(found.Type) with
+            {
+                GemExperience = experience, GemVariant = found.Variant.Index, Quality = (byte)Math.Clamp(code.Quality, 0, 100),
+                Corrupted = level > found.Gem.MaxLevel,
+            };
+            (type, label) = (found.Type, $"{found.Variant.Name} {level}/{code.Quality}" + (level < code.GemLevel ? $" (the highest it goes is {level})" : ""));
+        }
+        else
+        {
+            string name = code.Item ?? "";
+            if (items.All.FirstOrDefault(t => t.Supported && t.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is not { } found)
+                return new FbBuildOutcome(false, false, $"No item \"{name}\".", null);
+            (item, type, label) = (ItemCatalog.Create(found), found, found.Name);
+        }
+        cancellationToken.ThrowIfCancellationRequested();
+        var inventory = Game.ItemsOf(player);
+        if (inventory.FreeCell(PlayerInventories.MainInventory, type.Width, type.Height, Game.ShapeOf) is not { } cell)
+            return new FbBuildOutcome(false, false, $"No room in the inventory for {label}.", null, NoRoom: true);
+        var added = inventory.Put(PlayerInventories.MainInventory, new InventoryItem(inventory.NewItemId(), cell.X, cell.Y, item));
+        await Program.Send(player, InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory),
+            inventory.NextRevision(PlayerInventories.MainInventory), [], [added]), $"0x00bf inventory 1: Item Creator {label}");
+        log($"Item Creator: {label} for {player.Character.Name}");
+        return new FbBuildOutcome(true, true, $"{label} is in your inventory.", null);
+    }
+
+    public FoulbornItemCode? Held(string connectionId, out uint itemId, out string? error)
+    {
+        itemId = 0;
+        if (playerOf(connectionId) is not { } player)
+        {
+            error = "The character is not in game.";
+            return null;
+        }
+        if (Game.ItemsOf(player).Items(PlayerInventories.Cursor).FirstOrDefault() is not { } held)
+        {
+            error = "Pick the item up on the cursor first, then press Edit.";
+            return null;
+        }
+        itemId = held.Id;
+        var catalog = FoulbornGameCatalog.For(Game.ItemsFor(player), Game.UniquesFor(player), Game.RollsFor(player), Game.EssencesFor(player));
+        return catalog.CodeOf(held.Item, out error);
+    }
+
     public async Task<FbBuildOutcome> BuildAsync(string connectionId, FoulbornPlan plan, bool deliver, CancellationToken cancellationToken)
     {
         if (playerOf(connectionId) is not { } player)
             return new FbBuildOutcome(false, false, "The character is not in game.", null);
+        var inventory = Game.ItemsOf(player);
+        // Editing the held item (free mode only): the new item is built from it (FoulbornGameCatalog.Edit), for the
+        // preview too, so the preview shows what the held item keeps.
+        uint? heldId = plan.Spec.Free ? plan.Spec.ReplaceHeldId : null;
+        Item? held = heldId is uint wanted ? inventory.Items(PlayerInventories.Cursor).FirstOrDefault(i => i.Id == wanted)?.Item : null;
         var catalog = FoulbornGameCatalog.For(Game.ItemsFor(player), Game.UniquesFor(player), Game.RollsFor(player), Game.EssencesFor(player));
-        if (catalog.Build(plan, out string? error) is not { } built)
+        if (catalog.Build(plan, out string? error, held) is not { } built)
             return new FbBuildOutcome(false, false, error ?? "The item could not be made.", null);
 
         var (item, type, preview) = built;
         if (!deliver)
-            return new FbBuildOutcome(true, false, "Preview of the item the server will make.", preview);
+            return new FbBuildOutcome(true, false, held is not null && held.TypeHash != item.TypeHash
+                ? "Preview: another base than the held item, so Generate makes it beside the held item."
+                : "Preview of the item the server will make.", preview);
 
         cancellationToken.ThrowIfCancellationRequested();
-        var inventory = Game.ItemsOf(player);
-        if (inventory.FreeCell(PlayerInventories.MainInventory, type.Width, type.Height, Game.ShapeOf) is not { } cell)
-            return new FbBuildOutcome(false, false, $"No room in the inventory for a {type.Width}x{type.Height} item.", preview);
-        var added = inventory.Put(PlayerInventories.MainInventory, new InventoryItem(inventory.NewItemId(), cell.X, cell.Y, item));
-        await Program.Send(player, InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory),
-            inventory.NextRevision(PlayerInventories.MainInventory), [], [added]), $"0x00bf inventory 1: Item Creator {preview.Name}");
+        // The new item goes in first, the held item leaves the cursor only once it is in (HeldReplacement). Both happen in
+        // the server's inventory before anything is sent, so the player cannot drop the held item in between.
+        const byte Main = PlayerInventories.MainInventory, Cursor = PlayerInventories.Cursor;
+        bool builtFromHeld = held is not null && held.TypeHash == item.TypeHash;
+        InventoryItem? added = null;
+        var swap = HeldReplacement.PutThenTake(heldId, held is not null, builtFromHeld,
+            id => inventory.Items(Cursor).Any(i => i.Id == id),
+            strip =>
+            {
+                if (inventory.FreeCell(Main, type.Width, type.Height, Game.ShapeOf) is not { } cell) return false;
+                added = inventory.Put(Main, new InventoryItem(inventory.NewItemId(), cell.X, cell.Y, strip ? FoulbornGameCatalog.WithoutTakenOver(item) : item));
+                return true;
+            },
+            id => inventory.Remove(Cursor, id) is not null,
+            () =>
+            {
+                if (added is null || inventory.Remove(Main, added.Id) is null) return;
+                added = inventory.Put(Main, added with { Item = FoulbornGameCatalog.WithoutTakenOver(added.Item) });
+            });
+        if (added is not null)
+            await Program.Send(player, InstanceItems.InventoryChange(PlayerInventories.InventoryId(Main),
+                inventory.NextRevision(Main), [], [added]), $"0x00bf inventory 1: Item Creator {preview.Name}");
+        if (swap == HeldSwap.Replaced && heldId is uint old)
+            await Program.Send(player, InstanceItems.InventoryChange(PlayerInventories.InventoryId(Cursor),
+                inventory.NextRevision(Cursor), [old], []), $"0x00bf cursor: Item Creator replaced held item {old}");
+        if (swap == HeldSwap.NoRoom)
+            return new FbBuildOutcome(false, false, $"No room in the inventory for a {type.Width}x{type.Height} item.", preview, NoRoom: true);
         log($"Item Creator: {preview.Name} ({preview.BaseName}) for {player.Character.Name}: {plan.Mods.Count} modifiers"
             + (plan.Foulborn ? ", Foulborn" : "") + (plan.FracturedCount > 0 ? $", {plan.FracturedCount} fractured" : "")
-            + (plan.Spec.Free ? ", free mode" : "") + (plan.Spec.Free && plan.Spec.Vestigial ? ", Vestigial" : ""));
-        return new FbBuildOutcome(true, true, $"{preview.Name} is in your inventory.", preview);
+            + (plan.Spec.Free ? ", free mode" : "") + (plan.Spec.Free && plan.Spec.Vestigial ? ", Vestigial" : "")
+            + (heldId is not null ? $", held item: {swap}" : ""));
+        return new FbBuildOutcome(true, true, HeldReplacement.Message(swap, preview.Name), preview);
     }
 }
 
@@ -281,9 +376,9 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
 
     // ---- free mode: every modifier of the game data ----
 
-    readonly Lazy<(List<FbModInfo> List, Dictionary<string, FbModInfo> ById)> _anyMods;
+    readonly Lazy<(List<FbModInfo> List, Dictionary<string, FbModInfo> ById, List<FbModInfo> Scourge)> _anyMods;
 
-    (List<FbModInfo> List, Dictionary<string, FbModInfo> ById) BuildAnyMods()
+    (List<FbModInfo> List, Dictionary<string, FbModInfo> ById, List<FbModInfo> Scourge) BuildAnyMods()
     {
         var list = new List<FbModInfo>();
         foreach (var m in _items.Mods.All)
@@ -305,11 +400,20 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         }
         var byId = new Dictionary<string, FbModInfo>(StringComparer.Ordinal);
         foreach (var info in list) byId.TryAdd(info.Id, info);
-        return (list, byId);
+        // The scourge pool: the Blacksmith's Anvil's modifiers (Hellscape*: generation 24 upsides, 25 downsides, 26 the
+        // shift gimmicks).
+        return (list, byId, [.. list.Where(m => m.Generation is ScourgeUpside or ScourgeDownside or ScourgeGimmick)]);
     }
 
+    const int ScourgeUpside = 24, ScourgeDownside = 25, ScourgeGimmick = 26;
+
     static string FreeSource(ModCatalog.Mod m) => m.Id.StartsWith("MutatedUnique", StringComparison.Ordinal) ? "Foulborn"
-        : m.GenerationType switch { 1 => "Prefix", 2 => "Suffix", 3 => "Implicit / unique", 5 => "Corruption", _ => $"Generation {m.GenerationType}" };
+        : m.GenerationType switch
+        {
+            1 => "Prefix", 2 => "Suffix", 3 => "Implicit / unique", 5 => "Corruption",
+            ScourgeUpside => "Scourge upside", ScourgeDownside => "Scourge downside", ScourgeGimmick => "Scourge gimmick",
+            _ => $"Generation {m.GenerationType}",
+        };
 
     public FbModInfo? AnyMod(string id) => _anyMods.Value.ById.GetValueOrDefault(id);
 
@@ -381,7 +485,11 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     /// keeps the same ones).</summary>
     (Item Item, ItemCatalog.BaseType Type, UniqueEntry Entry)? CreateUnique(string name)
     {
-        if (!_uniqueEntries.TryGetValue(name, out var entry)) return null;
+        // A unique with variants is listed as "Name (Variant)": the bare name picks its first current (not legacy) variant.
+        if (!_uniqueEntries.TryGetValue(name, out var entry))
+            entry = _uniqueEntries.Values.FirstOrDefault(e => e.Legacy is null
+                && e.DefinitionName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (entry is null) return null;
         var definition = entry.Legacy is { } legacy
             // The unique (its name word and art) on the legacy base with the legacy modifiers and ranges.
             ? entry.Definition with
@@ -545,7 +653,10 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                 return EldritchImplicits(type);
             case FoulbornPool.AnyImplicit:
             case FoulbornPool.AnyExplicit:
+            case FoulbornPool.AnyEnchant:
                 return _anyMods.Value.List;
+            case FoulbornPool.AnyScourge:
+                return _anyMods.Value.Scourge;
             default:
                 error = $"Unknown pool \"{pool}\".";
                 return null;
@@ -724,7 +835,9 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     }
 
     /// <summary>The item a checked plan describes, made with the game's own code, and its wording.</summary>
-    public (Item Item, ItemCatalog.BaseType Type, FbItemPreview Preview)? Build(FoulbornPlan plan, out string? error)
+    /// <param name="held">Editing the held item (free mode): the item on the cursor. On its base the new item is built
+    /// from it (<see cref="Edit"/>); on another base it is ignored.</param>
+    public (Item Item, ItemCatalog.BaseType Type, FbItemPreview Preview)? Build(FoulbornPlan plan, out string? error, Item? held = null)
     {
         error = null;
         FbSpec spec = plan.Spec;
@@ -786,7 +899,14 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         var kept = item.Mods.Where(m => m.Section is not (ModSection.Implicit or ModSection.Explicit)).ToList();
         var implicitMods = plan.Implicits.Select(p => Mod(p, ModSection.Implicit)).ToList();
         var explicitMods = plan.Explicits.Select(p => Mod(p, ModSection.Explicit)).ToList();
-        if (implicitMods.Any(m => m is null) || explicitMods.Any(m => m is null))
+        // Free mode: the player's enchantments (an anoint...) replace the item's own.
+        var enchantMods = plan.Enchants.Select(p => Mod(p, ModSection.Enchant)).ToList();
+        if (enchantMods.Count > 0) kept = [.. kept.Where(m => m.Section != ModSection.Enchant)];
+        // Free mode: the plan's scourge modifiers are the item's whole scourge list (none in the plan means none).
+        var scourgeMods = plan.Scourges.Select(p => Mod(p, ModSection.Scourge)).ToList();
+        if (spec.Free) kept = [.. kept.Where(m => m.Section != ModSection.Scourge)];
+        if (implicitMods.Any(m => m is null) || explicitMods.Any(m => m is null) || enchantMods.Any(m => m is null)
+            || scourgeMods.Any(m => m is null))
         {
             error = "A modifier is missing from the game data.";
             return null;
@@ -798,13 +918,56 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             Corrupted = item.Corrupted || spec.Corrupted || spec.Volatile,
             Foulborn = plan.Foulborn,
             Vestigial = spec.Free ? spec.Vestigial : item.Vestigial,
-            Mods = [.. kept.Where(m => m.Section == ModSection.Enchant), .. implicitMods.OfType<ItemMod>(), .. explicitMods.OfType<ItemMod>(),
-                .. kept.Where(m => m.Section != ModSection.Enchant)],
+            Mirrored = item.Mirrored || HasState(spec, "mirrored"),
+            Split = item.Split || HasState(spec, "split"),
+            Synthesised = item.Synthesised || HasState(spec, "synthesised"),
+            Influences = item.Influences | Influences(spec),
+            Mods = [.. kept.Where(m => m.Section == ModSection.Enchant), .. enchantMods.OfType<ItemMod>(), .. implicitMods.OfType<ItemMod>(), .. explicitMods.OfType<ItemMod>(),
+                .. scourgeMods.OfType<ItemMod>(), .. kept.Where(m => m.Section != ModSection.Enchant)],
         };
+
+        // Free mode: the sockets the spec names, no more than the base can hold (FreeSockets: its class's capacity, or the
+        // sockets the game gave the made item; a 2x2 glove or a wand never gets six). An edit that keeps the held item's
+        // sockets is never refused.
+        if (spec.Free && !string.IsNullOrWhiteSpace(spec.Sockets))
+        {
+            if (ParseSockets(spec.Sockets, out var sockets, out var links, out string? socketError) is false)
+            {
+                error = socketError;
+                return null;
+            }
+            string wanted = SocketText(item with { Sockets = sockets, Links = links });
+            string? heldLayout = held is not null && held.TypeHash == item.TypeHash ? SocketText(held) : null;
+            if (FreeSockets.Check(sockets.Count, wanted, CurrencyEffects.SocketCapacity(item, type), item.Sockets.Count, heldLayout)
+                is { } capError)
+            {
+                error = capError;
+                return null;
+            }
+            item = item with { Sockets = sockets, Links = links };
+        }
+
+        // Editing the held item: on its base, the new item is the held item with what the code carries replaced.
+        var fromHeld = new List<string>();
+        if (spec.Free && held is not null && held.TypeHash == item.TypeHash)
+        {
+            if (Edit(held, item, fromHeld, out string? editError) is not { } edited)
+            {
+                error = editError;
+                return null;
+            }
+            item = edited;
+            if (item.Rarity == ItemRarity.Rare && item.NameWords.Count > 0) name = _rolls.NameOf(item.NameWords);
+        }
+        var scourgeLines = item.Mods.Where(m => m.Section == ModSection.Scourge)
+            .SelectMany(m => _items.Mods.ByHash(m.Hash) is { } mod ? ValueLines(mod, m.Values) : Array.Empty<string>())
+            .Select(text => new FbPreviewLine(text, "scourge"));
 
         var enchantLines = kept.Where(m => m.Section == ModSection.Enchant)
             .SelectMany(m => _items.Mods.ByHash(m.Hash) is { } mod ? ValueLines(mod, m.Values) : Array.Empty<string>())
-            .Select(text => new FbPreviewLine(text, "enchant"));
+            .Select(text => new FbPreviewLine(text, "enchant"))
+            .Concat(plan.Enchants.SelectMany(p => _items.Mods.ById(p.Mod.Id) is { } mod ? ValueLines(mod, p.Values) : [])
+                .Select(text => new FbPreviewLine(text, "enchant")));
         var preview = new FbItemPreview(
             Name: name.Length > 0 ? name : type.Name,
             BaseName: type.Name,
@@ -815,9 +978,220 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             Corrupted: item.Corrupted,
             Fractured: item.FracturedCount,
             Implicits: [.. enchantLines, .. plan.Implicits.SelectMany(p => PreviewLines(p, spec.Volatile))],
-            Explicits: [.. plan.Explicits.SelectMany(p => PreviewLines(p, spec.Volatile))],
-            Vestigial: item.Vestigial);
+            Explicits: [.. plan.Explicits.SelectMany(p => PreviewLines(p, spec.Volatile)), .. scourgeLines],
+            Vestigial: item.Vestigial,
+            States: [.. FoulbornStates.All.Where(s => s switch
+            {
+                "mirrored" => item.Mirrored,
+                "split" => item.Split,
+                "synthesised" => item.Synthesised,
+                _ => Influences(s) is var f && f != ItemInfluence.None && item.Influences.HasFlag(f),
+            })],
+            Sockets: SocketText(item),
+            Kept: fromHeld.Count > 0 ? fromHeld : null);
         return (item, type, preview);
+    }
+
+    /// <summary>An item built from the held item, without what would duplicate it when the held item stays too (it was
+    /// dropped during Generate): its socketed gems, its transferred skin, its skill bar gem id.</summary>
+    internal static Item WithoutTakenOver(Item item) => item with
+    {
+        Sockets = [.. item.Sockets.Select(s => s with { Gem = null })],
+        SkinTransferSource = null,
+        SkillBarGemId = null,
+    };
+
+    /// <summary>
+    /// Editing a held item: the new item is the held item with only what an item code carries replaced (its unique or
+    /// rarity and art, level, quality, flags, states, influences, enchantments, implicits, explicits, scourge modifiers
+    /// and fractured count, sockets), so everything else (a transferred skin, catalyst quality, the defence roll, memory
+    /// strands, stack size, a field added to Item later...) is kept by default. Also kept: the rare name while it stays
+    /// rare, and the hidden modifiers (a code does not carry them) unless the new item makes its own (a unique's hidden
+    /// ones). The scourge modifiers are the new item's: the code carries the held item's, so one the player removed in
+    /// the Creator is gone, and an empty list means none. Socketed
+    /// gems stay when the sockets keep their colours and links; when they change, the edit is refused rather than drop
+    /// the gems. <paramref name="kept"/> gets what was kept, for the preview. Null with why when refused.
+    /// </summary>
+    internal static Item? Edit(Item held, Item made, List<string> kept, out string? error)
+    {
+        error = null;
+        if (held.TypeHash != made.TypeHash)
+        {
+            error = "The new item is another base than the held item.";
+            return null;
+        }
+        IReadOnlyList<ItemSocket> sockets = made.Sockets;
+        IReadOnlyList<byte>? links = made.Links;
+        int gems = held.Sockets.Count(s => s.Gem is not null);
+        if (SocketText(held) == SocketText(made))
+        {
+            // The same sockets: the held item's own, with their gems.
+            (sockets, links) = (held.Sockets, held.Links);
+            if (gems > 0) kept.Add($"{gems} socketed gem(s)");
+        }
+        else if (gems > 0)
+        {
+            error = $"The held item has {gems} gem(s) in its sockets and the sockets change ({SocketText(held)} to {SocketText(made)}): "
+                + "take the gems out first, or keep its sockets.";
+            return null;
+        }
+
+        var mods = made.Mods.Where(m => m.Section != ModSection.Hidden).ToList();
+        var madeHidden = made.Mods.Where(m => m.Section == ModSection.Hidden).ToList();
+        var heldHidden = held.Mods.Where(m => m.Section == ModSection.Hidden).ToList();
+        bool keepHidden = made.Rarity != ItemRarity.Unique && madeHidden.Count == 0;
+        mods.AddRange(keepHidden ? heldHidden : madeHidden);
+        if (keepHidden && heldHidden.Count > 0) kept.Add($"{heldHidden.Count} hidden modifier(s)");
+
+        bool keepName = made.Rarity == ItemRarity.Rare && held.Rarity == ItemRarity.Rare && held.NameWords.Count > 0;
+        if (keepName) kept.Add("rare name");
+        if (held.AlternateQualityType is not null) kept.Add("alternate (catalyst) quality");
+        if (held.SkinTransferSource is not null) kept.Add("transferred skin");
+        return held with
+        {
+            VisualIdentity = made.VisualIdentity,
+            Components = made.Components,
+            Rarity = made.Rarity,
+            Identified = made.Identified,
+            ItemLevel = made.ItemLevel,
+            Quality = made.Quality,
+            Corrupted = made.Corrupted,
+            Foulborn = made.Foulborn,
+            Vestigial = made.Vestigial,
+            Mirrored = made.Mirrored,
+            Split = made.Split,
+            Synthesised = made.Synthesised,
+            Influences = made.Influences,
+            FracturedCount = made.FracturedCount,
+            Mods = mods,
+            Sockets = sockets,
+            Links = links,
+            NameWords = keepName ? held.NameWords : made.NameWords,
+        };
+    }
+
+    static bool HasState(FbSpec spec, string state) =>
+        spec.Free && (spec.States ?? []).Contains(state, StringComparer.OrdinalIgnoreCase);
+
+    static ItemInfluence Influences(FbSpec spec) =>
+        spec.Free ? (spec.States ?? []).Aggregate(ItemInfluence.None, (all, s) => all | Influences(s)) : ItemInfluence.None;
+
+    static ItemInfluence Influences(string state) => state.ToLowerInvariant() switch
+    {
+        "shaper" => ItemInfluence.Shaper,
+        "elder" => ItemInfluence.Elder,
+        "crusader" => ItemInfluence.Crusader,
+        "redeemer" => ItemInfluence.Redeemer,
+        "hunter" => ItemInfluence.Hunter,
+        "warlord" => ItemInfluence.Warlord,
+        _ => ItemInfluence.None,
+    };
+
+    /// <summary>"RRGB BB": R G B W A (abyss) D (delve) per socket, a word per link group (the count is checked by
+    /// <see cref="FreeSockets"/>).</summary>
+    static bool ParseSockets(string text, out IReadOnlyList<ItemSocket> sockets, out IReadOnlyList<byte>? links, out string? error)
+    {
+        var list = new List<ItemSocket>();
+        var groups = new List<byte>();
+        error = null;
+        foreach (string word in text.Replace("-", "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            foreach (char c in word.ToUpperInvariant())
+            {
+                SocketColour? colour = c switch
+                {
+                    'R' => SocketColour.Red, 'G' => SocketColour.Green, 'B' => SocketColour.Blue,
+                    'W' => SocketColour.White, 'A' => SocketColour.Abyss, 'D' => SocketColour.Delve, _ => null,
+                };
+                if (colour is null) { error = $"Socket colour '{c}' is not one of R G B W A D."; break; }
+                list.Add(new ItemSocket(colour.Value));
+            }
+            if (error is not null) break;
+            groups.Add((byte)word.Length);
+        }
+        sockets = list;
+        links = groups;
+        return error is null;
+    }
+
+    static string SocketText(Item item)
+    {
+        if (item.Sockets.Count == 0) return "";
+        char C(ItemSocket s) => s.Colour switch
+        {
+            SocketColour.Red => 'R', SocketColour.Green => 'G', SocketColour.Blue => 'B',
+            SocketColour.White => 'W', SocketColour.Abyss => 'A', _ => 'D',
+        };
+        var groups = item.Links ?? [.. Enumerable.Repeat((byte)1, item.Sockets.Count)];
+        var words = new List<string>();
+        int at = 0;
+        foreach (byte size in groups)
+        {
+            words.Add(new string([.. item.Sockets.Skip(at).Take(size).Select(C)]));
+            at += size;
+        }
+        return string.Join(' ', words);
+    }
+
+    /// <summary>An item as a free-mode item code: its unique (found by its base and name word) or base, rarity, level,
+    /// quality, flags, states, sockets, and its enchantments, implicits, explicits and scourge modifiers by Mods.dat Id
+    /// with their values. Hidden modifiers are not part of a code.</summary>
+    public FoulbornItemCode? CodeOf(Item item, out string? error)
+    {
+        error = null;
+        if (_items.ByHash(item.TypeHash) is not { } type)
+        {
+            error = "The held item's base is not in the game data.";
+            return null;
+        }
+        // The unique: of those on the same base that share its name word, the variant ("Name (A)" / "Name (B)") whose own
+        // modifiers and art match the item best (UniqueVariants); one whose modifiers were all replaced is still named.
+        string? unique = null;
+        if (item.Rarity == ItemRarity.Unique)
+        {
+            var itemMods = item.Mods.Where(m => m.Section is ModSection.Implicit or ModSection.Explicit).Select(m => m.Hash).ToHashSet();
+            var candidates = new List<(string Name, int Score)>();
+            foreach (var entry in _uniqueEntries.Values)
+            {
+                if (entry.Info.BaseId != type.Id || CreateUnique(entry.Info.Name) is not var (made, _, _)) continue;
+                if (!made.NameWords.Intersect(item.NameWords).Any()) continue;
+                candidates.Add((entry.Info.Name, UniqueVariants.Score(
+                    made.Mods.Where(m => m.Section is ModSection.Implicit or ModSection.Explicit).Select(m => m.Hash), itemMods,
+                    made.VisualIdentity == item.VisualIdentity)));
+            }
+            unique = UniqueVariants.Pick(candidates);
+        }
+        var mods = new List<FoulbornItemCode.Mod>();
+        int explicits = 0;
+        foreach (var m in item.Mods)
+        {
+            if (m.Section is not (ModSection.Enchant or ModSection.Implicit or ModSection.Explicit or ModSection.Scourge)) continue;
+            // A modifier the game data cannot name would be left out of the code, and Generate would then delete it:
+            // the item cannot be edited (or exported) instead.
+            if (_items.Mods.ByHash(m.Hash) is not { } mod)
+            {
+                error = $"The held item has a {m.Section.ToString().ToLowerInvariant()} modifier (hash {m.Hash}) that is not in "
+                    + "the game data, so it cannot be turned into an item code without losing it.";
+                return null;
+            }
+            switch (m.Section)
+            {
+                case ModSection.Enchant: mods.Add(new(mod.Id, false, [.. m.Values], false, Enchant: true)); break;
+                case ModSection.Scourge: mods.Add(new(mod.Id, false, [.. m.Values], false, Scourge: true)); break;
+                case ModSection.Implicit: mods.Add(new(mod.Id, true, [.. m.Values], false)); break;
+                case ModSection.Explicit: mods.Add(new(mod.Id, false, [.. m.Values], explicits++ < item.FracturedCount)); break;
+            }
+        }
+        var states = FoulbornStates.All.Where(s => s switch
+        {
+            "mirrored" => item.Mirrored,
+            "split" => item.Split,
+            "synthesised" => item.Synthesised,
+            _ => Influences(s) is var f && f != ItemInfluence.None && item.Influences.HasFlag(f),
+        }).ToList();
+        string rarity = item.Rarity.ToString().ToLowerInvariant();
+        return new FoulbornItemCode(unique, unique is null ? type.Id : null, rarity, item.ItemLevel, item.Quality, item.Corrupted,
+            item.Vestigial, item.Foulborn, states, SocketText(item), mods);
     }
 
     ItemMod? Mod(PlannedMod planned, ModSection section) =>

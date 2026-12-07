@@ -41,6 +41,12 @@ public sealed class FoulbornServer : IDisposable
             await session.SendAsync(channel, UniqueDetail(session.ConnectionId, request), cancellationToken: ct)));
         _subscriptions.Add(_bridge.On<FbModsRequest>(channel, async (session, request, ct) =>
             await session.SendAsync(channel, Mods(session.ConnectionId, request), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<FbImportRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, await ImportAsync(session.ConnectionId, request, ct), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<FbHeldItemRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, HeldItem(session.ConnectionId, request), cancellationToken: ct)));
+        _subscriptions.Add(_bridge.On<FbModLookupRequest>(channel, async (session, request, ct) =>
+            await session.SendAsync(channel, ModLookup(session.ConnectionId, request), cancellationToken: ct)));
         _subscriptions.Add(_bridge.On<FbBuildRequest>(channel, async (session, request, ct) =>
             await session.SendAsync(channel, await BuildAsync(session.ConnectionId, request, ct), cancellationToken: ct)));
     }
@@ -106,6 +112,114 @@ public sealed class FoulbornServer : IDisposable
             var tags = pool.SelectMany(m => m.Tags).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
             return new FbModsResponse(request.RequestId, request.Pool, page, matches.Count, offset, tags, null);
         }, ex => new FbModsResponse(request.RequestId, request.Pool, [], 0, 0, [], ex.Message));
+
+    /// <summary>Makes every item code (free mode) into the main inventory, in order; a code that fails is reported and
+    /// the rest still go.</summary>
+    public async Task<FbImportResponse> ImportAsync(string connectionId, FbImportRequest request, CancellationToken cancellationToken)
+    {
+        // Every code this request does not make (past the per-request cap, or left when the inventory fills or the
+        // request fails) goes back as Remaining, so the client keeps it for the next Import: none is dropped silently.
+        var all = (request.Codes ?? []).ToList();
+        var codes = all.Take(FoulbornProtocol.MaxImportCodes).ToList();
+        var problems = new List<string>();
+        FbImportResponse Refused(string message, bool busy = false) =>
+            new(request.RequestId, 0, all.Count, [message], all.Count > 0 ? all : null, busy);
+        IFoulbornCatalog catalog;
+        try
+        {
+            if (_host.CatalogFor(connectionId, out string? error) is not { } found) return Refused(error ?? "The game data is not loaded.");
+            catalog = found;
+        }
+        catch (Exception ex) { _log($"Item code import failed: {ex}"); return Refused(ex.Message); }
+        if (!_building.TryAdd(connectionId, 0)) return Refused("Another item is still being made.", busy: true);
+        int made = 0;
+        List<string>? remaining = null;
+        int next = 0;
+        try
+        {
+            for (int i = 0; i < codes.Count && remaining is null; i++)
+            {
+                next = i + 1;
+                string label = $"Item {i + 1}";
+                try
+                {
+                    if (codes[i].Length > FoulbornProtocol.MaxCodeLength)
+                    {
+                        problems.Add($"{label}: the code is longer than {FoulbornProtocol.MaxCodeLength} characters.");
+                        continue;
+                    }
+                    if (FoulbornItemCode.Parse(codes[i], out string? parseError) is not { } code) { problems.Add($"{label}: {parseError}"); continue; }
+                    label = $"Item {i + 1} ({code.Unique ?? code.BaseId ?? code.Gem ?? code.Item})";
+                    if (code.IsSimple)
+                    {
+                        var made1 = await _host.SimpleAsync(connectionId, code, cancellationToken);
+                        if (made1.Success && made1.Delivered) made++;
+                        else if (made1.NoRoom) remaining = [.. codes.Skip(i)];
+                        else problems.Add($"{label}: {made1.Message}");
+                        continue;
+                    }
+                    var spec = code.ToSpec();
+                    if (catalog.Context(spec, out string? contextError) is not { } context) { problems.Add($"{label}: {contextError}"); continue; }
+                    if (FoulbornRules.CheckFree(spec, context, catalog.AnyMod, out var errors) is not { } plan)
+                    {
+                        problems.Add($"{label}: {string.Join(" ", errors)}");
+                        continue;
+                    }
+                    var outcome = await _host.BuildAsync(connectionId, plan, deliver: true, cancellationToken);
+                    if (outcome.Success && outcome.Delivered) made++;
+                    // The inventory is full: this code and every one after it wait for room.
+                    else if (outcome.NoRoom) remaining = [.. codes.Skip(i)];
+                    else problems.Add($"{label}: {outcome.Message}");
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _log($"Item code import failed: {ex}");
+                    problems.Add($"{label}: {ex.Message}");
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled midway (the connection closing): what was not reached is kept, not lost.
+            remaining ??= [.. codes.Skip(Math.Max(0, next - 1))];
+        }
+        finally
+        {
+            _building.TryRemove(connectionId, out _);
+        }
+        if (all.Count > codes.Count)
+        {
+            remaining = [.. remaining ?? [], .. all.Skip(codes.Count)];
+            problems.Add($"{all.Count - codes.Count} more code(s) wait for the next Import (at most {FoulbornProtocol.MaxImportCodes} at a time).");
+        }
+        return new FbImportResponse(request.RequestId, made, all.Count, problems, remaining);
+    }
+
+    /// <summary>The item on the cursor as a code, to edit it.</summary>
+    public FbHeldItemResponse HeldItem(string connectionId, FbHeldItemRequest request) =>
+        Guard(() => _host.Held(connectionId, out uint id, out string? error) is { } code
+                ? new FbHeldItemResponse(request.RequestId, code.Write(), id, null)
+                : new FbHeldItemResponse(request.RequestId, null, 0, error ?? "Nothing is held."),
+            ex => new FbHeldItemResponse(request.RequestId, null, 0, ex.Message));
+
+    /// <summary>Free mode: modifiers of the game data by id (a pasted item code names them).</summary>
+    public FbModLookupResponse ModLookup(string connectionId, FbModLookupRequest request) =>
+        Guard(() =>
+        {
+            if (_host.CatalogFor(connectionId, out string? error) is not { } catalog)
+                return new FbModLookupResponse(request.RequestId, [], [], error ?? "The game data is not loaded.");
+            var all = request.Ids ?? [];
+            var ids = all.Take(FoulbornProtocol.MaxFreeSpecMods).ToList();
+            var found = new List<FbModInfo>();
+            // Ids past the cap are reported as missing, not left out silently.
+            var missing = all.Skip(FoulbornProtocol.MaxFreeSpecMods).ToList();
+            foreach (string id in ids)
+            {
+                if (catalog.AnyMod(id) is { } mod) found.Add(mod);
+                else missing.Add(id);
+            }
+            return new FbModLookupResponse(request.RequestId, found, missing, null);
+        }, ex => new FbModLookupResponse(request.RequestId, [], [], ex.Message));
 
     /// <summary>Checks the spec against the game data and the rules (<see cref="FoulbornRules"/>), then builds it.</summary>
     public async Task<FbBuildResponse> BuildAsync(string connectionId, FbBuildRequest request, CancellationToken cancellationToken)

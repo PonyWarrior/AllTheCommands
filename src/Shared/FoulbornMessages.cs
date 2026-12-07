@@ -36,6 +36,12 @@ public static class FoulbornProtocol
     /// <summary>Highest quality free mode gives (the item's quality is one byte).</summary>
     public const int MaxFreeQuality = 255;
 
+    /// <summary>Most item codes one Import makes; the rest come back to wait for the next one.</summary>
+    public const int MaxImportCodes = 64;
+
+    /// <summary>Longest item code the server parses.</summary>
+    public const int MaxCodeLength = 16 * 1024;
+
     /// <summary>The widest value free mode lets a stat take, on the client and on the server.</summary>
     public const int FreeValueLimit = 1_000_000_000;
 }
@@ -82,9 +88,19 @@ public static class FoulbornRole
     /// <summary>Free mode: any modifier of the game data, as an explicit (prefix, suffix or anything else).</summary>
     public const string FreeExplicit = "free_explicit";
 
+    /// <summary>Free mode: any modifier of the game data, as an enchantment (an anoint, a Labyrinth enchant...).</summary>
+    public const string FreeEnchant = "free_enchant";
+
+    /// <summary>Free mode: any modifier of the game data, as a scourge modifier (the Blacksmith's Anvil's Hellscape*
+    /// upsides and downsides, which LocalExile cannot add otherwise).</summary>
+    public const string FreeScourge = "free_scourge";
+
     /// <summary>The roles whose modifier goes in the item's implicit list.</summary>
     public static bool IsImplicit(string role) => role is OwnImplicit or UniqueImplicit or CorruptedImplicit or EldritchImplicit
         or FreeImplicit;
+
+    /// <summary>The roles whose modifier goes in the item's explicit list.</summary>
+    public static bool IsExplicit(string role) => !IsImplicit(role) && role is not (FreeEnchant or FreeScourge);
 }
 
 /// <summary>Which pool an affix query lists.</summary>
@@ -115,7 +131,13 @@ public static class FoulbornPool
     /// <summary>Free mode: every modifier of the game data, added as an explicit.</summary>
     public const string AnyExplicit = "any_explicit";
 
-    public static bool IsAny(string pool) => pool is AnyImplicit or AnyExplicit;
+    /// <summary>Free mode: every modifier of the game data, added as an enchantment.</summary>
+    public const string AnyEnchant = "any_enchant";
+
+    /// <summary>Free mode: the scourge modifiers of the game data (Hellscape*: upsides, downsides), added as scourge.</summary>
+    public const string AnyScourge = "any_scourge";
+
+    public static bool IsAny(string pool) => pool is AnyImplicit or AnyExplicit or AnyEnchant or AnyScourge;
 }
 
 /// <summary>One stat of a modifier and the range it rolls in (the unique's own range where it has one).</summary>
@@ -222,9 +244,41 @@ public sealed record FbModChoice(string Id, string Role, IReadOnlyList<int> Valu
 /// gets one value per stat; no limits on how many, which ones, their values, families or rarity.</param>
 /// <param name="Vestigial">Free mode: the item is Vestigial (Mods flag bit 10; currency cannot change it).</param>
 /// <param name="Foulborn">Free mode: the item is Foulborn even without a mutated modifier (null: only when it has one).</param>
+/// <param name="States">Free mode: mirrored, split, synthesised and the influences (shaper, elder, crusader, redeemer,
+/// hunter, warlord), as /item_state names them.</param>
+/// <param name="Sockets">Free mode: the sockets as /sockets takes them (R G B W A D, linked within a word: "RRGB BB");
+/// null or empty keeps the base's own.</param>
 public sealed record FbSpec(string Mode, string Unique, string BaseId, string Rarity, int ItemLevel, int Quality,
     bool Corrupted, IReadOnlyList<FbModChoice> Mods, bool Volatile = false, bool Free = false, bool Vestigial = false,
-    bool? Foulborn = null);
+    bool? Foulborn = null, IReadOnlyList<string>? States = null, string? Sockets = null, uint? ReplaceHeldId = null);
+
+/// <summary>The item states free mode can set (FbSpec.States).</summary>
+public static class FoulbornStates
+{
+    public static readonly string[] All = ["mirrored", "split", "synthesised", "shaper", "elder", "crusader", "redeemer", "hunter", "warlord"];
+}
+
+/// <summary>C→S: makes every item code (free mode) and puts the items in the main inventory, one after another.</summary>
+public sealed record FbImportRequest(int RequestId, IReadOnlyList<string> Codes);
+
+/// <summary>S→C: how many of the codes became items, and what went wrong with the others. <paramref name="Remaining"/>:
+/// the codes not made because the inventory ran out of room (from the first that did not fit, in order), to send again
+/// once there is room. <paramref name="Busy"/>: nothing was made because another item was still being made (a preview
+/// or a Generate), not for want of room: the codes come back as Remaining to send again.</summary>
+public sealed record FbImportResponse(int RequestId, int Made, int Total, IReadOnlyList<string> Problems,
+    IReadOnlyList<string>? Remaining = null, bool Busy = false);
+
+/// <summary>C→S: the item on the cursor, as an item code (to edit it).</summary>
+public sealed record FbHeldItemRequest(int RequestId);
+
+/// <summary>S→C: the held item's code and inventory id, or why there is none.</summary>
+public sealed record FbHeldItemResponse(int RequestId, string? Code, uint ItemId, string? Error);
+
+/// <summary>C→S: any modifiers of the game data by Mods.dat Id (free mode; pasting an item code).</summary>
+public sealed record FbModLookupRequest(int RequestId, IReadOnlyList<string> Ids);
+
+/// <summary>S→C: the modifiers found, in the order asked, and the ids that are not modifiers of the game data.</summary>
+public sealed record FbModLookupResponse(int RequestId, IReadOnlyList<FbModInfo> Mods, IReadOnlyList<string> Missing, string? Error);
 
 /// <summary>C→S: builds the item: <paramref name="Deliver"/> false only words it (the preview), true also puts it in the
 /// main inventory.</summary>
@@ -235,10 +289,11 @@ public sealed record FbBuildRequest(int RequestId, FbSpec Spec, bool Deliver);
 /// empowered, enchant, crafted.</param>
 public sealed record FbPreviewLine(string Text, string Kind);
 
-/// <summary>The item exactly as the server built it.</summary>
+/// <summary>The item exactly as the server built it. <paramref name="Kept"/>: editing the held item, what it keeps that an
+/// item code does not carry (its rare name, scourge and hidden modifiers, catalyst quality, socketed gems...).</summary>
 public sealed record FbItemPreview(string Name, string BaseName, string Rarity, int ItemLevel, int Quality, bool Foulborn,
     bool Corrupted, int Fractured, IReadOnlyList<FbPreviewLine> Implicits, IReadOnlyList<FbPreviewLine> Explicits,
-    bool Vestigial = false);
+    bool Vestigial = false, IReadOnlyList<string>? States = null, string? Sockets = null, IReadOnlyList<string>? Kept = null);
 
 /// <summary>S→C: the built item (the preview), or the reasons it cannot be built.</summary>
 /// <param name="Delivered">The item went into the inventory.</param>
