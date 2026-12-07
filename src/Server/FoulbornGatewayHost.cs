@@ -214,7 +214,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             (lost.Count > 0 ? ": " + string.Join("; ", lost.Take(40)) : ".");
 
         Classes = [.. bases.Select(b => b.ClassId).Concat(list.Select(u => u.ClassId)).Distinct(StringComparer.Ordinal)
-            .Select(c => new FbClassInfo(c, ClassName(c), bases.Count(b => b.ClassId == c), list.Count(u => u.ClassId == c && !u.Legacy)))
+            .Select(c => new FbClassInfo(c, ClassName(c), bases.Count(b => b.ClassId == c), list.Count(u => u.ClassId == c && !u.Legacy),
+                list.Count(u => u.ClassId == c && u.Legacy)))
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
 
         _implicitSources = new(BuildImplicitSources);

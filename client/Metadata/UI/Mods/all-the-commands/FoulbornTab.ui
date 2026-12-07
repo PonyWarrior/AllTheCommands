@@ -204,10 +204,35 @@ begin Frame
 				text = "Clear";
 			end
 		end
-		begin Frame
-			id = source_class_host;
+		begin BasicButton
+			id = source_class_button;
 			location = 10, 74;
 			size = 320, 32;
+			mouse_enabled = true;
+			background_colour = argb( 236, 6, 6, 8 );
+			pixel_border_colour = rgb( 92, 76, 56 );
+			begin Label
+				id = source_class_value;
+				location = 10, 0;
+				size = 276, 32;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.Normal;
+				foreground_colour = rgb( 236, 230, 218 );
+				mouse_enabled = false;
+				text = "All item classes";
+			end
+			begin Label
+				id = source_class_arrow;
+				location = 290, 0;
+				size = 26, 32;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 210, 176, 116 );
+				mouse_enabled = false;
+				text = "v";
+			end
 		end
 		begin BasicButton
 			id = source_toggle_button;
@@ -990,6 +1015,35 @@ begin Frame
 				mouse_enabled = false;
 				text = "GENERATE ITEM";
 			end
+		end
+	end
+	begin Frame
+		id = class_popup;
+		location = 10, 152;
+		size = 970, 490;
+		visible = false;
+		mouse_enabled = true;
+		background_colour = argb( 250, 8, 8, 10 );
+		pixel_border_colour = rgb( 104, 86, 62 );
+		begin Frame
+			id = class_popup_host_0;
+			location = 5, 5;
+			size = 240, 480;
+		end
+		begin Frame
+			id = class_popup_host_1;
+			location = 245, 5;
+			size = 240, 480;
+		end
+		begin Frame
+			id = class_popup_host_2;
+			location = 485, 5;
+			size = 240, 480;
+		end
+		begin Frame
+			id = class_popup_host_3;
+			location = 725, 5;
+			size = 240, 480;
 		end
 	end
 end

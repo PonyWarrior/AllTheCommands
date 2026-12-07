@@ -110,8 +110,8 @@ public sealed record FbStatRange(string Stat, int Min, int Max, bool Scalable = 
 public sealed record FbModInfo(string Id, string Name, int Generation, int Level, IReadOnlyList<string> Tags,
     IReadOnlyList<int> Families, IReadOnlyList<FbStatRange> Stats, IReadOnlyList<string> Lines, string Source, int Tier);
 
-/// <summary>An item class (ItemClasses Id and name) with how many bases and uniques it has.</summary>
-public sealed record FbClassInfo(string Id, string Name, int Bases, int Uniques);
+/// <summary>An item class (ItemClasses Id and name) with how many bases, uniques and legacy versions of uniques it has.</summary>
+public sealed record FbClassInfo(string Id, string Name, int Bases, int Uniques, int Legacy = 0);
 
 /// <summary>One craftable base.</summary>
 public sealed record FbBaseInfo(string Id, string Name, string ClassId, string ClassName, int DropLevel, int Width, int Height,
