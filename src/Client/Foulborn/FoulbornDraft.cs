@@ -17,10 +17,9 @@ public sealed class DraftMod(FbModInfo info, string role, int slot, int[] values
 
     /// <summary>Added by the player (can be removed), as opposed to a slot of the unique or base.</summary>
     public bool Added => Role is FoulbornRole.UniqueImplicit or FoulbornRole.Affix or FoulbornRole.CorruptedImplicit
-        or FoulbornRole.EldritchImplicit;
+        or FoulbornRole.EldritchImplicit or FoulbornRole.FreeImplicit or FoulbornRole.FreeExplicit;
 
-    public bool IsImplicit => Role is FoulbornRole.OwnImplicit or FoulbornRole.UniqueImplicit or FoulbornRole.CorruptedImplicit
-        or FoulbornRole.EldritchImplicit;
+    public bool IsImplicit => FoulbornRole.IsImplicit(Role);
 
     public FbModChoice ToChoice() => new(Info.Id, Role, [.. Values], Slot, Fractured, Empowered);
 }
@@ -42,6 +41,19 @@ public sealed class FoulbornDraft
     public int ItemLevel { get; set; } = 86;
     public int Quality { get; set; }
     public bool Corrupted { get; set; }
+
+    /// <summary>Free mode: any modifier on any item, as many as wanted, any value; the server skips the rules. Kept when
+    /// the item changes.</summary>
+    public bool Free { get; set; }
+
+    /// <summary>Free mode: the item is Vestigial.</summary>
+    public bool Vestigial { get; set; }
+
+    /// <summary>Free mode: Foulborn forced on or off; null follows the modifiers (on with a mutated one).</summary>
+    public bool? ForceFoulborn { get; set; }
+
+    /// <summary>The widest value free mode lets a stat take (the client sends 32-bit values).</summary>
+    public const int FreeValueLimit = 1_000_000_000;
 
     /// <summary>Corrupted by a Volatile Vaal Orb: the unique's own and Foulborn modifiers may be 0.78 to 1.22 times their
     /// roll (<see cref="FoulbornBounds"/>).</summary>
@@ -67,6 +79,8 @@ public sealed class FoulbornDraft
         Quality = 0;
         Corrupted = false;
         Volatile = false;
+        Vestigial = false;
+        ForceFoulborn = null;
         MutationSlots.Clear();
         Rarity = "rare";
         ItemLevel = 86;
@@ -117,7 +131,8 @@ public sealed class FoulbornDraft
     public int[] RollWithin(DraftMod mod, RollKind kind, Random random) =>
         [.. mod.Info.Stats.Select((_, i) =>
         {
-            var (low, high) = Bounds(mod, i);
+            // Free mode takes any value, but Min/Max/Random still mean the modifier's own range.
+            var (low, high) = Free ? FoulbornBounds.Of(mod.Info.Stats[i], mod.Empowered, VolatileScales(mod)) : Bounds(mod, i);
             return kind switch { RollKind.Min => low, RollKind.Max => high, _ => random.Next(low, high + 1) };
         })];
 
@@ -126,6 +141,7 @@ public sealed class FoulbornDraft
     public string? CanAdd(FbModInfo info, string pool, DraftMod? selected)
     {
         if (!HasItem) return "Choose an item first.";
+        if (Free) return Mods.Count >= FoulbornProtocol.MaxFreeSpecMods ? $"At most {FoulbornProtocol.MaxFreeSpecMods} modifiers." : null;
         if (Mods.Any(m => m.Info.Id == info.Id)) return "That modifier is already on the item.";
         var clash = Mods.FirstOrDefault(m => m.Info.Families.Intersect(info.Families).Any()
             && !(pool == FoulbornPool.Mutated && ReferenceEquals(m, selected)));
@@ -192,6 +208,12 @@ public sealed class FoulbornDraft
     public DraftMod Add(FbModInfo info, string pool, DraftMod? selected, Random random)
     {
         int[] values = Roll(info, RollKind.Random, random);
+        if (FoulbornPool.IsAny(pool) || (Free && pool == FoulbornPool.Mutated && MutationTarget(info, selected) is null))
+        {
+            var free = new DraftMod(info, pool == FoulbornPool.AnyImplicit ? FoulbornRole.FreeImplicit : FoulbornRole.FreeExplicit, -1, values);
+            Mods.Add(free);
+            return free;
+        }
         if (pool == FoulbornPool.Mutated && MutationTarget(info, selected) is { } target)
         {
             target.Original ??= target.Info;
@@ -203,8 +225,8 @@ public sealed class FoulbornDraft
         }
         var mod = new DraftMod(info, RoleOf(pool), -1, values);
         // A unique's extra affix is Exciting Items' fractured one; a rare's affix past a side's limit fractures its side.
-        if (mod.Role == FoulbornRole.Affix && Mode == FoulbornMode.Unique) mod.Fractured = true;
-        if (mod.Role == FoulbornRole.Affix && Mode == FoulbornMode.Base && Rarity == "rare")
+        if (mod.Role == FoulbornRole.Affix && Mode == FoulbornMode.Unique && !Free) mod.Fractured = true;
+        if (mod.Role == FoulbornRole.Affix && Mode == FoulbornMode.Base && Rarity == "rare" && !Free)
         {
             int limit = info.Generation == 1 ? MaxPrefixes : MaxSuffixes;
             var side = Mods.Where(m => m.Role == FoulbornRole.Affix && m.Info.Generation == info.Generation).ToList();
@@ -233,6 +255,8 @@ public sealed class FoulbornDraft
     /// <summary>Removes an added modifier, or turns a mutation back into the unique's original. False for a fixed slot.</summary>
     public bool Remove(DraftMod mod, Random random)
     {
+        // Free mode removes anything, the item's own modifiers included.
+        if (Free && !(mod.Role == FoulbornRole.Mutated && mod.Original is not null)) return Mods.Remove(mod);
         if (mod.Role == FoulbornRole.Mutated && mod.Original is { } original)
         {
             mod.Info = original;
@@ -307,7 +331,7 @@ public sealed class FoulbornDraft
                 error = $"\"{parts[i]}\" is not a whole number.";
                 return null;
             }
-            var (low, high) = Bounds(mod, i);
+            var (low, high) = Free ? (-FreeValueLimit, FreeValueLimit) : Bounds(mod, i);
             if (values[i] < low || values[i] > high)
             {
                 error = $"{values[i]} is outside {low} to {high}.";
@@ -320,7 +344,11 @@ public sealed class FoulbornDraft
 
     /// <summary>What the server is asked to build.</summary>
     public FbSpec ToSpec() => new(Mode, Unique?.Name ?? string.Empty, Base?.Id ?? string.Empty, Rarity, ItemLevel, Quality,
-        Corrupted || Volatile, [.. Mods.Select(m => m.ToChoice())], Volatile);
+        Corrupted || Volatile, [.. Mods.Select(m => m.ToChoice())], Volatile, Free, Free && Vestigial, Free ? ForceFoulborn : null);
+
+    /// <summary>Whether the item will be Foulborn: forced in free mode, else with a mutated modifier.</summary>
+    public bool WillBeFoulborn => Free && ForceFoulborn is { } forced ? forced
+        : IsFoulborn || (Free && Mods.Any(m => m.Info.Id.StartsWith("MutatedUnique", StringComparison.Ordinal)));
 
     /// <summary>A preset: the spec (modifier ids and values, as the server takes them) plus what the window shows.</summary>
     public FoulbornPreset ToPreset(string name) => new(name, ToSpec(), Unique, Base, UniqueMutations, MaxPrefixes, MaxSuffixes,
@@ -341,6 +369,9 @@ public sealed class FoulbornDraft
         Quality = preset.Spec.Quality;
         Corrupted = preset.Spec.Corrupted;
         Volatile = preset.Spec.Volatile && Mode == FoulbornMode.Unique;
+        Free = preset.Spec.Free;
+        Vestigial = preset.Spec.Free && preset.Spec.Vestigial;
+        ForceFoulborn = preset.Spec.Free ? preset.Spec.Foulborn : null;
         foreach (var (id, slots) in preset.MutationSlots ?? new Dictionary<string, int[]>())
             MutationSlots[id] = slots;
         for (int i = 0; i < preset.Spec.Mods.Count && i < preset.Infos.Count; i++)

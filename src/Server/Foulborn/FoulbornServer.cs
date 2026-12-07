@@ -119,7 +119,10 @@ public sealed class FoulbornServer : IDisposable
         try { context = catalog.Context(spec, out error); }
         catch (Exception ex) { _log($"Foulborn context failed: {ex}"); return Fail(ex.Message); }
         if (context is null) return Fail(error ?? "Unknown item.");
-        if (FoulbornRules.Check(spec, context, out var errors) is not { } plan)
+        var plan = spec.Free
+            ? FoulbornRules.CheckFree(spec, context, catalog.AnyMod, out var errors)
+            : FoulbornRules.Check(spec, context, out errors);
+        if (plan is null)
             return Fail(errors.Count == 1 ? errors[0] : $"{errors.Count} problems: {errors[0]}", errors);
 
         if (!_building.TryAdd(connectionId, 0)) return Fail("Another item is still being made.");

@@ -21,6 +21,8 @@ public static class FoulbornColours
     public const string UniqueImplicit = "rgb(232, 196, 120)";
     public const string Empowered = "rgb(255, 150, 80)";
     public const string Corrupted = "rgb(210, 40, 40)";
+    /// <summary>Vestigial items: the Legion (divergent) green the client words them in.</summary>
+    public const string Vestigial = "rgb(80, 180, 120)";
     public const string Property = "rgb(127, 127, 127)";
     public const string Eldritch = "rgb(150, 220, 200)";
 

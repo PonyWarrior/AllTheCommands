@@ -68,6 +68,8 @@ begin('Frame','fb_tab_root',6,6,'$w',756,['mouse_enabled = true;','propagate_pro
 def toolbar():
     button('mode_unique_button',0,0,220,34,'Unique Template')
     button('mode_base_button',226,0,170,34,'Item Base')
+    # Free mode: any modifier on any item, any number of them, any value (the server skips the rules).
+    button('free_button',402,0,128,34,'Free: off')
     label('preset_caption',536,0,84,34,'Preset',colour=GOLD,align='MiddleRight')
     frame('preset_host',626,1,252,32)
     textbox('preset_name_box',884,1,168,32)
@@ -148,19 +150,22 @@ def preview():
     label('preview_props',12,96,468,22,'',font='Fonts.SmallNormal',colour='rgb( 127, 127, 127 )',align='MiddleCentre')
     label('preview_flags',12,118,468,22,'',font='Fonts.SmallNormalSC',colour='rgb( 200, 110, 210 )',align='MiddleCentre')
     divider('preview_divider',30,142,432)
-    frame('preview_list_panel',6,152,480,364,bg='argb( 236, 5, 4, 4 )',border='rgb( 62, 44, 30 )',
-          children=lambda: frame('preview_list_host',0,2,480,360))
-    label('preview_status',12,520,468,26,'',font='Fonts.SmallNormal',colour=MUTED)
+    frame('preview_list_panel',6,152,480,326,bg='argb( 236, 5, 4, 4 )',border='rgb( 62, 44, 30 )',
+          children=lambda: frame('preview_list_host',0,2,480,322))
+    label('preview_status',12,482,468,26,'',font='Fonts.SmallNormal',colour=MUTED)
     # Item level, quality and Apply; rarity (base items) and corruption; reset and refresh; generate.
-    label('ilvl_caption',12,552,124,32,'Item level',font='Fonts.SmallNormalSC',colour=GOLD)
-    textbox('ilvl_box',138,552,56,32)
-    label('quality_caption',206,552,96,32,'Quality',font='Fonts.SmallNormalSC',colour=GOLD)
-    textbox('quality_box',304,552,52,32)
-    button('apply_props_button',364,552,116,32,'Apply')
+    label('ilvl_caption',12,514,124,32,'Item level',font='Fonts.SmallNormalSC',colour=GOLD)
+    textbox('ilvl_box',138,514,56,32)
+    label('quality_caption',206,514,96,32,'Quality',font='Fonts.SmallNormalSC',colour=GOLD)
+    textbox('quality_box',304,514,52,32)
+    button('apply_props_button',364,514,116,32,'Apply')
     # Rarity (base items) and the Volatile Vaal Orb (uniques) share a place: only one of them is shown.
-    frame('rarity_host',12,591,230,30)
-    button('volatile_button',12,590,230,32,'Volatile: off')
-    button('corrupt_button',250,590,230,32,'Corrupted: no')
+    frame('rarity_host',12,553,230,30)
+    button('volatile_button',12,552,230,32,'Volatile: off')
+    button('corrupt_button',250,552,230,32,'Corrupted: no')
+    # Free mode only: the item's Vestigial and Foulborn flags, set by hand.
+    button('vestigial_button',12,590,230,32,'Vestigial: no')
+    button('foulborn_button',250,590,230,32,'Foulborn: auto')
     button('reset_button',12,628,230,32,'Reset all')
     button('preview_refresh_button',250,628,230,32,'Refresh preview')
     button('generate_button',12,666,468,40,'GENERATE ITEM',primary=True,font='Fonts.NormalSC')

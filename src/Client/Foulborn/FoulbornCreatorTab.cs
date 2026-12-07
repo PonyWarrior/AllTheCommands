@@ -29,7 +29,7 @@ public sealed class FoulbornCreatorTab : ITabPage
     private ItemPreviewPanel? _preview;
     private PresetBar? _presets;
     private CutTextTips? _tips;
-    private ILabel? _uniqueModeCaption, _baseModeCaption;
+    private ILabel? _uniqueModeCaption, _baseModeCaption, _freeCaption;
     private bool _classesRequested;
     private float _previewIn = -1f;
     private bool _shown;
@@ -59,6 +59,8 @@ public sealed class FoulbornCreatorTab : ITabPage
         _baseModeCaption = UiBits.CaptionOf(_layout, "mode_base_button");
         if (_layout.Find<IButton>("mode_unique_button") is { } unique) unique.Clicked += () => SwitchMode(FoulbornMode.Unique);
         if (_layout.Find<IButton>("mode_base_button") is { } baseButton) baseButton.Clicked += () => SwitchMode(FoulbornMode.Base);
+        _freeCaption = UiBits.CaptionOf(_layout, "free_button");
+        if (_layout.Find<IButton>("free_button") is { } free) free.Clicked += ToggleFree;
 
         _source = new SourceSelector(_context, _client, _layout);
         _source.UniquePicked += u => { _client.RequestUniqueDetail(u.Name); Say($"Loading {u.Name}...", Theme.TextMuted); };
@@ -77,6 +79,8 @@ public sealed class FoulbornCreatorTab : ITabPage
         _preview.ResetClicked += () => SwitchMode(_draft.Mode, force: true);
         _preview.CorruptToggled += ToggleCorrupted;
         _preview.VolatileToggled += ToggleVolatile;
+        _preview.VestigialToggled += ToggleVestigial;
+        _preview.FoulbornToggled += CycleFoulborn;
         _preview.PropertiesApplied += ApplyProperties;
         _preview.RarityChanged += ChangeRarity;
 
@@ -233,11 +237,52 @@ public sealed class FoulbornCreatorTab : ITabPage
         DraftChanged();
     }
 
+    /// <summary>Free mode on or off. On: any modifier from the whole game data, as many as wanted, any value, and the
+    /// item's Vestigial and Foulborn flags by hand; the server only checks that everything exists. Off: the rules again
+    /// (the server says what the item breaks).</summary>
+    private void ToggleFree()
+    {
+        _draft.Free = !_draft.Free;
+        if (!_draft.Free)
+        {
+            _draft.Vestigial = false;
+            _draft.ForceFoulborn = null;
+        }
+        ShowFree();
+        _browser?.SetDraft(_draft, newItem: true);
+        Say(_draft.Free
+            ? "Free mode: ALL mods pools, no limits on count, values, families or rarity; Vestigial and Foulborn by hand."
+            : "Free mode off: the item follows the game's rules again.", _draft.Free ? Theme.Warning : Theme.TextMuted);
+        DraftChanged();
+    }
+
+    private void ShowFree()
+    {
+        if (_freeCaption is null) return;
+        _freeCaption.Text = _draft.Free ? "Free: ON" : "Free: off";
+        _freeCaption.ForegroundColor = _draft.Free ? Theme.Warning : Theme.TextMuted;
+    }
+
+    private void ToggleVestigial()
+    {
+        if (!_draft.Free) return;
+        _draft.Vestigial = !_draft.Vestigial;
+        DraftChanged();
+    }
+
+    /// <summary>Foulborn: auto (with a mutated modifier) -> yes -> no -> auto.</summary>
+    private void CycleFoulborn()
+    {
+        if (!_draft.Free) return;
+        _draft.ForceFoulborn = _draft.ForceFoulborn switch { null => true, true => false, false => null };
+        DraftChanged();
+    }
+
     private void ChangeRarity(string rarity)
     {
         if (_draft.Mode != FoulbornMode.Base || rarity == _draft.Rarity) return;
         _draft.Rarity = rarity;
-        if (rarity != "rare")
+        if (rarity != "rare" && !_draft.Free)
             foreach (var mod in _draft.Mods.Where(m => m.Fractured)) mod.Fractured = false;
         DraftChanged();
     }
@@ -248,6 +293,7 @@ public sealed class FoulbornCreatorTab : ITabPage
         if (_uniqueModeCaption is not null) _uniqueModeCaption.ForegroundColor = _draft.Mode == FoulbornMode.Unique ? Theme.Gold : Theme.TextMuted;
         if (_baseModeCaption is not null) _baseModeCaption.ForegroundColor = _draft.Mode == FoulbornMode.Base ? Theme.Gold : Theme.TextMuted;
         _source?.SetMode(_draft.Mode);
+        ShowFree();
         ItemChanged(newItem: true);
         Say($"Loaded preset \"{preset.Name}\"; the server checks it again for the preview.", Theme.Text);
     }

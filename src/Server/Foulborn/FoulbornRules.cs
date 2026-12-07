@@ -36,17 +36,21 @@ public sealed record PlannedMod(FbModInfo Mod, string Role, IReadOnlyList<int> V
 public sealed record FoulbornPlan(FbSpec Spec, bool Foulborn, IReadOnlyList<PlannedMod> Mods)
 {
     /// <summary>The implicits in item order: own implicits by slot, the Eldritch ones, the added unique implicits, then
-    /// the corruption implicits.</summary>
-    public IEnumerable<PlannedMod> Implicits =>
-        Mods.Where(m => m.Role == FoulbornRole.OwnImplicit).OrderBy(m => m.Slot)
+    /// the corruption implicits. In free mode: every implicit in the order the player put them.</summary>
+    public IEnumerable<PlannedMod> Implicits => Spec.Free
+        ? Mods.Where(m => FoulbornRole.IsImplicit(m.Role))
+        : Mods.Where(m => m.Role == FoulbornRole.OwnImplicit).OrderBy(m => m.Slot)
             .Concat(Mods.Where(m => m.Role == FoulbornRole.EldritchImplicit).OrderBy(m => m.Mod.Generation))
             .Concat(Mods.Where(m => m.Role == FoulbornRole.UniqueImplicit))
             .Concat(Mods.Where(m => m.Role == FoulbornRole.CorruptedImplicit));
 
     /// <summary>The explicits in item order: fractured affixes first (the client reads the first FracturedCount
-    /// explicits as fractured), then the unique's slots, then the other affixes.</summary>
-    public IEnumerable<PlannedMod> Explicits =>
-        Mods.Where(m => m.Role == FoulbornRole.Affix && m.Fractured)
+    /// explicits as fractured), then the unique's slots, then the other affixes. In free mode: the fractured ones first,
+    /// then the rest, each in the order the player put them.</summary>
+    public IEnumerable<PlannedMod> Explicits => Spec.Free
+        ? Mods.Where(m => !FoulbornRole.IsImplicit(m.Role) && m.Fractured)
+            .Concat(Mods.Where(m => !FoulbornRole.IsImplicit(m.Role) && !m.Fractured))
+        : Mods.Where(m => m.Role == FoulbornRole.Affix && m.Fractured)
             .Concat(Mods.Where(m => m.Role is FoulbornRole.Original or FoulbornRole.Mutated).OrderBy(m => m.Slot))
             .Concat(Mods.Where(m => m.Role == FoulbornRole.Affix && !m.Fractured));
 
@@ -270,6 +274,54 @@ public static class FoulbornRules
                 problems.Add($"A {rarity} {(context.MaxPrefixes == 2 ? "jewel " : "")}item has at most {limit} {side}" +
                     (rarity == "rare" ? $" ({limit + 1} when every one of them is fractured, on one side only)." : "."));
         }
+    }
+
+    /// <summary>
+    /// Free mode: only what the game needs to make the item. The unique or base exists (the context), every modifier is a
+    /// row of the game data (<paramref name="anyMod"/>) with one value per stat, item level 1-100, quality 0-255, a known
+    /// rarity, only explicits fractured. No limits on how many modifiers, which ones, their families or their values.
+    /// The item is Foulborn when the spec says so, else when it has a MutatedUnique* (Foulborn) modifier.
+    /// </summary>
+    public static FoulbornPlan? CheckFree(FbSpec spec, RuleContext context, Func<string, FbModInfo?> anyMod, out IReadOnlyList<string> errors)
+    {
+        var problems = new List<string>();
+        errors = problems;
+        bool unique = spec.Mode == FoulbornMode.Unique;
+        if (!unique && spec.Mode != FoulbornMode.Base)
+        {
+            problems.Add($"Unknown mode \"{spec.Mode}\".");
+            return null;
+        }
+        if (spec.ItemLevel is < 1 or > 100) problems.Add("The item level must be 1 to 100.");
+        if (spec.Quality < 0 || spec.Quality > FoulbornProtocol.MaxFreeQuality)
+            problems.Add($"Quality must be 0 to {FoulbornProtocol.MaxFreeQuality}%.");
+        if (spec.Mods.Count > FoulbornProtocol.MaxFreeSpecMods) problems.Add($"At most {FoulbornProtocol.MaxFreeSpecMods} modifiers.");
+        if (!unique && (spec.Rarity ?? "").ToLowerInvariant() is not ("normal" or "magic" or "rare" or "unique"))
+            problems.Add($"Unknown rarity \"{spec.Rarity}\".");
+
+        var planned = new List<PlannedMod>();
+        foreach (FbModChoice choice in spec.Mods)
+        {
+            FbModInfo? mod = anyMod(choice.Id)
+                ?? context.OwnImplicits.Concat(context.Originals).Concat(context.Mutations).FirstOrDefault(m => m.Id == choice.Id);
+            if (mod is null)
+            {
+                problems.Add($"{choice.Id} is not a modifier of the game data.");
+                continue;
+            }
+            if (choice.Values.Count != mod.Stats.Count)
+            {
+                problems.Add($"{Label(mod)} takes {mod.Stats.Count} value(s), not {choice.Values.Count}.");
+                continue;
+            }
+            bool isImplicit = FoulbornRole.IsImplicit(choice.Role);
+            if (choice.Fractured && isImplicit) problems.Add($"{Label(mod)}: an implicit cannot be fractured.");
+            planned.Add(new PlannedMod(mod, choice.Role, [.. choice.Values], choice.Slot, choice.Fractured && !isImplicit, choice.Empowered));
+        }
+        if (problems.Count > 0) return null;
+        bool foulborn = spec.Foulborn ?? planned.Any(p => p.Role == FoulbornRole.Mutated
+            || p.Mod.Id.StartsWith("MutatedUnique", StringComparison.Ordinal));
+        return new FoulbornPlan(spec, foulborn, planned);
     }
 
     static string Label(FbModInfo mod) => mod.Lines.Count > 0 ? $"\"{mod.Lines[0]}\"" : mod.Id;

@@ -15,11 +15,12 @@ namespace DualMod.AllTheCommands.Client.Foulborn;
 public sealed class ItemPreviewPanel : IDisposable
 {
     private const float ListWidth = 480f;
-    private static readonly string[] Rarities = ["Rare", "Magic", "Normal"];
+    private static readonly string[] Rarities = ["Rare", "Magic", "Normal", "Unique"];
 
     private readonly IClientContext _context;
-    private readonly ILabel? _volatileCaption;
-    private readonly IUiControl? _volatileButton;
+    private readonly ILabel? _volatileCaption, _vestigialCaption, _foulbornCaption;
+    private readonly IUiControl? _volatileButton, _vestigialButton, _foulbornButton;
+    private bool _free;
     private readonly ScrollingList _list;
     private readonly ILabel? _name, _base, _props, _flags, _status, _corruptCaption, _generateCaption;
     private readonly PolledTextBox _itemLevel, _quality;
@@ -33,6 +34,8 @@ public sealed class ItemPreviewPanel : IDisposable
     public event Action? ResetClicked;
     public event Action? CorruptToggled;
     public event Action? VolatileToggled;
+    public event Action? VestigialToggled;
+    public event Action? FoulbornToggled;
     /// <summary>The player applied an item level and quality (already parsed).</summary>
     public event Action<int, int>? PropertiesApplied;
     public event Action<string>? RarityChanged;
@@ -48,6 +51,10 @@ public sealed class ItemPreviewPanel : IDisposable
         _corruptCaption = UiBits.CaptionOf(layout, "corrupt_button");
         _volatileCaption = UiBits.CaptionOf(layout, "volatile_button");
         _volatileButton = layout.Find<IUiControl>("volatile_button");
+        _vestigialCaption = UiBits.CaptionOf(layout, "vestigial_button");
+        _vestigialButton = layout.Find<IUiControl>("vestigial_button");
+        _foulbornCaption = UiBits.CaptionOf(layout, "foulborn_button");
+        _foulbornButton = layout.Find<IUiControl>("foulborn_button");
         _generateCaption = UiBits.CaptionOf(layout, "generate_button");
         _rarityHost = layout.Find<IUiControl>("rarity_host");
 
@@ -67,13 +74,15 @@ public sealed class ItemPreviewPanel : IDisposable
         On("reset_button", () => ResetClicked?.Invoke());
         On("corrupt_button", () => CorruptToggled?.Invoke());
         On("volatile_button", () => VolatileToggled?.Invoke());
+        On("vestigial_button", () => VestigialToggled?.Invoke());
+        On("foulborn_button", () => FoulbornToggled?.Invoke());
         On("apply_props_button", ApplyProperties);
 
         // The whole item as one native tooltip, in the game's unique/rare frame, over the name plate.
         if (layout.Find<IUiControl>("preview_header") is { } header)
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(header, () => _preview is null ? null : WholeTooltip(_preview)));
 
-        _list = new ScrollingList(context, layout.Require<IUiControl>("preview_list_host"), "atc_fb_prev", ListWidth, 12 * Theme.RowHeight, small: true);
+        _list = new ScrollingList(context, layout.Require<IUiControl>("preview_list_host"), "atc_fb_prev", ListWidth, 10 * Theme.RowHeight, small: true);
         Clear("Choose a unique or a base to begin.");
     }
 
@@ -87,6 +96,20 @@ public sealed class ItemPreviewPanel : IDisposable
         if (rarity >= 0 && _rarity.SelectedIndex != rarity) _rarity.SelectedIndex = rarity;
         if (_volatileButton is not null) _volatileButton.Visible = draft.Mode == FoulbornMode.Unique;
         if (_corruptCaption is not null) _corruptCaption.Text = draft.Corrupted ? "Corrupted: yes" : "Corrupted: no";
+        // Vestigial and Foulborn by hand exist only in free mode.
+        _free = draft.Free;
+        if (_vestigialButton is not null) _vestigialButton.Visible = draft.Free;
+        if (_foulbornButton is not null) _foulbornButton.Visible = draft.Free;
+        if (_vestigialCaption is not null)
+        {
+            _vestigialCaption.Text = draft.Vestigial ? "Vestigial: yes" : "Vestigial: no";
+            _vestigialCaption.ForegroundColor = draft.Vestigial ? FoulbornColours.Vestigial : Theme.Text;
+        }
+        if (_foulbornCaption is not null)
+        {
+            _foulbornCaption.Text = draft.ForceFoulborn switch { true => "Foulborn: yes", false => "Foulborn: no", _ => "Foulborn: auto" };
+            _foulbornCaption.ForegroundColor = draft.WillBeFoulborn ? FoulbornColours.Mutated : Theme.Text;
+        }
         if (_volatileCaption is not null)
         {
             _volatileCaption.Text = draft.Volatile ? "Volatile: on" : "Volatile: off";
@@ -112,6 +135,7 @@ public sealed class ItemPreviewPanel : IDisposable
         UiBits.Set(_props, $"Item Level {preview.ItemLevel}{quality}", 468f, TextFit.Small, FoulbornColours.Property, tip: false);
         var flags = new List<string>();
         if (preview.Foulborn) flags.Add("Foulborn");
+        if (preview.Vestigial) flags.Add("Vestigial");
         if (preview.Fractured > 0) flags.Add($"{preview.Fractured} fractured");
         if (preview.Corrupted) flags.Add("Corrupted");
         UiBits.Set(_flags, string.Join("  -  ", flags), 468f, TextFit.SmallCaps,
@@ -165,13 +189,15 @@ public sealed class ItemPreviewPanel : IDisposable
             return;
         }
         if (!int.TryParse(_quality.Text.Length == 0 ? "0" : _quality.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int quality)
-            || quality is < 0 or > FoulbornProtocol.MaxQuality)
+            || quality < 0 || quality > MaxQuality)
         {
-            Status($"Quality is a whole number from 0 to {FoulbornProtocol.MaxQuality}.", Theme.Error);
+            Status($"Quality is a whole number from 0 to {MaxQuality}.", Theme.Error);
             return;
         }
         PropertiesApplied?.Invoke(level, quality);
     }
+
+    private int MaxQuality => _free ? FoulbornProtocol.MaxFreeQuality : FoulbornProtocol.MaxQuality;
 
     private static string Title(FbItemPreview preview) =>
         preview.Foulborn && preview.Rarity == "unique" ? $"Foulborn {preview.Name}" : preview.Name;
@@ -210,6 +236,7 @@ public sealed class ItemPreviewPanel : IDisposable
             sections.Add(new TooltipSection([.. p.Explicits.Select(l => new TooltipLine(l.Text, FoulbornColours.ForKind(l.Kind), Centered: true))]));
         var tail = new List<TooltipLine>();
         if (p.Foulborn) tail.Add(new TooltipLine("Foulborn", FoulbornColours.Mutated, Centered: true));
+        if (p.Vestigial) tail.Add(new TooltipLine("Vestigial", FoulbornColours.Vestigial, Centered: true));
         if (p.Corrupted) tail.Add(new TooltipLine("Corrupted", FoulbornColours.Corrupted, Centered: true));
         if (tail.Count > 0) sections.Add(new TooltipSection(tail));
         ItemRarity rarity = p.Rarity switch { "unique" => ItemRarity.Unique, "rare" => ItemRarity.Rare, "magic" => ItemRarity.Magic, _ => ItemRarity.Normal };
@@ -225,6 +252,8 @@ public sealed class ItemPreviewPanel : IDisposable
         ResetClicked = null;
         CorruptToggled = null;
         VolatileToggled = null;
+        VestigialToggled = null;
+        FoulbornToggled = null;
         PropertiesApplied = null;
         RarityChanged = null;
         _list.Dispose();
