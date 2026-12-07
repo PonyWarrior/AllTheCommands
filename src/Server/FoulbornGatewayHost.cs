@@ -376,9 +376,9 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
 
     // ---- free mode: every modifier of the game data ----
 
-    readonly Lazy<(List<FbModInfo> List, Dictionary<string, FbModInfo> ById)> _anyMods;
+    readonly Lazy<(List<FbModInfo> List, Dictionary<string, FbModInfo> ById, List<FbModInfo> Scourge)> _anyMods;
 
-    (List<FbModInfo> List, Dictionary<string, FbModInfo> ById) BuildAnyMods()
+    (List<FbModInfo> List, Dictionary<string, FbModInfo> ById, List<FbModInfo> Scourge) BuildAnyMods()
     {
         var list = new List<FbModInfo>();
         foreach (var m in _items.Mods.All)
@@ -400,11 +400,20 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         }
         var byId = new Dictionary<string, FbModInfo>(StringComparer.Ordinal);
         foreach (var info in list) byId.TryAdd(info.Id, info);
-        return (list, byId);
+        // The scourge pool: the Blacksmith's Anvil's modifiers (Hellscape*: generation 24 upsides, 25 downsides, 26 the
+        // shift gimmicks).
+        return (list, byId, [.. list.Where(m => m.Generation is ScourgeUpside or ScourgeDownside or ScourgeGimmick)]);
     }
 
+    const int ScourgeUpside = 24, ScourgeDownside = 25, ScourgeGimmick = 26;
+
     static string FreeSource(ModCatalog.Mod m) => m.Id.StartsWith("MutatedUnique", StringComparison.Ordinal) ? "Foulborn"
-        : m.GenerationType switch { 1 => "Prefix", 2 => "Suffix", 3 => "Implicit / unique", 5 => "Corruption", _ => $"Generation {m.GenerationType}" };
+        : m.GenerationType switch
+        {
+            1 => "Prefix", 2 => "Suffix", 3 => "Implicit / unique", 5 => "Corruption",
+            ScourgeUpside => "Scourge upside", ScourgeDownside => "Scourge downside", ScourgeGimmick => "Scourge gimmick",
+            _ => $"Generation {m.GenerationType}",
+        };
 
     public FbModInfo? AnyMod(string id) => _anyMods.Value.ById.GetValueOrDefault(id);
 
@@ -646,6 +655,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             case FoulbornPool.AnyExplicit:
             case FoulbornPool.AnyEnchant:
                 return _anyMods.Value.List;
+            case FoulbornPool.AnyScourge:
+                return _anyMods.Value.Scourge;
             default:
                 error = $"Unknown pool \"{pool}\".";
                 return null;
@@ -891,7 +902,11 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         // Free mode: the player's enchantments (an anoint...) replace the item's own.
         var enchantMods = plan.Enchants.Select(p => Mod(p, ModSection.Enchant)).ToList();
         if (enchantMods.Count > 0) kept = [.. kept.Where(m => m.Section != ModSection.Enchant)];
-        if (implicitMods.Any(m => m is null) || explicitMods.Any(m => m is null) || enchantMods.Any(m => m is null))
+        // Free mode: the plan's scourge modifiers are the item's whole scourge list (none in the plan means none).
+        var scourgeMods = plan.Scourges.Select(p => Mod(p, ModSection.Scourge)).ToList();
+        if (spec.Free) kept = [.. kept.Where(m => m.Section != ModSection.Scourge)];
+        if (implicitMods.Any(m => m is null) || explicitMods.Any(m => m is null) || enchantMods.Any(m => m is null)
+            || scourgeMods.Any(m => m is null))
         {
             error = "A modifier is missing from the game data.";
             return null;
@@ -908,7 +923,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             Synthesised = item.Synthesised || HasState(spec, "synthesised"),
             Influences = item.Influences | Influences(spec),
             Mods = [.. kept.Where(m => m.Section == ModSection.Enchant), .. enchantMods.OfType<ItemMod>(), .. implicitMods.OfType<ItemMod>(), .. explicitMods.OfType<ItemMod>(),
-                .. kept.Where(m => m.Section != ModSection.Enchant)],
+                .. scourgeMods.OfType<ItemMod>(), .. kept.Where(m => m.Section != ModSection.Enchant)],
         };
 
         // Free mode: the sockets the spec names, no more than the base can hold (FreeSockets: its class's capacity, or the
@@ -988,10 +1003,12 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
 
     /// <summary>
     /// Editing a held item: the new item is the held item with only what an item code carries replaced (its unique or
-    /// rarity and art, level, quality, flags, states, influences, enchantments, implicits, explicits and fractured count,
-    /// sockets), so everything else (a transferred skin, catalyst quality, the defence roll, memory strands, stack size,
-    /// a field added to Item later...) is kept by default. Also kept: the rare name while it stays rare, and the scourge
-    /// and hidden modifiers (a code carries neither) unless the new item makes its own (a unique's hidden ones). Socketed
+    /// rarity and art, level, quality, flags, states, influences, enchantments, implicits, explicits, scourge modifiers
+    /// and fractured count, sockets), so everything else (a transferred skin, catalyst quality, the defence roll, memory
+    /// strands, stack size, a field added to Item later...) is kept by default. Also kept: the rare name while it stays
+    /// rare, and the hidden modifiers (a code does not carry them) unless the new item makes its own (a unique's hidden
+    /// ones). The scourge modifiers are the new item's: the code carries the held item's, so one the player removed in
+    /// the Creator is gone, and an empty list means none. Socketed
     /// gems stay when the sockets keep their colours and links; when they change, the edit is refused rather than drop
     /// the gems. <paramref name="kept"/> gets what was kept, for the preview. Null with why when refused.
     /// </summary>
@@ -1019,11 +1036,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             return null;
         }
 
-        var mods = made.Mods.Where(m => m.Section is not (ModSection.Scourge or ModSection.Hidden)).ToList();
-        var madeScourge = made.Mods.Where(m => m.Section == ModSection.Scourge).ToList();
-        var heldScourge = held.Mods.Where(m => m.Section == ModSection.Scourge).ToList();
-        mods.AddRange(madeScourge.Count > 0 ? madeScourge : heldScourge);
-        if (madeScourge.Count == 0 && heldScourge.Count > 0) kept.Add($"{heldScourge.Count} scourge modifier(s)");
+        var mods = made.Mods.Where(m => m.Section != ModSection.Hidden).ToList();
         var madeHidden = made.Mods.Where(m => m.Section == ModSection.Hidden).ToList();
         var heldHidden = held.Mods.Where(m => m.Section == ModSection.Hidden).ToList();
         bool keepHidden = made.Rarity != ItemRarity.Unique && madeHidden.Count == 0;
@@ -1121,8 +1134,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     }
 
     /// <summary>An item as a free-mode item code: its unique (found by its base and name word) or base, rarity, level,
-    /// quality, flags, states, sockets, and its enchantments, implicits and explicits by Mods.dat Id with their values.
-    /// Scourge and hidden modifiers are not part of a code.</summary>
+    /// quality, flags, states, sockets, and its enchantments, implicits, explicits and scourge modifiers by Mods.dat Id
+    /// with their values. Hidden modifiers are not part of a code.</summary>
     public FoulbornItemCode? CodeOf(Item item, out string? error)
     {
         error = null;
@@ -1152,7 +1165,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         int explicits = 0;
         foreach (var m in item.Mods)
         {
-            if (m.Section is not (ModSection.Enchant or ModSection.Implicit or ModSection.Explicit)) continue;
+            if (m.Section is not (ModSection.Enchant or ModSection.Implicit or ModSection.Explicit or ModSection.Scourge)) continue;
             // A modifier the game data cannot name would be left out of the code, and Generate would then delete it:
             // the item cannot be edited (or exported) instead.
             if (_items.Mods.ByHash(m.Hash) is not { } mod)
@@ -1164,6 +1177,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             switch (m.Section)
             {
                 case ModSection.Enchant: mods.Add(new(mod.Id, false, [.. m.Values], false, Enchant: true)); break;
+                case ModSection.Scourge: mods.Add(new(mod.Id, false, [.. m.Values], false, Scourge: true)); break;
                 case ModSection.Implicit: mods.Add(new(mod.Id, true, [.. m.Values], false)); break;
                 case ModSection.Explicit: mods.Add(new(mod.Id, false, [.. m.Values], explicits++ < item.FracturedCount)); break;
             }

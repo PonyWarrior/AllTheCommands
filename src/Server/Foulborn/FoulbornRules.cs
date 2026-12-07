@@ -58,6 +58,9 @@ public sealed record FoulbornPlan(FbSpec Spec, bool Foulborn, IReadOnlyList<Plan
 
     /// <summary>Free mode: the enchantments the player put on the item (an anoint...), in order.</summary>
     public IEnumerable<PlannedMod> Enchants => Mods.Where(m => m.Role == FoulbornRole.FreeEnchant);
+
+    /// <summary>Free mode: the scourge modifiers the player put on the item, in order.</summary>
+    public IEnumerable<PlannedMod> Scourges => Mods.Where(m => m.Role == FoulbornRole.FreeScourge);
 }
 
 /// <summary>

@@ -13,13 +13,14 @@ namespace DualMod.AllTheCommands.Shared;
 ///  "states":["mirrored"],"sockets":"BRGBRR",
 ///  "mods":[{"id":"FireResist1","v":[25244],"f":true},{"id":"IncreasedLife7","v":[200]},{"id":"Impl","s":"i","v":[1]}]}
 /// </code>
-/// "unique" (a unique's name) replaces "base". A mod's "s" is "i" for an implicit, else it is an explicit; "f" fractures
+/// "unique" (a unique's name) replaces "base". A mod's "s" is "i" for an implicit, "e" for an enchantment, "s" for a scourge modifier, else it is an explicit; "f" fractures
 /// it. Also "corrupted", "vestigial", "foulborn" (true/false; left out: follows the modifiers).
 /// </summary>
 public sealed record FoulbornItemCode(string? Unique, string? BaseId, string Rarity, int ItemLevel, int Quality, bool Corrupted,
     bool Vestigial, bool? Foulborn, IReadOnlyList<string> States, string? Sockets, IReadOnlyList<FoulbornItemCode.Mod> Mods)
 {
-    public sealed record Mod(string Id, bool Implicit, IReadOnlyList<int> Values, bool Fractured, bool Enchant = false);
+    public sealed record Mod(string Id, bool Implicit, IReadOnlyList<int> Values, bool Fractured, bool Enchant = false,
+        bool Scourge = false);
 
     /// <summary>A skill gem by name ("gem": any variant, Awakened ones included); <see cref="GemLevel"/> up to one past the
     /// gem's cap (the cap + 1 is the corrupted level), <see cref="Quality"/> its quality.</summary>
@@ -89,9 +90,9 @@ public sealed record FoulbornItemCode(string? Unique, string? BaseId, string Rar
                         ? v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Number ? Whole(x)
                             : throw new FormatException($"\"{modId}\" has a value that is not a number.")).ToList() : [];
                     string section = m.TryGetProperty("s", out var sec) ? sec.GetString() ?? "" : "";
-                    bool isImplicit = section.StartsWith('i'), isEnchant = section.StartsWith('e');
+                    bool isImplicit = section.StartsWith('i'), isEnchant = section.StartsWith('e'), isScourge = section.StartsWith('s');
                     bool fractured = m.TryGetProperty("f", out var f) && f.ValueKind == JsonValueKind.True;
-                    mods.Add(new Mod(modId, isImplicit, values, fractured && !isImplicit && !isEnchant, isEnchant));
+                    mods.Add(new Mod(modId, isImplicit, values, fractured && !isImplicit && !isEnchant && !isScourge, isEnchant, isScourge));
                 }
             return new FoulbornItemCode(string.IsNullOrWhiteSpace(unique) ? null : unique, string.IsNullOrWhiteSpace(unique) ? baseId : null,
                 (Str("rarity") ?? "rare").ToLowerInvariant(), Math.Clamp(Int("ilvl", 84), 1, 100),
@@ -117,7 +118,8 @@ public sealed record FoulbornItemCode(string? Unique, string? BaseId, string Rar
     /// <summary>The free-mode spec the code describes (the server builds codes straight from it).</summary>
     public FbSpec ToSpec() => new(Unique is not null ? FoulbornMode.Unique : FoulbornMode.Base, Unique ?? "", BaseId ?? "",
         Unique is not null ? "unique" : Rarity, ItemLevel, Quality, Corrupted,
-        [.. Mods.Select(m => new FbModChoice(m.Id, m.Enchant ? FoulbornRole.FreeEnchant : m.Implicit ? FoulbornRole.FreeImplicit : FoulbornRole.FreeExplicit,
+        [.. Mods.Select(m => new FbModChoice(m.Id, m.Enchant ? FoulbornRole.FreeEnchant : m.Scourge ? FoulbornRole.FreeScourge
+                : m.Implicit ? FoulbornRole.FreeImplicit : FoulbornRole.FreeExplicit,
             m.Values, -1, m.Fractured))],
         Volatile: false, Free: true, Vestigial: Vestigial, Foulborn: Foulborn, States: States.Count > 0 ? States : null,
         Sockets: string.IsNullOrWhiteSpace(Sockets) ? null : Sockets);
@@ -204,6 +206,7 @@ public sealed record FoulbornItemCode(string? Unique, string? BaseId, string Rar
             var d = new Dictionary<string, object> { ["id"] = m.Id, ["v"] = m.Values };
             if (m.Implicit) d["s"] = "i";
             if (m.Enchant) d["s"] = "e";
+            if (m.Scourge) d["s"] = "s";
             if (m.Fractured) d["f"] = true;
             return d;
         }).ToList();

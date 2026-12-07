@@ -243,7 +243,7 @@ public sealed class ItemPreviewPanel : IDisposable
         "eldritch_implicit" => "Eldritch implicit (Searing Exarch / Eater of Worlds)",
         "implicit" => "Implicit modifier",
         "enchant" => "Enchantment",
-        "scourge" => "Scourge modifier (kept from the held item)",
+        "scourge" => "Scourge modifier",
         _ => "Modifier",
     };
 

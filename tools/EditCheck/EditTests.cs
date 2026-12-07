@@ -46,8 +46,8 @@ public sealed class EditTests
         Assert.Equal(77u, item.SkinTransferSource!.TypeHash);
         Assert.Equal(78u, item.OriginalItem!.TypeHash);
         Assert.Equal([1u, 2u], item.NameWords);
-        // Mods: the new item's, then the held scourge and hidden ones.
-        Assert.Equal([(ModSection.Enchant, (ushort)20), (ModSection.Explicit, (ushort)21), (ModSection.Scourge, (ushort)11), (ModSection.Hidden, (ushort)12)],
+        // Mods: the new item's (its scourge list is the code's: none here), then the held hidden ones.
+        Assert.Equal([(ModSection.Enchant, (ushort)20), (ModSection.Explicit, (ushort)21), (ModSection.Hidden, (ushort)12)],
             item.Mods.Select(m => (m.Section, m.Hash)));
         // Same sockets: the held ones, gem included.
         Assert.Equal(500u, item.Sockets[0].Gem!.TypeHash);
@@ -73,7 +73,24 @@ public sealed class EditTests
         var item = FoulbornGameCatalog.Edit(Held(), made, [], out _)!;
         Assert.Equal([8u, 9u], item.NameWords);
         Assert.DoesNotContain(item.Mods, m => m.Section == ModSection.Hidden);
-        Assert.Contains(item.Mods, m => m.Section == ModSection.Scourge);
+    }
+
+    [Fact]
+    public void The_scourge_modifiers_come_from_the_code_not_the_held_item()
+    {
+        // The code (the draft) carries the held item's scourge list as the player left it: changed...
+        var made = Made() with
+        {
+            Mods = [new ItemMod(ModSection.Explicit, 21, [7]), new ItemMod(ModSection.Scourge, 30, [25]), new ItemMod(ModSection.Scourge, 31, [-15])],
+        };
+        var item = FoulbornGameCatalog.Edit(Held(), made, [], out var error)!;
+        Assert.Null(error);
+        Assert.Equal([(ushort)30, (ushort)31], item.Mods.Where(m => m.Section == ModSection.Scourge).Select(m => m.Hash));
+        Assert.Equal([-15], item.Mods.Single(m => m.Hash == 31).Values);
+        // ...or emptied: the held item's scourge modifier is gone, its hidden one stays.
+        item = FoulbornGameCatalog.Edit(Held(), Made() with { Mods = [new ItemMod(ModSection.Explicit, 21, [7])] }, [], out _)!;
+        Assert.DoesNotContain(item.Mods, m => m.Section == ModSection.Scourge);
+        Assert.Contains(item.Mods, m => m.Section == ModSection.Hidden && m.Hash == 12);
     }
 
     [Fact]

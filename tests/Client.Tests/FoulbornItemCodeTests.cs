@@ -182,4 +182,27 @@ public sealed class FoulbornItemCodeTests
         Assert.NotNull(error);
         Assert.NotNull(FoulbornItemCode.Parse(codes[1], out _));
     }
+
+    [Fact]
+    public void A_scourge_modifier_survives_parse_apply_and_write()
+    {
+        var code = FoulbornItemCode.Parse("""ATC:{"base":"Metadata/Items/Armours/BodyArmours/BodyStr15","rarity":"rare","mods":[{"id":"Life","v":[40]},{"id":"HellscapeUpsideIncreasedLife1__","s":"s","v":[25],"f":true},{"id":"HellscapeDownsideReducedFireResistance0","s":"s","v":[-15]}]}""", out var error)!;
+        Assert.Null(error);
+        Assert.True(code.Mods[1].Scourge);
+        Assert.False(code.Mods[1].Fractured);
+        Assert.False(code.Mods[0].Scourge);
+
+        var draft = new FoulbornDraft();
+        draft.StartBase(new FbBaseDetailResponse(1, Plate, [], 3, 3, null), new Random(1), 84);
+        draft.ApplyCode(code, [Mod("Life", 1, (1, 100)), Mod("HellscapeUpsideIncreasedLife1__", 24, (23, 25)),
+            Mod("HellscapeDownsideReducedFireResistance0", 25, (-15, -11))]);
+        Assert.Equal([FoulbornRole.FreeExplicit, FoulbornRole.FreeScourge, FoulbornRole.FreeScourge], draft.Mods.Select(m => m.Role));
+        Assert.True(draft.Mods[1].IsScourge && draft.Mods[1].Added);
+
+        string written = draft.ToCode().Write();
+        Assert.Contains("\"s\":\"s\"", written, StringComparison.Ordinal);
+        var again = FoulbornItemCode.Parse(written, out _)!;
+        Assert.Equal([false, true, true], again.Mods.Select(m => m.Scourge));
+        Assert.Equal([-15], again.Mods[2].Values);
+    }
 }

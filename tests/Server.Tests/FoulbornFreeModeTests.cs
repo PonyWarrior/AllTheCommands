@@ -167,3 +167,58 @@ public sealed class FoulbornFreeEnchantTests
         Assert.Equal(2, FoulbornItemCode.Lines(text).Count);
     }
 }
+
+public sealed class FoulbornFreeScourgeTests
+{
+    static FbModInfo Mod(string id, int generation) =>
+        new(id, id, generation, 1, [], [1], [new FbStatRange(id + "_s", -30, 40)], [id], "test", 0);
+
+    static readonly Dictionary<string, FbModInfo> All = new[]
+    {
+        Mod("HellscapeUpsideIncreasedLife1__", 24), Mod("HellscapeDownsideReducedFireResistance0", 25), Mod("Imp", 3), Mod("Pre", 1),
+    }.ToDictionary(m => m.Id);
+
+    static readonly RuleContext Context = new([], [], [], _ => null, _ => null, 3, 3, true);
+
+    static FbSpec Spec(params FbModChoice[] mods) => new(FoulbornMode.Base, "", "base", "rare", 86, 0, false, mods, Free: true);
+
+    [Fact]
+    public void Free_mode_puts_scourge_modifiers_in_their_own_list_in_order()
+    {
+        var spec = Spec(new("HellscapeDownsideReducedFireResistance0", FoulbornRole.FreeScourge, [-15]),
+            new("Pre", FoulbornRole.FreeExplicit, [3]), new("HellscapeUpsideIncreasedLife1__", FoulbornRole.FreeScourge, [25]),
+            new("Imp", FoulbornRole.FreeImplicit, [2]));
+        var plan = FoulbornRules.CheckFree(spec, Context, id => All.GetValueOrDefault(id), out var errors);
+        Assert.Empty(errors);
+        Assert.Equal(["HellscapeDownsideReducedFireResistance0", "HellscapeUpsideIncreasedLife1__"], plan!.Scourges.Select(m => m.Mod.Id));
+        Assert.Equal(["Pre"], plan.Explicits.Select(m => m.Mod.Id));
+        Assert.Equal(["Imp"], plan.Implicits.Select(m => m.Mod.Id));
+        Assert.Empty(plan.Enchants);
+    }
+
+    [Fact]
+    public void A_scourge_modifier_cannot_be_fractured()
+    {
+        var spec = Spec(new FbModChoice("HellscapeUpsideIncreasedLife1__", FoulbornRole.FreeScourge, [25], -1, Fractured: true));
+        Assert.Null(FoulbornRules.CheckFree(spec, Context, id => All.GetValueOrDefault(id), out var errors));
+        Assert.Contains(errors, e => e.Contains("explicit", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Rules_mode_refuses_the_scourge_role()
+    {
+        var spec = Spec(new FbModChoice("HellscapeUpsideIncreasedLife1__", FoulbornRole.FreeScourge, [25])) with { Free = false };
+        Assert.Null(FoulbornRules.Check(spec, Context, out var errors));
+        Assert.Contains(errors, e => e.Contains("unknown role", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void An_item_code_scourge_section_becomes_the_scourge_role()
+    {
+        var code = FoulbornItemCode.Parse("""ATC:{"base":"b","mods":[{"id":"A","s":"s","v":[1]},{"id":"B","v":[2]}]}""", out _)!;
+        Assert.Equal([FoulbornRole.FreeScourge, FoulbornRole.FreeExplicit], code.ToSpec().Mods.Select(m => m.Role));
+        Assert.False(FoulbornRole.IsExplicit(FoulbornRole.FreeScourge));
+        Assert.False(FoulbornRole.IsImplicit(FoulbornRole.FreeScourge));
+        Assert.True(FoulbornPool.IsAny(FoulbornPool.AnyScourge));
+    }
+}

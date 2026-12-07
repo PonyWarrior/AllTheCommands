@@ -17,9 +17,12 @@ public sealed class DraftMod(FbModInfo info, string role, int slot, int[] values
 
     /// <summary>Added by the player (can be removed), as opposed to a slot of the unique or base.</summary>
     public bool Added => Role is FoulbornRole.UniqueImplicit or FoulbornRole.Affix or FoulbornRole.CorruptedImplicit
-        or FoulbornRole.EldritchImplicit or FoulbornRole.FreeImplicit or FoulbornRole.FreeExplicit or FoulbornRole.FreeEnchant;
+        or FoulbornRole.EldritchImplicit or FoulbornRole.FreeImplicit or FoulbornRole.FreeExplicit or FoulbornRole.FreeEnchant
+        or FoulbornRole.FreeScourge;
 
     public bool IsEnchant => Role == FoulbornRole.FreeEnchant;
+
+    public bool IsScourge => Role == FoulbornRole.FreeScourge;
 
     public bool IsImplicit => FoulbornRole.IsImplicit(Role);
 
@@ -228,6 +231,7 @@ public sealed class FoulbornDraft
             {
                 FoulbornPool.AnyImplicit => FoulbornRole.FreeImplicit,
                 FoulbornPool.AnyEnchant => FoulbornRole.FreeEnchant,
+                FoulbornPool.AnyScourge => FoulbornRole.FreeScourge,
                 _ => FoulbornRole.FreeExplicit,
             }, -1, values);
             Mods.Add(free);
@@ -390,10 +394,11 @@ public sealed class FoulbornDraft
         {
             if (!byId.TryGetValue(m.Id, out var info)) continue;
             int[] values = [.. info.Stats.Select((s, i) => i < m.Values.Count ? m.Values[i] : s.Max)];
-            Mods.Add(new DraftMod(info, m.Enchant ? FoulbornRole.FreeEnchant : m.Implicit ? FoulbornRole.FreeImplicit : FoulbornRole.FreeExplicit,
+            Mods.Add(new DraftMod(info, m.Enchant ? FoulbornRole.FreeEnchant : m.Scourge ? FoulbornRole.FreeScourge
+                    : m.Implicit ? FoulbornRole.FreeImplicit : FoulbornRole.FreeExplicit,
                 -1, values)
             {
-                Fractured = m.Fractured && !m.Implicit && !m.Enchant,
+                Fractured = m.Fractured && !m.Implicit && !m.Enchant && !m.Scourge,
             });
         }
     }
@@ -402,7 +407,7 @@ public sealed class FoulbornDraft
     public FoulbornItemCode ToCode() => new(Mode == FoulbornMode.Unique ? Unique?.Name : null,
         Mode == FoulbornMode.Unique ? null : Base?.Id, Mode == FoulbornMode.Unique ? "unique" : Rarity, ItemLevel, Quality,
         Corrupted || Volatile, Free && Vestigial, Free ? ForceFoulborn : null, Free ? [.. States] : [], Free ? Sockets : null,
-        [.. Mods.Select(m => new FoulbornItemCode.Mod(m.Info.Id, m.IsImplicit, [.. m.Values], m.Fractured, m.IsEnchant))]);
+        [.. Mods.Select(m => new FoulbornItemCode.Mod(m.Info.Id, m.IsImplicit, [.. m.Values], m.Fractured, m.IsEnchant, m.IsScourge))]);
 
     /// <summary>Whether the item will be Foulborn: forced in free mode, else with a mutated modifier.</summary>
     public bool WillBeFoulborn => Free && ForceFoulborn is { } forced ? forced

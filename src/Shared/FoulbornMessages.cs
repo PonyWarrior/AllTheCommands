@@ -91,12 +91,16 @@ public static class FoulbornRole
     /// <summary>Free mode: any modifier of the game data, as an enchantment (an anoint, a Labyrinth enchant...).</summary>
     public const string FreeEnchant = "free_enchant";
 
+    /// <summary>Free mode: any modifier of the game data, as a scourge modifier (the Blacksmith's Anvil's Hellscape*
+    /// upsides and downsides, which LocalExile cannot add otherwise).</summary>
+    public const string FreeScourge = "free_scourge";
+
     /// <summary>The roles whose modifier goes in the item's implicit list.</summary>
     public static bool IsImplicit(string role) => role is OwnImplicit or UniqueImplicit or CorruptedImplicit or EldritchImplicit
         or FreeImplicit;
 
     /// <summary>The roles whose modifier goes in the item's explicit list.</summary>
-    public static bool IsExplicit(string role) => !IsImplicit(role) && role != FreeEnchant;
+    public static bool IsExplicit(string role) => !IsImplicit(role) && role is not (FreeEnchant or FreeScourge);
 }
 
 /// <summary>Which pool an affix query lists.</summary>
@@ -130,7 +134,10 @@ public static class FoulbornPool
     /// <summary>Free mode: every modifier of the game data, added as an enchantment.</summary>
     public const string AnyEnchant = "any_enchant";
 
-    public static bool IsAny(string pool) => pool is AnyImplicit or AnyExplicit or AnyEnchant;
+    /// <summary>Free mode: the scourge modifiers of the game data (Hellscape*: upsides, downsides), added as scourge.</summary>
+    public const string AnyScourge = "any_scourge";
+
+    public static bool IsAny(string pool) => pool is AnyImplicit or AnyExplicit or AnyEnchant or AnyScourge;
 }
 
 /// <summary>One stat of a modifier and the range it rolls in (the unique's own range where it has one).</summary>
