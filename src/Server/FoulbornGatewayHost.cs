@@ -39,8 +39,12 @@ public sealed class FoulbornGatewayHost(Func<string, Player?> playerOf, Action<s
             return null;
         }
         error = null;
-        return FoulbornGameCatalog.For(items, Game.UniquesFor(player), Game.RollsFor(player));
+        var catalog = FoulbornGameCatalog.For(items, Game.UniquesFor(player), Game.RollsFor(player));
+        if (!ReferenceEquals(Interlocked.Exchange(ref _reported, catalog), catalog)) log(catalog.WikiReport);
+        return catalog;
     }
+
+    FoulbornGameCatalog? _reported;
 
     public async Task<FbBuildOutcome> BuildAsync(string connectionId, FoulbornPlan plan, bool deliver, CancellationToken cancellationToken)
     {
@@ -60,8 +64,8 @@ public sealed class FoulbornGatewayHost(Func<string, Player?> playerOf, Action<s
             return new FbBuildOutcome(false, false, $"No room in the inventory for a {type.Width}x{type.Height} item.", preview);
         var added = inventory.Put(PlayerInventories.MainInventory, new InventoryItem(inventory.NewItemId(), cell.X, cell.Y, item));
         await Program.Send(player, InstanceItems.InventoryChange(PlayerInventories.InventoryId(PlayerInventories.MainInventory),
-            inventory.NextRevision(PlayerInventories.MainInventory), [], [added]), $"0x00bf inventory 1: Foulborn Creator {preview.Name}");
-        log($"Foulborn Creator: {preview.Name} ({preview.BaseName}) for {player.Character.Name}: {plan.Mods.Count} modifiers"
+            inventory.NextRevision(PlayerInventories.MainInventory), [], [added]), $"0x00bf inventory 1: Item Creator {preview.Name}");
+        log($"Item Creator: {preview.Name} ({preview.BaseName}) for {player.Character.Name}: {plan.Mods.Count} modifiers"
             + (plan.Foulborn ? ", Foulborn" : "") + (plan.FracturedCount > 0 ? $", {plan.FracturedCount} fractured" : ""));
         return new FbBuildOutcome(true, true, $"{preview.Name} is in your inventory.", preview);
     }
@@ -120,6 +124,9 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     public IReadOnlyList<FbBaseInfo> Bases { get; }
     public IReadOnlyList<FbUniqueInfo> Uniques { get; }
 
+    /// <summary>How well the wiki's Foulborn table matched this game's data (logged once per catalog).</summary>
+    public string WikiReport { get; }
+
     public static FoulbornGameCatalog For(ItemCatalog items, UniqueCatalog uniques, ItemRolls rolls)
     {
         lock (CacheLock)
@@ -153,9 +160,24 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
 
         _uniqueEntries = new(StringComparer.OrdinalIgnoreCase);
         var list = new List<FbUniqueInfo>();
+        var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var lost = new List<string>();
+        int wikiUniques = 0, lostRows = 0;
         foreach (var definition in uniques.All)
         {
-            int mutations = MutatedUniqueCatalog.MutatedModsFor(definition.Name, items.Mods).Count;
+            // Only the Foulborn modifiers the wiki's table gives this unique (uniques sharing art share MutatedUnique*
+            // modifiers in the game files).
+            var wikiRows = FoulbornWiki.RowsFor(definition.Name, FoulbornWiki.Rows);
+            var raw = wikiRows.Count == 0 ? [] : Candidates(definition.Name, items);
+            int mutations = raw.Count == 0 ? 0 : FoulbornWiki.Count(wikiRows, raw);
+            if (wikiRows.Count > 0 && reported.Add(definition.Name))
+            {
+                wikiUniques++;
+                // A wiki row no MutatedUnique* modifier of the unique words the same way: its Foulborn modifier is lost.
+                var missing = wikiRows.Where(r => !raw.Any(m => FoulbornWiki.Count([r], [m]) > 0)).ToList();
+                lostRows += missing.Count;
+                lost.AddRange(missing.Select(r => $"{r.Unique}: {r.Foulborn}"));
+            }
             var forms = definition.Variants is { Length: > 0 } variants
                 ? variants.Select(v => (Name: $"{definition.Name} ({v.Name})", BaseId: v.BaseTypeId ?? definition.BaseTypeId))
                 : [(Name: definition.Name, BaseId: definition.BaseTypeId)];
@@ -168,6 +190,11 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             }
         }
         Uniques = list;
+        WikiReport = $"Item Creator: the wiki's Foulborn table names {FoulbornWiki.Rows.Count} modifiers on " +
+            $"{FoulbornWiki.Rows.Select(r => r.Unique).Distinct(StringComparer.OrdinalIgnoreCase).Count()} uniques; " +
+            $"{wikiUniques} of them are in this game's unique data, {list.Count(u => u.Mutations > 0)} entries have Foulborn " +
+            $"modifiers; {lostRows} table row(s) match no game modifier" +
+            (lost.Count > 0 ? ": " + string.Join("; ", lost.Take(40)) : ".");
 
         Classes = [.. bases.Select(b => b.ClassId).Concat(list.Select(u => u.ClassId)).Distinct(StringComparer.Ordinal)
             .Select(c => new FbClassInfo(c, ClassName(c), bases.Count(b => b.ClassId == c), list.Count(u => u.ClassId == c)))
@@ -209,7 +236,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         var stats = mod.Stats.Select((s, i) =>
         {
             var (min, max) = range(i);
-            return new FbStatRange(s.Name, Math.Min(min, max), Math.Max(min, max));
+            return new FbStatRange(s.Name, Math.Min(min, max), Math.Max(min, max), s.Scalable && !mod.Unscalable);
         }).ToList();
         return new FbModInfo(mod.Id, mod.Name, mod.GenerationType, mod.Level, [.. mod.Tags.Order(StringComparer.Ordinal)],
             [.. mod.Families], stats, Lines(mod, range), source, tier);
@@ -268,16 +295,53 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                 [.. item.Mods.Where(m => m.Section == ModSection.Explicit).Select(Slot).OfType<FbModInfo>()]);
     }
 
-    List<FbModInfo> Mutations(string definitionName) =>
-        [.. MutatedUniqueCatalog.MutatedModsFor(definitionName, _items.Mods).Select(mod => Info(mod, i => mod.RangeAt(i), "Foulborn"))];
+    /// <summary>Every MutatedUnique* modifier of the unique's art (MutatedUniqueCatalog), worded.</summary>
+    static IReadOnlyList<FbModInfo> Candidates(string definitionName, ItemCatalog items) =>
+        FoulbornWiki.Candidates(FoulbornWiki.RowsFor(definitionName, FoulbornWiki.Rows), RawMutations(definitionName, items),
+            AllMutations(items));
+
+    /// <summary>Every MutatedUnique* modifier of the game data, worded (once per mod catalog).</summary>
+    static IReadOnlyList<FbModInfo> AllMutations(ItemCatalog items)
+    {
+        lock (AllMutationsLock)
+        {
+            if (_allMutations is { } cached && ReferenceEquals(cached.Mods, items.Mods) && cached.Revision == items.Mods.Revision)
+                return cached.List;
+            var list = items.Mods.All.Where(m => m.Id.StartsWith("MutatedUnique", StringComparison.Ordinal))
+                .Select(mod => Info(mod, i => mod.RangeAt(i), "Foulborn")).ToList();
+            _allMutations = (items.Mods, items.Mods.Revision, list);
+            return list;
+        }
+    }
+
+    static readonly Lock AllMutationsLock = new();
+    static (ModCatalog Mods, long Revision, List<FbModInfo> List)? _allMutations;
+
+    static List<FbModInfo> RawMutations(string definitionName, ItemCatalog items) =>
+        [.. MutatedUniqueCatalog.MutatedModsFor(definitionName, items.Mods).Select(mod => Info(mod, i => mod.RangeAt(i), "Foulborn"))];
+
+    /// <summary>The unique's Foulborn modifiers, each with the slots of the original it replaces (PoE Wiki's table) and,
+    /// as its source, that original's wording.</summary>
+    List<FoulbornLink> Links(string definitionName, IReadOnlyList<FbModInfo> explicits)
+    {
+        var links = FoulbornWiki.Link(FoulbornWiki.RowsFor(definitionName, FoulbornWiki.Rows), explicits, Candidates(definitionName, _items));
+        return [.. links.Select(l =>
+        {
+            string replaces = l.Slots.Count > 0 && explicits[l.Slots[0]].Lines is { Count: > 0 } lines
+                ? $"Replaces: {lines[0]}" : $"Replaces: {l.Row.Original}";
+            string kind = l.Row.Kind switch { "mirage" => " (Mirage)", "legacy" => " (legacy)", _ => "" };
+            return l with { Mutation = l.Mutation with { Source = replaces + kind } };
+        })];
+    }
 
     public FbUniqueDetailResponse? UniqueDetail(string name)
     {
         if (CreateUnique(name) is not var (item, type, entry))
             return null;
         var (implicits, explicits) = UniqueSlots(item, entry.DefinitionName);
+        var links = Links(entry.DefinitionName, explicits);
         return new FbUniqueDetailResponse(0, entry.Info, BaseInfo(type), item.ItemLevel, implicits, explicits,
-            Mutations(entry.DefinitionName), null);
+            [.. links.Select(l => l.Mutation)], null, [.. links.Select(l => l.Slots)]);
     }
 
     // ---- pools ----
@@ -307,7 +371,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         {
             case FoulbornPool.Mutated:
                 if (definitionName.Length == 0) { error = "Only a unique has Foulborn modifiers."; return null; }
-                return Mutations(definitionName);
+                if (CreateUnique(unique) is not var (made, _, _)) { error = $"The server cannot create \"{unique}\"."; return null; }
+                return [.. Links(definitionName, UniqueSlots(made, definitionName).Explicits).Select(l => l.Mutation)];
             case FoulbornPool.UniqueImplicit:
                 if (!ImplicitTarget(type))
                 {
@@ -400,7 +465,9 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             }
             var (implicits, explicits) = UniqueSlots(item, entry.DefinitionName);
             var (prefixes, suffixes) = _rolls.RareMaxAffixes(item);
-            return Rules(type, implicits, explicits, Mutations(entry.DefinitionName), spec.ItemLevel, prefixes, suffixes);
+            var links = Links(entry.DefinitionName, explicits);
+            return Rules(type, implicits, explicits, [.. links.Select(l => l.Mutation)], spec.ItemLevel, prefixes, suffixes,
+                links.ToDictionary(l => l.Mutation.Id, l => l.Slots, StringComparer.Ordinal));
         }
         if (!_bases.TryGetValue(spec.BaseId ?? "", out var baseType))
         {
@@ -413,7 +480,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     }
 
     RuleContext Rules(ItemCatalog.BaseType type, List<FbModInfo> implicits, List<FbModInfo> explicits, List<FbModInfo> mutations,
-        int itemLevel, int prefixes, int suffixes)
+        int itemLevel, int prefixes, int suffixes, IReadOnlyDictionary<string, IReadOnlyList<int>>? mutationSlots = null)
     {
         var implicitPool = ImplicitTarget(type)
             ? _implicitSources.Value.Where(s => Fits(s, type)).ToDictionary(s => s.Mod.Id, s => s, StringComparer.Ordinal)
@@ -423,7 +490,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         return new RuleContext(implicits, explicits, mutations,
             id => implicitPool.TryGetValue(id, out var s) ? SourceInfo(s) : null,
             id => affixes.Value.GetValueOrDefault(id),
-            prefixes, suffixes, type.Components.Contains("Quality"));
+            prefixes, suffixes, type.Components.Contains("Quality"), mutationSlots);
     }
 
     /// <summary>The item a checked plan describes, made with the game's own code, and its wording.</summary>
@@ -482,7 +549,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         {
             ItemLevel = (byte)Math.Clamp(spec.ItemLevel, 1, 100),
             Quality = (byte)Math.Clamp(spec.Quality, 0, FoulbornRules.MaxQuality),
-            Corrupted = item.Corrupted || spec.Corrupted,
+            Corrupted = item.Corrupted || spec.Corrupted || spec.Volatile,
             Foulborn = plan.Foulborn,
             Mods = [.. kept.Where(m => m.Section == ModSection.Enchant), .. implicitMods.OfType<ItemMod>(), .. explicitMods.OfType<ItemMod>(),
                 .. kept.Where(m => m.Section != ModSection.Enchant)],
@@ -500,18 +567,22 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             Foulborn: item.Foulborn,
             Corrupted: item.Corrupted,
             Fractured: item.FracturedCount,
-            Implicits: [.. enchantLines, .. plan.Implicits.SelectMany(p => PreviewLines(p))],
-            Explicits: [.. plan.Explicits.SelectMany(p => PreviewLines(p))]);
+            Implicits: [.. enchantLines, .. plan.Implicits.SelectMany(p => PreviewLines(p, spec.Volatile))],
+            Explicits: [.. plan.Explicits.SelectMany(p => PreviewLines(p, spec.Volatile))]);
         return (item, type, preview);
     }
 
     ItemMod? Mod(PlannedMod planned, ModSection section) =>
         _items.Mods.ById(planned.Mod.Id) is { } mod ? new ItemMod(section, mod.Hash, [.. planned.Values]) : null;
 
-    IEnumerable<FbPreviewLine> PreviewLines(PlannedMod planned)
+    IEnumerable<FbPreviewLine> PreviewLines(PlannedMod planned, bool volatileItem)
     {
         if (_items.Mods.ById(planned.Mod.Id) is not { } mod) yield break;
+        // A Volatile Vaal Orb's value past the modifier's own roll shows in the corruption colour.
+        bool pastRoll = volatileItem && planned.Role is FoulbornRole.Original or FoulbornRole.Mutated
+            && planned.Values.Select((v, i) => i < planned.Mod.Stats.Count && (v < planned.Mod.Stats[i].Min || v > planned.Mod.Stats[i].Max)).Any(x => x);
         string kind = planned.Empowered ? "empowered"
+            : pastRoll ? "volatile"
             : planned.Fractured ? "fractured"
             : planned.Role switch
             {

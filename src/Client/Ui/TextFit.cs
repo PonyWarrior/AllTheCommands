@@ -28,4 +28,35 @@ public static class TextFit
     /// <summary><paramref name="text"/> cut to fit a Label <paramref name="width"/> units wide in a font of
     /// <paramref name="charWidth"/>.</summary>
     public static string Fit(string? text, float width, float charWidth) => Fit(text, Chars(width, charWidth));
+
+    /// <summary><paramref name="text"/> broken into lines of at most <paramref name="maxChars"/> characters, at spaces
+    /// where it can be (a word longer than a line is cut), for showing a long text as several one-line rows.</summary>
+    public static IReadOnlyList<string> Wrap(string? text, int maxChars)
+    {
+        var lines = new List<string>();
+        if (string.IsNullOrWhiteSpace(text)) return lines;
+        maxChars = Math.Max(4, maxChars);
+        var line = new System.Text.StringBuilder();
+        foreach (string word in text.ReplaceLineEndings(" ").Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string rest = word;
+            if (line.Length > 0 && line.Length + 1 + rest.Length > maxChars)
+            {
+                lines.Add(line.ToString());
+                line.Clear();
+            }
+            while (rest.Length > maxChars)
+            {
+                lines.Add(rest[..maxChars]);
+                rest = rest[maxChars..];
+            }
+            if (line.Length > 0) line.Append(' ');
+            line.Append(rest);
+        }
+        if (line.Length > 0) lines.Add(line.ToString());
+        return lines;
+    }
+
+    /// <summary><see cref="Wrap(string?, int)"/> for a row <paramref name="width"/> units wide.</summary>
+    public static IReadOnlyList<string> Wrap(string? text, float width, float charWidth) => Wrap(text, Chars(width, charWidth));
 }

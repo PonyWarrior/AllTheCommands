@@ -14,9 +14,9 @@ namespace DualMod.AllTheCommands.Client.Foulborn;
 public sealed class AffixBrowser : IDisposable
 {
     private const int PageSize = 50;
-    private const float ListWidth = 508f;
+    private const float ListWidth = 530f;
     private const string AllTags = "All categories";
-    private static readonly string[] Sides = ["Prefixes and suffixes", "Prefixes only", "Suffixes only"];
+    private static readonly string[] Sides = ["Both sides", "Prefixes only", "Suffixes only"];
 
     private readonly FoulbornClient _client;
     private readonly ScrollingList _list;
@@ -45,11 +45,11 @@ public sealed class AffixBrowser : IDisposable
         _addCaption = UiBits.CaptionOf(layout, "browser_add_button");
         _sideHost = layout.Find<IUiControl>("side_host");
 
-        _poolCombo = UiBits.Combo(ui, layout.Require<IUiControl>("pool_host"), "atc_fb_pool_combo", 248f, 30f, ["-"]);
+        _poolCombo = UiBits.Combo(ui, layout.Require<IUiControl>("pool_host"), "atc_fb_pool_combo", 262f, 30f, ["-"]);
         _poolCombo.SelectionChanged += _ => { _tags = []; Reload(0, force: true); };
-        _sideCombo = UiBits.Combo(ui, layout.Require<IUiControl>("side_host"), "atc_fb_side_combo", 248f, 30f, Sides);
+        _sideCombo = UiBits.Combo(ui, layout.Require<IUiControl>("side_host"), "atc_fb_side_combo", 256f, 30f, Sides);
         _sideCombo.SelectionChanged += _ => Reload(0, force: true);
-        _tagCombo = UiBits.Combo(ui, layout.Require<IUiControl>("tag_host"), "atc_fb_tag_combo", 248f, 30f, [AllTags]);
+        _tagCombo = UiBits.Combo(ui, layout.Require<IUiControl>("tag_host"), "atc_fb_tag_combo", 262f, 30f, [AllTags]);
         _tagCombo.SelectionChanged += _ => Reload(0, force: true);
 
         _search = new PolledTextBox(layout.Require<ITextBox>("browser_search_box"), 64);
@@ -65,7 +65,7 @@ public sealed class AffixBrowser : IDisposable
         _list = new ScrollingList(context, layout.Require<IUiControl>("browser_list_host"), "atc_fb_mods", ListWidth, 8 * Theme.RowHeight, small: true);
         _list.RowSelected += i => _selected = i;
         _client.ModsReceived += OnMods;
-        ShowMessage("Choose an item to browse its modifiers.");
+        ShowMessage("Choose an item first.");
     }
 
     public string Pool => _poolCombo.SelectedIndex >= 0 && _poolCombo.SelectedIndex < _pools.Count ? _pools[_poolCombo.SelectedIndex].Pool : "";
@@ -77,9 +77,9 @@ public sealed class AffixBrowser : IDisposable
         if (newItem)
         {
             _pools = draft.Mode == FoulbornMode.Unique
-                ? [.. (draft.UniqueMutations > 0 ? new[] { (FoulbornPool.Mutated, "Foulborn modifiers") } : []),
-                   (FoulbornPool.UniqueImplicit, "Unique implicits"), (FoulbornPool.Affix, "Extra fractured affix")]
-                : [(FoulbornPool.Affix, "Prefixes and suffixes"), (FoulbornPool.UniqueImplicit, "Unique implicits")];
+                ? [.. (draft.UniqueMutations > 0 ? new[] { (FoulbornPool.Mutated, "Foulborn mods") } : []),
+                   (FoulbornPool.UniqueImplicit, "Unique implicits"), (FoulbornPool.Affix, "Fractured affix")]
+                : [(FoulbornPool.Affix, "Affixes"), (FoulbornPool.UniqueImplicit, "Unique implicits")];
             UiBits.Refill(_poolCombo, [.. _pools.Select(p => p.Label)], null);
             _tags = [];
         }
@@ -99,7 +99,7 @@ public sealed class AffixBrowser : IDisposable
     {
         if (_draft is not { HasItem: true } draft || Pool.Length == 0)
         {
-            ShowMessage("Choose an item to browse its modifiers.");
+            ShowMessage("Choose an item first.");
             return;
         }
         string side = Pool == FoulbornPool.Affix ? _sideCombo.SelectedIndex switch { 1 => "prefix", 2 => "suffix", _ => "" } : "";
@@ -118,12 +118,12 @@ public sealed class AffixBrowser : IDisposable
         if (_sideHost is not null) _sideHost.Visible = Pool == FoulbornPool.Affix;
         UiBits.Set(_hint, Pool switch
         {
-            FoulbornPool.Mutated => "Replaces the selected unique modifier",
-            FoulbornPool.UniqueImplicit => $"Up to {FoulbornProtocol.MaxUniqueImplicits} as extra implicits",
-            _ when draft.Mode == FoulbornMode.Unique => "One, always fractured",
+            FoulbornPool.Mutated => "Each replaces its original",
+            FoulbornPool.UniqueImplicit => $"Up to {FoulbornProtocol.MaxUniqueImplicits} extra",
+            _ when draft.Mode == FoulbornMode.Unique => "One, fractured",
             _ => $"Item level {draft.ItemLevel}",
-        }, 194f, TextFit.Small);
-        if (_addCaption is not null) _addCaption.Text = mutated ? "Mutate selected" : "Add to item";
+        }, 250f, TextFit.Small);
+        if (_addCaption is not null) _addCaption.Text = mutated ? "Replace original" : "Add to item";
     }
 
     private void OnMods(FbModsResponse response)
@@ -184,7 +184,8 @@ public sealed class AffixBrowser : IDisposable
             new($"{Kind(m)}{(m.Tier > 0 ? $" - tier {m.Tier}" : "")} - item level {m.Level}", Theme.Text),
             new($"Id: {m.Id}", Theme.TextMuted),
         };
-        if (m.Source.Length > 0 && m.Source is not ("Prefix" or "Suffix")) facts.Add(new TooltipLine($"From: {m.Source}", Theme.TextMuted));
+        if (m.Source.StartsWith("Replaces", StringComparison.Ordinal)) facts.Add(new TooltipLine(m.Source, FoulbornColours.Mutated));
+        else if (m.Source.Length > 0 && m.Source is not ("Prefix" or "Suffix")) facts.Add(new TooltipLine($"From: {m.Source}", Theme.TextMuted));
         foreach (FbStatRange s in m.Stats)
             facts.Add(new TooltipLine($"{s.Stat}: {(s.Min == s.Max ? s.Min.ToString(System.Globalization.CultureInfo.InvariantCulture) : $"{s.Min} to {s.Max}")}", Theme.TextFaint));
         if (m.Tags.Count > 0) facts.Add(new TooltipLine($"Categories: {string.Join(", ", m.Tags)}", Theme.TextFaint));

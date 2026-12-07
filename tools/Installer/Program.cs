@@ -16,7 +16,7 @@ string root = Path.GetFullPath(args[1]);
 bool auditOnly = args.Contains("--audit-only");
 
 var installer = new WaypointModInstaller();
-var options = new InstallOptions { EnableOnInstall = true };
+var options = new InstallOptions { EnableOnInstall = true, AllowRawAccess = true };
 
 InstallAuditReport report = auditOnly
     ? installer.AuditPackage(packageDir, root, options)

@@ -110,7 +110,7 @@ public sealed class FoulbornDraftTests
         var a = draft.Mods[1];
         var b = draft.Mods[2];
         draft.SetEmpowered(a, true);
-        Assert.Equal((10, 40), FoulbornDraft.Bounds(a, 0));
+        Assert.Equal((10, 40), draft.Bounds(a, 0));
         a.Values[0] = 40;
         draft.SetEmpowered(b, true);
         Assert.False(a.Empowered);
@@ -120,12 +120,13 @@ public sealed class FoulbornDraftTests
     [Fact]
     public void Parse_values_checks_count_number_and_bounds()
     {
-        var mod = UniqueDraft().Mods[1];
-        Assert.Equal([15], FoulbornDraft.ParseValues(mod, "15", out _)!);
-        Assert.Null(FoulbornDraft.ParseValues(mod, "15 16", out var count));
+        var draft = UniqueDraft();
+        var mod = draft.Mods[1];
+        Assert.Equal([15], draft.ParseValues(mod, "15", out _)!);
+        Assert.Null(draft.ParseValues(mod, "15 16", out var count));
         Assert.NotNull(count);
-        Assert.Null(FoulbornDraft.ParseValues(mod, "x", out _));
-        Assert.Null(FoulbornDraft.ParseValues(mod, "21", out _));
+        Assert.Null(draft.ParseValues(mod, "x", out _));
+        Assert.Null(draft.ParseValues(mod, "21", out _));
     }
 
     [Fact]
@@ -147,5 +148,52 @@ public sealed class FoulbornDraftTests
         Assert.Equal(System.Text.Json.JsonSerializer.Serialize(draft.ToSpec()), System.Text.Json.JsonSerializer.Serialize(copy.ToSpec()));
         Assert.True(copy.Remove(copy.Mods[1], new Random(1)));
         Assert.Equal("Orig0", copy.Mods[1].Info.Id);
+    }
+
+    static FoulbornDraft LinkedDraft()
+    {
+        var draft = new FoulbornDraft();
+        draft.StartUnique(new FbUniqueDetailResponse(1, UniqueInfo, BaseInfo, 80, [Mod("Impl", 3, 1)],
+            [Mod("Orig0", 3, 2), Mod("Orig1", 3, 3, 2, 4)], [Mod("MutX", 3, 4), Mod("MutY", 3, 5)], null,
+            [[1], []]), new Random(1));
+        return draft;
+    }
+
+    [Fact]
+    public void Foulborn_mod_goes_into_the_slot_of_its_original_without_a_selection()
+    {
+        var draft = LinkedDraft();
+        Assert.Null(draft.CanAdd(Mod("MutX", 3, 4), FoulbornPool.Mutated, draft.Mods[1]));
+        var target = draft.Add(Mod("MutX", 3, 4), FoulbornPool.Mutated, draft.Mods[1], new Random(1));
+        Assert.Equal(1, target.Slot);
+        Assert.Equal("Orig1", target.Original!.Id);
+        Assert.Equal("Orig0", draft.Mods[1].Info.Id);
+    }
+
+    [Fact]
+    public void Foulborn_mod_without_its_original_is_refused() =>
+        Assert.NotNull(LinkedDraft().CanAdd(Mod("MutY", 3, 5), FoulbornPool.Mutated, null));
+
+    [Fact]
+    public void Volatile_scales_unique_mods_and_clamps_when_taken_back()
+    {
+        var draft = LinkedDraft();
+        var flasks = draft.Mods[2];
+        draft.SetVolatile(true);
+        Assert.True(draft.Corrupted);
+        Assert.Equal((2, 5), draft.Bounds(flasks, 0));
+        Assert.Equal((10, 20), draft.Bounds(draft.Mods[0], 0));
+        flasks.Values[0] = 5;
+        Assert.True(draft.ToSpec().Volatile);
+        draft.SetVolatile(false);
+        Assert.Equal(4, flasks.Values[0]);
+    }
+
+    [Fact]
+    public void Base_item_cannot_be_volatile()
+    {
+        var draft = RareDraft();
+        draft.SetVolatile(true);
+        Assert.False(draft.Volatile);
     }
 }

@@ -40,6 +40,14 @@ public sealed class FoulbornDraft
     public int ItemLevel { get; set; } = 86;
     public int Quality { get; set; }
     public bool Corrupted { get; set; }
+
+    /// <summary>Corrupted by a Volatile Vaal Orb: the unique's own and Foulborn modifiers may be 0.78 to 1.22 times their
+    /// roll (<see cref="FoulbornBounds"/>).</summary>
+    public bool Volatile { get; private set; }
+
+    /// <summary>For each Foulborn modifier of the unique, the slots of the original it replaces.</summary>
+    public Dictionary<string, int[]> MutationSlots { get; } = new(StringComparer.Ordinal);
+
     public List<DraftMod> Mods { get; } = [];
 
     public bool HasItem => Mode == FoulbornMode.Unique ? Unique is not null : Base is not null;
@@ -56,6 +64,8 @@ public sealed class FoulbornDraft
         Mods.Clear();
         Quality = 0;
         Corrupted = false;
+        Volatile = false;
+        MutationSlots.Clear();
         Rarity = "rare";
         ItemLevel = 86;
     }
@@ -67,6 +77,9 @@ public sealed class FoulbornDraft
         Unique = detail.Unique;
         Base = detail.Base;
         UniqueMutations = detail.Mutations.Count;
+        for (int i = 0; i < detail.Mutations.Count; i++)
+            if (detail.MutationSlots?.ElementAtOrDefault(i) is { } slots)
+                MutationSlots[detail.Mutations[i].Id] = [.. slots];
         ItemLevel = Math.Clamp(detail.ItemLevel, 1, 100);
         for (int i = 0; i < detail.Implicits.Count; i++)
             Mods.Add(new DraftMod(detail.Implicits[i], FoulbornRole.OwnImplicit, i, Roll(detail.Implicits[i], RollKind.Random, random)));
@@ -97,6 +110,15 @@ public sealed class FoulbornDraft
             _ => s.Min >= s.Max ? s.Max : random.Next(s.Min, s.Max + 1),
         })];
 
+    /// <summary>One value per stat within what the modifier may take now (<see cref="Bounds"/>): the bottom, the top, or a
+    /// random value.</summary>
+    public int[] RollWithin(DraftMod mod, RollKind kind, Random random) =>
+        [.. mod.Info.Stats.Select((_, i) =>
+        {
+            var (low, high) = Bounds(mod, i);
+            return kind switch { RollKind.Min => low, RollKind.Max => high, _ => random.Next(low, high + 1) };
+        })];
+
     /// <summary>Why a modifier cannot be added, or null when it can. <paramref name="replaceSlot"/>: the unique slot a
     /// mutation would replace.</summary>
     public string? CanAdd(FbModInfo info, string pool, DraftMod? selected)
@@ -110,9 +132,11 @@ public sealed class FoulbornDraft
         {
             case FoulbornPool.Mutated:
                 if (Mode != FoulbornMode.Unique) return "Only a unique has Foulborn modifiers.";
-                if (selected is not { Role: FoulbornRole.Original or FoulbornRole.Mutated })
-                    return "Select one of the unique's own modifiers: the Foulborn modifier replaces it.";
-                return null;
+                return MutationTarget(info, selected) is null
+                    ? MutationSlots.TryGetValue(info.Id, out var slots) && slots.Length > 1
+                        ? "Select the modifier it replaces: " + string.Join(" or ", slots.Select(SlotLine)) + "."
+                        : "This unique has no modifier this Foulborn modifier replaces."
+                    : null;
             case FoulbornPool.UniqueImplicit:
                 return Mods.Count(m => m.Role == FoulbornRole.UniqueImplicit) >= FoulbornProtocol.MaxUniqueImplicits
                     ? $"At most {FoulbornProtocol.MaxUniqueImplicits} unique implicits." : null;
@@ -134,18 +158,37 @@ public sealed class FoulbornDraft
         }
     }
 
-    /// <summary>Adds a modifier from a pool (rolled at random), or puts a mutation in the selected unique slot.</summary>
+    /// <summary>The unique slot a Foulborn modifier goes in: the original it replaces (the selected one when it may
+    /// replace several), or null when there is none.</summary>
+    public DraftMod? MutationTarget(FbModInfo info, DraftMod? selected)
+    {
+        var slotMods = Mods.Where(m => m.Role is FoulbornRole.Original or FoulbornRole.Mutated).ToList();
+        if (!MutationSlots.TryGetValue(info.Id, out var slots))
+            return selected is { Role: FoulbornRole.Original or FoulbornRole.Mutated } ? selected : null;
+        if (selected is not null && slotMods.Contains(selected) && slots.Contains(selected.Slot)) return selected;
+        var candidates = slotMods.Where(m => slots.Contains(m.Slot)).ToList();
+        return candidates.Count == 1 ? candidates[0] : null;
+    }
+
+    string SlotLine(int slot)
+    {
+        var mod = Mods.FirstOrDefault(m => m.Role is FoulbornRole.Original or FoulbornRole.Mutated && m.Slot == slot);
+        var info = mod?.Original ?? mod?.Info;
+        return info is null ? $"modifier {slot + 1}" : $"\"{First(info)}\"";
+    }
+
+    /// <summary>Adds a modifier from a pool (rolled at random), or puts a mutation in the slot of the original it replaces.</summary>
     public DraftMod Add(FbModInfo info, string pool, DraftMod? selected, Random random)
     {
         int[] values = Roll(info, RollKind.Random, random);
-        if (pool == FoulbornPool.Mutated && selected is not null)
+        if (pool == FoulbornPool.Mutated && MutationTarget(info, selected) is { } target)
         {
-            selected.Original ??= selected.Info;
-            selected.Info = info;
-            selected.Role = FoulbornRole.Mutated;
-            selected.Values = values;
-            selected.Empowered = false;
-            return selected;
+            target.Original ??= target.Info;
+            target.Info = info;
+            target.Role = FoulbornRole.Mutated;
+            target.Values = values;
+            target.Empowered = false;
+            return target;
         }
         var mod = new DraftMod(info, pool == FoulbornPool.UniqueImplicit ? FoulbornRole.UniqueImplicit : FoulbornRole.Affix, -1, values);
         // A unique's extra affix is Exciting Items' fractured one; a rare's affix past a side's limit fractures its side.
@@ -198,25 +241,34 @@ public sealed class FoulbornDraft
         if (!on) Clamp(mod);
     }
 
-    static void Clamp(DraftMod mod)
+    void Clamp(DraftMod mod)
     {
         for (int i = 0; i < mod.Values.Length && i < mod.Info.Stats.Count; i++)
-            mod.Values[i] = Math.Clamp(mod.Values[i], mod.Info.Stats[i].Min, mod.Info.Stats[i].Max);
+        {
+            var (low, high) = Bounds(mod, i);
+            mod.Values[i] = Math.Clamp(mod.Values[i], low, high);
+        }
     }
 
-    /// <summary>The values a stat of the modifier may take now (its range, stretched when it is the empowered one).</summary>
-    public static (int Low, int High) Bounds(DraftMod mod, int stat)
+    /// <summary>Corrupts the unique with a Volatile Vaal Orb (it is then corrupted too), or takes that back; values past
+    /// their range are brought back in.</summary>
+    public void SetVolatile(bool on)
     {
-        var range = mod.Info.Stats[stat];
-        int low = Math.Min(range.Min, range.Max), high = Math.Max(range.Min, range.Max);
-        if (!mod.Empowered) return (low, high);
-        double factor = 1 + FoulbornProtocol.MaxEmpowerPercent / 100.0;
-        return (low < 0 ? (int)Math.Round(low * factor, MidpointRounding.AwayFromZero) : low,
-                high > 0 ? (int)Math.Round(high * factor, MidpointRounding.AwayFromZero) : high);
+        Volatile = on && Mode == FoulbornMode.Unique;
+        if (Volatile) Corrupted = true;
+        else foreach (var mod in Mods) Clamp(mod);
     }
+
+    /// <summary>Whether a Volatile Vaal Orb scales this modifier (the unique's own and Foulborn ones).</summary>
+    public bool VolatileScales(DraftMod mod) => Volatile && mod.Role is FoulbornRole.Original or FoulbornRole.Mutated;
+
+    /// <summary>The values a stat of the modifier may take now: its range, scaled by a Volatile Vaal Orb, stretched when it
+    /// is the empowered one.</summary>
+    public (int Low, int High) Bounds(DraftMod mod, int stat) =>
+        FoulbornBounds.Of(mod.Info.Stats[stat], mod.Empowered, VolatileScales(mod));
 
     /// <summary>Parses "12 30" (or "12,30") into one value per stat, each within its bounds; null with why otherwise.</summary>
-    public static int[]? ParseValues(DraftMod mod, string text, out string? error)
+    public int[]? ParseValues(DraftMod mod, string text, out string? error)
     {
         string[] parts = text.Split([' ', ',', ';', '/'], StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length != mod.Info.Stats.Count)
@@ -244,12 +296,13 @@ public sealed class FoulbornDraft
     }
 
     /// <summary>What the server is asked to build.</summary>
-    public FbSpec ToSpec() => new(Mode, Unique?.Name ?? string.Empty, Base?.Id ?? string.Empty, Rarity, ItemLevel, Quality, Corrupted,
-        [.. Mods.Select(m => m.ToChoice())]);
+    public FbSpec ToSpec() => new(Mode, Unique?.Name ?? string.Empty, Base?.Id ?? string.Empty, Rarity, ItemLevel, Quality,
+        Corrupted || Volatile, [.. Mods.Select(m => m.ToChoice())], Volatile);
 
     /// <summary>A preset: the spec (modifier ids and values, as the server takes them) plus what the window shows.</summary>
     public FoulbornPreset ToPreset(string name) => new(name, ToSpec(), Unique, Base, UniqueMutations, MaxPrefixes, MaxSuffixes,
-        [.. Mods.Select(m => m.Info)], [.. Mods.Select(m => m.Original)]);
+        [.. Mods.Select(m => m.Info)], [.. Mods.Select(m => m.Original)],
+        MutationSlots.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal));
 
     /// <summary>Restores a preset exactly as it was saved (the server checks it again on the next preview).</summary>
     public void Load(FoulbornPreset preset)
@@ -264,6 +317,9 @@ public sealed class FoulbornDraft
         ItemLevel = preset.Spec.ItemLevel;
         Quality = preset.Spec.Quality;
         Corrupted = preset.Spec.Corrupted;
+        Volatile = preset.Spec.Volatile && Mode == FoulbornMode.Unique;
+        foreach (var (id, slots) in preset.MutationSlots ?? new Dictionary<string, int[]>())
+            MutationSlots[id] = slots;
         for (int i = 0; i < preset.Spec.Mods.Count && i < preset.Infos.Count; i++)
         {
             FbModChoice choice = preset.Spec.Mods[i];
@@ -281,4 +337,5 @@ public sealed class FoulbornDraft
 /// <summary>A saved configuration. <see cref="Spec"/> is exactly what the server builds from (ids and values);
 /// <see cref="Infos"/> and <see cref="Originals"/> (aligned with Spec.Mods) are what the window shows.</summary>
 public sealed record FoulbornPreset(string Name, FbSpec Spec, FbUniqueInfo? Unique, FbBaseInfo? Base, int UniqueMutations,
-    int MaxPrefixes, int MaxSuffixes, IReadOnlyList<FbModInfo> Infos, IReadOnlyList<FbModInfo?> Originals);
+    int MaxPrefixes, int MaxSuffixes, IReadOnlyList<FbModInfo> Infos, IReadOnlyList<FbModInfo?> Originals,
+    IReadOnlyDictionary<string, int[]>? MutationSlots = null);

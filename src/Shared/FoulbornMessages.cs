@@ -66,7 +66,9 @@ public static class FoulbornPool
 
 /// <summary>One stat of a modifier and the range it rolls in (the unique's own range where it has one).</summary>
 /// <param name="Stat">The Stats.dat Id.</param>
-public sealed record FbStatRange(string Stat, int Min, int Max);
+/// <param name="Scalable">A Volatile Vaal Orb may take the value past its range (Stats.IsScalable and not
+/// Mods.IsUnscalable).</param>
+public sealed record FbStatRange(string Stat, int Min, int Max, bool Scalable = true);
 
 /// <summary>One modifier as the browser and the editor show it.</summary>
 /// <param name="Id">Mods.dat Id: what a spec and a preset store.</param>
@@ -121,9 +123,11 @@ public sealed record FbBaseDetailResponse(int RequestId, FbBaseInfo? Base, IRead
 public sealed record FbUniqueDetailRequest(int RequestId, string Name);
 
 /// <summary>S→C: a unique as the server creates it: its base, implicits and explicits in slot order (each with the
-/// unique's own roll ranges), and its MutatedUnique* (Foulborn) modifiers.</summary>
+/// unique's own roll ranges), and its MutatedUnique* (Foulborn) modifiers. <paramref name="MutationSlots"/>, aligned with
+/// Mutations, are the explicit slots each Foulborn modifier may replace (the original it belongs to).</summary>
 public sealed record FbUniqueDetailResponse(int RequestId, FbUniqueInfo? Unique, FbBaseInfo? Base, int ItemLevel,
-    IReadOnlyList<FbModInfo> Implicits, IReadOnlyList<FbModInfo> Explicits, IReadOnlyList<FbModInfo> Mutations, string? Error);
+    IReadOnlyList<FbModInfo> Implicits, IReadOnlyList<FbModInfo> Explicits, IReadOnlyList<FbModInfo> Mutations, string? Error,
+    IReadOnlyList<IReadOnlyList<int>>? MutationSlots = null);
 
 /// <summary>C→S: a page of one pool's modifiers that may go on the base.</summary>
 /// <param name="Pool">A <see cref="FoulbornPool"/> value.</param>
@@ -154,8 +158,10 @@ public sealed record FbModChoice(string Id, string Role, IReadOnlyList<int> Valu
 /// <param name="Unique">The unique's name (unique mode).</param>
 /// <param name="BaseId">The BaseItemTypes Id (base mode; ignored for a unique, whose base is its own).</param>
 /// <param name="Rarity">normal, magic or rare (base mode).</param>
+/// <param name="Volatile">A unique corrupted by a Volatile Vaal Orb: each of its own (and Foulborn) modifiers may be
+/// 0.78 to 1.22 times its roll (<see cref="FoulbornBounds"/>). Implies <paramref name="Corrupted"/>.</param>
 public sealed record FbSpec(string Mode, string Unique, string BaseId, string Rarity, int ItemLevel, int Quality,
-    bool Corrupted, IReadOnlyList<FbModChoice> Mods);
+    bool Corrupted, IReadOnlyList<FbModChoice> Mods, bool Volatile = false);
 
 /// <summary>C→S: builds the item: <paramref name="Deliver"/> false only words it (the preview), true also puts it in the
 /// main inventory.</summary>

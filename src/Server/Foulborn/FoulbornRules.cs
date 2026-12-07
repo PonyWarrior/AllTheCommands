@@ -10,6 +10,8 @@ namespace DualMod.AllTheCommands.Server.Foulborn;
 /// <param name="UniqueImplicit">A unique modifier allowed on this base as an extra implicit, or null.</param>
 /// <param name="Affix">A prefix or suffix of the base's pool at the item level, or null.</param>
 /// <param name="MaxPrefixes">The rare limit per side of the base.</param>
+/// <param name="MutationSlots">For each Foulborn modifier, the slots of the original it replaces (PoE Wiki's table); a
+/// modifier not in it may replace any slot.</param>
 public sealed record RuleContext(
     IReadOnlyList<FbModInfo> OwnImplicits,
     IReadOnlyList<FbModInfo> Originals,
@@ -18,7 +20,8 @@ public sealed record RuleContext(
     Func<string, FbModInfo?> Affix,
     int MaxPrefixes,
     int MaxSuffixes,
-    bool HasQuality);
+    bool HasQuality,
+    IReadOnlyDictionary<string, IReadOnlyList<int>>? MutationSlots = null);
 
 /// <summary>One modifier of a checked spec, with its game data.</summary>
 public sealed record PlannedMod(FbModInfo Mod, string Role, IReadOnlyList<int> Values, int Slot, bool Fractured, bool Empowered);
@@ -73,6 +76,7 @@ public static class FoulbornRules
         if (spec.Quality < 0 || spec.Quality > MaxQuality) problems.Add($"Quality must be 0 to {MaxQuality}%.");
         if (spec.Quality > 0 && !context.HasQuality) problems.Add("This base has no quality.");
         if (spec.Mods.Count > FoulbornProtocol.MaxSpecMods) problems.Add($"At most {FoulbornProtocol.MaxSpecMods} modifiers.");
+        if (spec.Volatile && !unique) problems.Add("A Volatile Vaal Orb corrupts only a unique.");
 
         string rarity = unique ? "unique" : (spec.Rarity ?? "").ToLowerInvariant();
         if (!unique && rarity is not ("normal" or "magic" or "rare"))
@@ -89,7 +93,8 @@ public static class FoulbornRules
                 problems.Add($"{Label(mod)}: only an added affix can be fractured.");
             if (choice.Empowered && ++empowered > 1)
                 problems.Add("Only one modifier can be empowered.");
-            CheckValues(mod, choice, problems);
+            // A Volatile Vaal Orb scales the unique's own explicit modifiers, Foulborn ones included.
+            CheckValues(mod, choice, spec.Volatile && choice.Role is FoulbornRole.Original or FoulbornRole.Mutated, problems);
             planned.Add(new PlannedMod(mod, choice.Role, [.. choice.Values], choice.Slot, choice.Fractured, choice.Empowered));
         }
 
@@ -148,6 +153,13 @@ public static class FoulbornRules
                 { problems.Add($"{choice.Id} is not a Foulborn modifier of this unique."); return null; }
                 if (choice.Slot < 0 || choice.Slot >= context.Originals.Count)
                 { problems.Add($"{Label(mutation)} must replace one of the unique's modifiers."); return null; }
+                if (context.MutationSlots?.TryGetValue(mutation.Id, out var allowed) == true && !allowed.Contains(choice.Slot))
+                {
+                    string originals = allowed.Count == 0 ? "a modifier this unique does not have"
+                        : string.Join(" or ", allowed.Select(s => Label(context.Originals[s])));
+                    problems.Add($"{Label(mutation)} replaces only {originals}.");
+                    return null;
+                }
                 if (!explicitSlots.Add(choice.Slot)) { problems.Add($"Modifier slot {choice.Slot + 1} is filled twice."); return null; }
                 return mutation;
 
@@ -169,7 +181,7 @@ public static class FoulbornRules
 
     /// <summary>One value per stat, each in its range; the empowered modifier up to <see cref="FoulbornProtocol.MaxEmpowerPercent"/>%
     /// past the end of its range that is farther from 0.</summary>
-    static void CheckValues(FbModInfo mod, FbModChoice choice, List<string> problems)
+    static void CheckValues(FbModInfo mod, FbModChoice choice, bool volatileScaled, List<string> problems)
     {
         if (choice.Values.Count != mod.Stats.Count)
         {
@@ -178,24 +190,17 @@ public static class FoulbornRules
         }
         for (int i = 0; i < mod.Stats.Count; i++)
         {
-            var (low, high) = Bounds(mod.Stats[i], choice.Empowered);
+            var (low, high) = FoulbornBounds.Of(mod.Stats[i], choice.Empowered, volatileScaled);
             int value = choice.Values[i];
             if (value < low || value > high)
-                problems.Add($"{Label(mod)}: {value} is outside {low} to {high}{(choice.Empowered ? " (empowered)" : "")}.");
+                problems.Add($"{Label(mod)}: {value} is outside {low} to {high}{(choice.Empowered ? " (empowered)" : "")}" +
+                    $"{(volatileScaled && mod.Stats[i].Scalable ? " (Volatile Vaal)" : "")}.");
         }
     }
 
     /// <summary>The values a stat may take: its range, or for the empowered modifier its range stretched away from 0 by
     /// up to <see cref="FoulbornProtocol.MaxEmpowerPercent"/>%.</summary>
-    public static (int Low, int High) Bounds(FbStatRange stat, bool empowered)
-    {
-        int low = Math.Min(stat.Min, stat.Max), high = Math.Max(stat.Min, stat.Max);
-        if (!empowered) return (low, high);
-        double factor = 1 + FoulbornProtocol.MaxEmpowerPercent / 100.0;
-        int stretchedLow = low < 0 ? (int)Math.Round(low * factor, MidpointRounding.AwayFromZero) : low;
-        int stretchedHigh = high > 0 ? (int)Math.Round(high * factor, MidpointRounding.AwayFromZero) : high;
-        return (stretchedLow, stretchedHigh);
-    }
+    public static (int Low, int High) Bounds(FbStatRange stat, bool empowered) => FoulbornBounds.Of(stat, empowered, false);
 
     static void CheckAffixes(List<PlannedMod> planned, bool unique, string rarity, RuleContext context, List<string> problems)
     {

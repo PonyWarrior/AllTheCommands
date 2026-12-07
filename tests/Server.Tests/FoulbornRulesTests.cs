@@ -163,4 +163,36 @@ public sealed class FoulbornRulesTests
         Assert.Null(FoulbornRules.Check(Unique(Orig0, Orig1) with { Quality = 21 }, UniqueContext(), out errors));
         Assert.Contains(errors, e => e.Contains("Quality must be"));
     }
+
+    [Fact]
+    public void Mutation_only_replaces_its_own_original()
+    {
+        var context = UniqueContext() with { MutationSlots = new Dictionary<string, IReadOnlyList<int>> { ["MutatedUniqueX"] = [1] } };
+        Assert.Null(FoulbornRules.Check(Unique(new FbModChoice("MutatedUniqueX", FoulbornRole.Mutated, [7], 0), Orig1), context, out var errors));
+        Assert.Contains(errors, e => e.Contains("replaces only"));
+        Assert.NotNull(FoulbornRules.Check(Unique(Orig0, new FbModChoice("MutatedUniqueX", FoulbornRole.Mutated, [7], 1)), context, out _));
+    }
+
+    [Fact]
+    public void Volatile_lets_unique_mods_go_past_their_roll()
+    {
+        var spec = Unique(new FbModChoice("Orig0", FoulbornRole.Original, [49], 0), Orig1) with { Volatile = true, Corrupted = true };
+        Assert.NotNull(FoulbornRules.Check(spec, UniqueContext(), out var errors));
+        Assert.Empty(errors);
+        Assert.Null(FoulbornRules.Check(spec with { Volatile = false }, UniqueContext(), out _));
+        Assert.Null(FoulbornRules.Check(Unique(new FbModChoice("Orig0", FoulbornRole.Original, [50], 0), Orig1) with { Volatile = true }, UniqueContext(), out _));
+        Assert.Null(FoulbornRules.Check(Base("rare") with { Volatile = true }, BaseContext(), out var baseErrors));
+        Assert.Contains(baseErrors, e => e.Contains("Volatile"));
+    }
+
+    [Theory]
+    [InlineData(2, 4, 2, 5)]
+    [InlineData(30, 40, 23, 49)]
+    [InlineData(-20, -10, -24, -8)]
+    public void Volatile_bounds(int min, int max, int low, int high) =>
+        Assert.Equal((low, high), FoulbornBounds.Of(new FbStatRange("s", min, max), empowered: false, volatileScaled: true));
+
+    [Fact]
+    public void Unscalable_stat_keeps_its_range_under_volatile() =>
+        Assert.Equal((2, 4), FoulbornBounds.Of(new FbStatRange("s", 2, 4, Scalable: false), empowered: false, volatileScaled: true));
 }

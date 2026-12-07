@@ -1,4 +1,4 @@
-// All The Commands - Foulborn Creator tab layout, loaded into the tab's page with IUiService.CreateWindowInto.
+// All The Commands - Item Creator tab layout, loaded into the tab's page with IUiService.CreateWindowInto.
 // Generated in the style of GmCommandsTab.ui (stock 3.29 controls only, unique sibling ids, no max_length on
 // TextBox). Combo boxes and the lists are created at runtime inside their *_host frames.
 
@@ -19,14 +19,14 @@ begin Frame
 		begin BasicButton
 			id = mode_unique_button;
 			location = 0, 0;
-			size = 190, 34;
+			size = 220, 34;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = mode_unique_label;
 				location = 0, 0;
-				size = 190, 34;
+				size = 220, 34;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -37,15 +37,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = mode_base_button;
-			location = 196, 0;
-			size = 160, 34;
+			location = 226, 0;
+			size = 170, 34;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = mode_base_label;
 				location = 0, 0;
-				size = 160, 34;
+				size = 170, 34;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -56,8 +56,8 @@ begin Frame
 		end
 		begin Label
 			id = preset_caption;
-			location = 600, 0;
-			size = 70, 34;
+			location = 536, 0;
+			size = 84, 34;
 			auto_size = false;
 			text_align = MiddleRight;
 			font = Fonts.SmallNormalSC;
@@ -66,13 +66,13 @@ begin Frame
 		end
 		begin Frame
 			id = preset_host;
-			location = 678, 1;
-			size = 250, 32;
+			location = 626, 1;
+			size = 252, 32;
 		end
 		begin TextBox
 			id = preset_name_box;
-			location = 934, 1;
-			size = 170, 32;
+			location = 884, 1;
+			size = 168, 32;
 			font = Fonts[ "TextBox" ].Normal;
 			caret_colour = Colours.White;
 			foreground_colour = rgb( 236, 230, 218 );
@@ -82,15 +82,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = preset_save_button;
-			location = 1110, 0;
-			size = 64, 34;
+			location = 1058, 0;
+			size = 76, 34;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = preset_save_label;
 				location = 0, 0;
-				size = 64, 34;
+				size = 76, 34;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -101,15 +101,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = preset_load_button;
-			location = 1178, 0;
-			size = 64, 34;
+			location = 1138, 0;
+			size = 76, 34;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = preset_load_label;
 				location = 0, 0;
-				size = 64, 34;
+				size = 76, 34;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -120,15 +120,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = preset_delete_button;
-			location = 1246, 0;
-			size = 70, 34;
+			location = 1218, 0;
+			size = 92, 34;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = preset_delete_label;
 				location = 0, 0;
-				size = 70, 34;
+				size = 92, 34;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -139,15 +139,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = preset_copy_button;
-			location = 1320, 0;
-			size = 70, 34;
+			location = 1314, 0;
+			size = 76, 34;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = preset_copy_label;
 				location = 0, 0;
-				size = 70, 34;
+				size = 76, 34;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -160,13 +160,13 @@ begin Frame
 	begin Frame
 		id = source_panel;
 		location = 0, 44;
-		size = 330, 712;
+		size = 340, 712;
 		background_colour = argb( 232, 15, 13, 13 );
 		pixel_border_colour = rgb( 80, 64, 46 );
 		begin Label
 			id = source_title;
 			location = 12, 6;
-			size = 306, 26;
+			size = 316, 26;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.NormalSC;
@@ -177,7 +177,7 @@ begin Frame
 		begin TextBox
 			id = source_search_box;
 			location = 10, 36;
-			size = 236, 32;
+			size = 244, 32;
 			font = Fonts[ "TextBox" ].Normal;
 			caret_colour = Colours.White;
 			foreground_colour = rgb( 236, 230, 218 );
@@ -187,15 +187,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = source_clear_button;
-			location = 252, 36;
-			size = 68, 32;
+			location = 260, 36;
+			size = 70, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = source_clear_label;
 				location = 0, 0;
-				size = 68, 32;
+				size = 70, 32;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -207,31 +207,31 @@ begin Frame
 		begin Frame
 			id = source_class_host;
 			location = 10, 74;
-			size = 310, 32;
+			size = 320, 32;
 		end
 		begin BasicButton
 			id = source_toggle_button;
 			location = 10, 112;
-			size = 170, 28;
+			size = 210, 28;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = source_toggle_label;
 				location = 0, 0;
-				size = 170, 28;
+				size = 210, 28;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
 				foreground_colour = rgb( 206, 190, 160 );
 				mouse_enabled = false;
-				text = "Foulborn only";
+				text = "Foulborn: only";
 			end
 		end
 		begin Label
 			id = source_count_label;
-			location = 184, 112;
-			size = 136, 28;
+			location = 226, 112;
+			size = 104, 28;
 			auto_size = false;
 			text_align = MiddleRight;
 			font = Fonts.SmallNormal;
@@ -241,13 +241,13 @@ begin Frame
 		begin Frame
 			id = source_list_panel;
 			location = 6, 146;
-			size = 318, 424;
+			size = 328, 424;
 			background_colour = argb( 232, 7, 7, 9 );
 			pixel_border_colour = rgb( 62, 52, 40 );
 			begin Frame
 				id = source_list_host;
 				location = 0, 2;
-				size = 318, 420;
+				size = 328, 420;
 			end
 		end
 		begin BasicButton
@@ -272,7 +272,7 @@ begin Frame
 		begin Label
 			id = source_page_label;
 			location = 68, 576;
-			size = 194, 28;
+			size = 204, 28;
 			auto_size = false;
 			text_align = MiddleCentre;
 			font = Fonts.SmallNormal;
@@ -281,7 +281,7 @@ begin Frame
 		end
 		begin BasicButton
 			id = source_next_button;
-			location = 266, 576;
+			location = 276, 576;
 			size = 54, 28;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
@@ -301,13 +301,13 @@ begin Frame
 		begin Frame
 			id = source_divider;
 			location = 10, 610;
-			size = 310, 8;
+			size = 320, 8;
 			background = "Art/2DArt/UIImages/InGame/Divider", stretch;
 		end
 		begin Label
 			id = source_sel_name;
 			location = 10, 620;
-			size = 310, 26;
+			size = 320, 26;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.Normal;
@@ -317,7 +317,7 @@ begin Frame
 		begin Label
 			id = source_sel_base;
 			location = 10, 646;
-			size = 310, 22;
+			size = 320, 22;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormal;
@@ -327,7 +327,7 @@ begin Frame
 		begin Label
 			id = source_sel_line_0;
 			location = 10, 666;
-			size = 310, 20;
+			size = 320, 20;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormal;
@@ -337,7 +337,7 @@ begin Frame
 		begin Label
 			id = source_sel_line_1;
 			location = 10, 686;
-			size = 310, 20;
+			size = 320, 20;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormal;
@@ -347,14 +347,14 @@ begin Frame
 	end
 	begin Frame
 		id = browser_panel;
-		location = 338, 44;
-		size = 520, 382;
+		location = 348, 44;
+		size = 542, 382;
 		background_colour = argb( 232, 15, 13, 13 );
 		pixel_border_colour = rgb( 80, 64, 46 );
 		begin Label
 			id = browser_title;
 			location = 12, 6;
-			size = 300, 24;
+			size = 270, 24;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.NormalSC;
@@ -364,8 +364,8 @@ begin Frame
 		end
 		begin Label
 			id = browser_hint;
-			location = 316, 6;
-			size = 194, 24;
+			location = 282, 6;
+			size = 250, 24;
 			auto_size = false;
 			text_align = MiddleRight;
 			font = Fonts.SmallNormal;
@@ -375,22 +375,22 @@ begin Frame
 		begin Frame
 			id = pool_host;
 			location = 10, 34;
-			size = 248, 30;
+			size = 262, 30;
 		end
 		begin Frame
 			id = side_host;
-			location = 262, 34;
-			size = 248, 30;
+			location = 276, 34;
+			size = 256, 30;
 		end
 		begin Frame
 			id = tag_host;
 			location = 10, 68;
-			size = 248, 30;
+			size = 262, 30;
 		end
 		begin TextBox
 			id = browser_search_box;
-			location = 262, 68;
-			size = 248, 30;
+			location = 276, 68;
+			size = 256, 30;
 			font = Fonts[ "TextBox" ].Normal;
 			caret_colour = Colours.White;
 			foreground_colour = rgb( 236, 230, 218 );
@@ -401,13 +401,13 @@ begin Frame
 		begin Frame
 			id = browser_list_panel;
 			location = 6, 102;
-			size = 508, 242;
+			size = 530, 242;
 			background_colour = argb( 232, 7, 7, 9 );
 			pixel_border_colour = rgb( 62, 52, 40 );
 			begin Frame
 				id = browser_list_host;
 				location = 0, 1;
-				size = 508, 240;
+				size = 530, 240;
 			end
 		end
 		begin BasicButton
@@ -432,7 +432,7 @@ begin Frame
 		begin Label
 			id = browser_page_label;
 			location = 58, 348;
-			size = 170, 28;
+			size = 180, 28;
 			auto_size = false;
 			text_align = MiddleCentre;
 			font = Fonts.SmallNormal;
@@ -441,7 +441,7 @@ begin Frame
 		end
 		begin BasicButton
 			id = browser_next_button;
-			location = 232, 348;
+			location = 242, 348;
 			size = 44, 28;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
@@ -460,15 +460,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = browser_add_button;
-			location = 310, 348;
-			size = 200, 28;
+			location = 322, 348;
+			size = 210, 28;
 			mouse_enabled = true;
 			background_colour = argb( 240, 52, 30, 22 );
 			pixel_border_colour = rgb( 168, 122, 72 );
 			begin Label
 				id = browser_add_label;
 				location = 0, 0;
-				size = 200, 28;
+				size = 210, 28;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -480,14 +480,14 @@ begin Frame
 	end
 	begin Frame
 		id = editor_panel;
-		location = 338, 432;
-		size = 520, 324;
+		location = 348, 432;
+		size = 542, 324;
 		background_colour = argb( 232, 15, 13, 13 );
 		pixel_border_colour = rgb( 80, 64, 46 );
 		begin Label
 			id = editor_title;
 			location = 12, 6;
-			size = 190, 24;
+			size = 236, 24;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.NormalSC;
@@ -497,15 +497,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = editor_allmax_button;
-			location = 214, 4;
-			size = 96, 26;
+			location = 252, 4;
+			size = 92, 26;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = editor_allmax_label;
 				location = 0, 0;
-				size = 96, 26;
+				size = 92, 26;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -516,15 +516,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = editor_allrand_button;
-			location = 314, 4;
-			size = 96, 26;
+			location = 348, 4;
+			size = 92, 26;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = editor_allrand_label;
 				location = 0, 0;
-				size = 96, 26;
+				size = 92, 26;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -535,15 +535,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = editor_clear_button;
-			location = 414, 4;
-			size = 96, 26;
+			location = 444, 4;
+			size = 88, 26;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = editor_clear_label;
 				location = 0, 0;
-				size = 96, 26;
+				size = 88, 26;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -555,19 +555,19 @@ begin Frame
 		begin Frame
 			id = editor_list_panel;
 			location = 6, 34;
-			size = 508, 182;
+			size = 530, 182;
 			background_colour = argb( 232, 7, 7, 9 );
 			pixel_border_colour = rgb( 62, 52, 40 );
 			begin Frame
 				id = editor_list_host;
 				location = 0, 1;
-				size = 508, 180;
+				size = 530, 180;
 			end
 		end
 		begin Label
 			id = editor_range_label;
 			location = 10, 220;
-			size = 500, 22;
+			size = 522, 22;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormal;
@@ -626,14 +626,14 @@ begin Frame
 		begin BasicButton
 			id = editor_random_button;
 			location = 342, 246;
-			size = 76, 32;
+			size = 72, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = editor_random_label;
 				location = 0, 0;
-				size = 76, 32;
+				size = 72, 32;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -644,15 +644,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = editor_set_button;
-			location = 422, 246;
-			size = 88, 32;
+			location = 418, 246;
+			size = 114, 32;
 			mouse_enabled = true;
 			background_colour = argb( 240, 52, 30, 22 );
 			pixel_border_colour = rgb( 168, 122, 72 );
 			begin Label
 				id = editor_set_label;
 				location = 0, 0;
-				size = 88, 32;
+				size = 114, 32;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -664,14 +664,14 @@ begin Frame
 		begin BasicButton
 			id = editor_remove_button;
 			location = 10, 284;
-			size = 120, 30;
+			size = 127, 30;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = editor_remove_label;
 				location = 0, 0;
-				size = 120, 30;
+				size = 127, 30;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -682,15 +682,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = editor_fracture_button;
-			location = 136, 284;
-			size = 120, 30;
+			location = 141, 284;
+			size = 127, 30;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = editor_fracture_label;
 				location = 0, 0;
-				size = 120, 30;
+				size = 127, 30;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -701,15 +701,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = editor_empower_button;
-			location = 262, 284;
-			size = 120, 30;
+			location = 272, 284;
+			size = 127, 30;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = editor_empower_label;
 				location = 0, 0;
-				size = 120, 30;
+				size = 127, 30;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -720,15 +720,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = editor_info_button;
-			location = 388, 284;
-			size = 122, 30;
+			location = 403, 284;
+			size = 129, 30;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = editor_info_label;
 				location = 0, 0;
-				size = 122, 30;
+				size = 129, 30;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -740,14 +740,14 @@ begin Frame
 	end
 	begin Frame
 		id = preview_panel;
-		location = 866, 44;
-		size = 524, 712;
+		location = 898, 44;
+		size = 492, 712;
 		background_colour = argb( 236, 12, 9, 8 );
 		pixel_border_colour = rgb( 150, 112, 70 );
 		begin Label
 			id = preview_title;
 			location = 0, 6;
-			size = 524, 22;
+			size = 492, 22;
 			auto_size = false;
 			text_align = MiddleCentre;
 			font = Fonts.SmallNormalSC;
@@ -757,13 +757,13 @@ begin Frame
 		begin Frame
 			id = preview_header;
 			location = 12, 30;
-			size = 500, 64;
+			size = 468, 64;
 			background_colour = argb( 240, 26, 14, 8 );
 			pixel_border_colour = rgb( 132, 84, 44 );
 			begin Label
 				id = preview_name;
 				location = 0, 4;
-				size = 500, 30;
+				size = 468, 30;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.LargeSC;
@@ -774,7 +774,7 @@ begin Frame
 			begin Label
 				id = preview_base;
 				location = 0, 34;
-				size = 500, 26;
+				size = 468, 26;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.Normal;
@@ -785,7 +785,7 @@ begin Frame
 		begin Label
 			id = preview_props;
 			location = 12, 96;
-			size = 500, 22;
+			size = 468, 22;
 			auto_size = false;
 			text_align = MiddleCentre;
 			font = Fonts.SmallNormal;
@@ -795,7 +795,7 @@ begin Frame
 		begin Label
 			id = preview_flags;
 			location = 12, 118;
-			size = 500, 22;
+			size = 468, 22;
 			auto_size = false;
 			text_align = MiddleCentre;
 			font = Fonts.SmallNormalSC;
@@ -805,25 +805,25 @@ begin Frame
 		begin Frame
 			id = preview_divider;
 			location = 30, 142;
-			size = 464, 8;
+			size = 432, 8;
 			background = "Art/2DArt/UIImages/InGame/Divider", stretch;
 		end
 		begin Frame
 			id = preview_list_panel;
 			location = 6, 152;
-			size = 512, 424;
+			size = 480, 364;
 			background_colour = argb( 236, 5, 4, 4 );
 			pixel_border_colour = rgb( 62, 44, 30 );
 			begin Frame
 				id = preview_list_host;
 				location = 0, 2;
-				size = 512, 420;
+				size = 480, 360;
 			end
 		end
 		begin Label
 			id = preview_status;
-			location = 12, 580;
-			size = 500, 24;
+			location = 12, 520;
+			size = 468, 26;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormal;
@@ -832,8 +832,8 @@ begin Frame
 		end
 		begin Label
 			id = ilvl_caption;
-			location = 12, 608;
-			size = 84, 32;
+			location = 12, 552;
+			size = 124, 32;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormalSC;
@@ -842,7 +842,7 @@ begin Frame
 		end
 		begin TextBox
 			id = ilvl_box;
-			location = 98, 608;
+			location = 138, 552;
 			size = 56, 32;
 			font = Fonts[ "TextBox" ].Normal;
 			caret_colour = Colours.White;
@@ -853,8 +853,8 @@ begin Frame
 		end
 		begin Label
 			id = quality_caption;
-			location = 164, 608;
-			size = 66, 32;
+			location = 206, 552;
+			size = 96, 32;
 			auto_size = false;
 			text_align = MiddleLeft;
 			font = Fonts.SmallNormalSC;
@@ -863,8 +863,8 @@ begin Frame
 		end
 		begin TextBox
 			id = quality_box;
-			location = 232, 608;
-			size = 50, 32;
+			location = 304, 552;
+			size = 52, 32;
 			font = Fonts[ "TextBox" ].Normal;
 			caret_colour = Colours.White;
 			foreground_colour = rgb( 236, 230, 218 );
@@ -872,22 +872,17 @@ begin Frame
 			pixel_border_colour = rgb( 92, 76, 56 );
 			text = "";
 		end
-		begin Frame
-			id = rarity_host;
-			location = 290, 609;
-			size = 110, 30;
-		end
 		begin BasicButton
 			id = apply_props_button;
-			location = 406, 608;
-			size = 106, 32;
+			location = 364, 552;
+			size = 116, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = apply_props_label;
 				location = 0, 0;
-				size = 106, 32;
+				size = 116, 32;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -896,17 +891,41 @@ begin Frame
 				text = "Apply";
 			end
 		end
+		begin Frame
+			id = rarity_host;
+			location = 12, 591;
+			size = 230, 30;
+		end
+		begin BasicButton
+			id = volatile_button;
+			location = 12, 590;
+			size = 230, 32;
+			mouse_enabled = true;
+			background_colour = argb( 236, 30, 26, 24 );
+			pixel_border_colour = rgb( 104, 86, 62 );
+			begin Label
+				id = volatile_label;
+				location = 0, 0;
+				size = 230, 32;
+				auto_size = false;
+				text_align = MiddleCentre;
+				font = Fonts.SmallNormalSC;
+				foreground_colour = rgb( 206, 190, 160 );
+				mouse_enabled = false;
+				text = "Volatile: off";
+			end
+		end
 		begin BasicButton
 			id = corrupt_button;
-			location = 12, 646;
-			size = 160, 30;
+			location = 250, 590;
+			size = 230, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = corrupt_label;
 				location = 0, 0;
-				size = 160, 30;
+				size = 230, 32;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -917,15 +936,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = reset_button;
-			location = 178, 646;
-			size = 160, 30;
+			location = 12, 628;
+			size = 230, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = reset_label;
 				location = 0, 0;
-				size = 160, 30;
+				size = 230, 32;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -936,15 +955,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = preview_refresh_button;
-			location = 344, 646;
-			size = 168, 30;
+			location = 250, 628;
+			size = 230, 32;
 			mouse_enabled = true;
 			background_colour = argb( 236, 30, 26, 24 );
 			pixel_border_colour = rgb( 104, 86, 62 );
 			begin Label
 				id = preview_refresh_label;
 				location = 0, 0;
-				size = 168, 30;
+				size = 230, 32;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.SmallNormalSC;
@@ -955,15 +974,15 @@ begin Frame
 		end
 		begin BasicButton
 			id = generate_button;
-			location = 12, 682;
-			size = 500, 40;
+			location = 12, 666;
+			size = 468, 40;
 			mouse_enabled = true;
 			background_colour = argb( 240, 52, 30, 22 );
 			pixel_border_colour = rgb( 168, 122, 72 );
 			begin Label
 				id = generate_label;
 				location = 0, 0;
-				size = 500, 40;
+				size = 468, 40;
 				auto_size = false;
 				text_align = MiddleCentre;
 				font = Fonts.NormalSC;

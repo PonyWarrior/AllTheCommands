@@ -14,7 +14,7 @@ namespace DualMod.AllTheCommands.Client.Foulborn;
 public sealed class SourceSelector : IDisposable
 {
     private const int PageSize = 40;
-    private const float ListWidth = 318f;
+    private const float ListWidth = 328f;
     private const string AllClasses = "All item classes";
 
     private readonly IClientContext _context;
@@ -56,7 +56,7 @@ public sealed class SourceSelector : IDisposable
         if (layout.Find<IButton>("source_clear_button") is { } clear)
             clear.Clicked += () => { _search.Write(string.Empty); if (_classCombo is not null) _classCombo.SelectedIndex = 0; Reload(0); };
 
-        _classCombo = UiBits.Combo(ui, layout.Require<IUiControl>("source_class_host"), "atc_fb_class_combo", 310f, 32f, [AllClasses]);
+        _classCombo = UiBits.Combo(ui, layout.Require<IUiControl>("source_class_host"), "atc_fb_class_combo", 320f, 32f, [AllClasses]);
         _classCombo.SelectionChanged += _ => Reload(0);
 
         if (layout.Find<IButton>("source_toggle_button") is { } toggle)
@@ -66,7 +66,7 @@ public sealed class SourceSelector : IDisposable
         if (layout.Find<IButton>("source_next_button") is { } next)
             next.Clicked += () => { if (_offset + PageSize < _total) Reload(_offset + PageSize); };
 
-        _list = new ScrollingList(context, layout.Require<IUiControl>("source_list_host"), "atc_fb_src", ListWidth, 14 * Theme.RowHeight);
+        _list = new ScrollingList(context, layout.Require<IUiControl>("source_list_host"), "atc_fb_src", ListWidth, 14 * Theme.RowHeight, small: true);
         _list.RowSelected += OnRowSelected;
 
         _client.ClassesReceived += OnClasses;
@@ -80,7 +80,7 @@ public sealed class SourceSelector : IDisposable
     {
         _mode = mode;
         _selectedKey = null;
-        UiBits.Set(_title, mode == FoulbornMode.Unique ? "UNIQUE TEMPLATE" : "ITEM BASE", 306f, TextFit.SmallCaps, Theme.Gold);
+        UiBits.Set(_title, mode == FoulbornMode.Unique ? "UNIQUE TEMPLATE" : "ITEM BASE", 316f, TextFit.SmallCaps, Theme.Gold);
         ShowToggle();
         FillClasses();
         Reload(0);
@@ -91,26 +91,26 @@ public sealed class SourceSelector : IDisposable
     {
         if (!draft.HasItem)
         {
-            UiBits.Set(_selName, "Choose an item", 310f, TextFit.Normal, Theme.TextMuted);
-            UiBits.Set(_selBase, draft.Mode == FoulbornMode.Unique ? "Pick a unique from the list above." : "Pick a base from the list above.", 310f, TextFit.Small);
-            foreach (var line in _selLines) UiBits.Set(line, string.Empty, 310f, TextFit.Small);
+            UiBits.Set(_selName, "Choose an item", 320f, TextFit.Normal, Theme.TextMuted);
+            UiBits.Set(_selBase, draft.Mode == FoulbornMode.Unique ? "Pick one from the list." : "Pick one from the list.", 320f, TextFit.Small);
+            foreach (var line in _selLines) UiBits.Set(line, string.Empty, 320f, TextFit.Small);
             return;
         }
         if (draft.Mode == FoulbornMode.Unique && draft.Unique is { } unique)
         {
-            UiBits.Set(_selName, unique.Name, 310f, TextFit.Normal, FoulbornColours.UniqueName);
-            UiBits.Set(_selBase, $"{unique.BaseName} - {unique.ClassName}", 310f, TextFit.Small, Theme.TextMuted);
+            UiBits.Set(_selName, unique.Name, 320f, TextFit.Normal, FoulbornColours.UniqueName);
+            UiBits.Set(_selBase, $"{unique.BaseName} - {unique.ClassName}", 320f, TextFit.Small, Theme.TextMuted);
             UiBits.Set(_selLines[0], unique.Mutations > 0 ? $"{unique.Mutations} Foulborn modifier(s) available" : "No Foulborn version of this unique",
-                310f, TextFit.Small, unique.Mutations > 0 ? FoulbornColours.Mutated : Theme.TextFaint);
-            UiBits.Set(_selLines[1], draft.Base?.ImplicitLines.FirstOrDefault() ?? string.Empty, 310f, TextFit.Small, FoulbornColours.Modifier);
+                320f, TextFit.Small, unique.Mutations > 0 ? FoulbornColours.Mutated : Theme.TextFaint);
+            UiBits.Set(_selLines[1], draft.Base?.ImplicitLines.FirstOrDefault() ?? string.Empty, 320f, TextFit.Small, FoulbornColours.Modifier);
         }
         else if (draft.Base is { } baseInfo)
         {
-            UiBits.Set(_selName, baseInfo.Name, 310f, TextFit.Normal, FoulbornColours.NormalName);
-            UiBits.Set(_selBase, $"{baseInfo.ClassName} - drop level {baseInfo.DropLevel} - {baseInfo.Width}x{baseInfo.Height}", 310f, TextFit.Small, Theme.TextMuted);
+            UiBits.Set(_selName, baseInfo.Name, 320f, TextFit.Normal, FoulbornColours.NormalName);
+            UiBits.Set(_selBase, $"{baseInfo.ClassName} - drop level {baseInfo.DropLevel} - {baseInfo.Width}x{baseInfo.Height}", 320f, TextFit.Small, Theme.TextMuted);
             for (int i = 0; i < _selLines.Length; i++)
                 UiBits.Set(_selLines[i], baseInfo.ImplicitLines.ElementAtOrDefault(i) ?? (i == 0 ? "No implicit modifier" : string.Empty),
-                    310f, TextFit.Small, i < baseInfo.ImplicitLines.Count ? FoulbornColours.Modifier : Theme.TextFaint);
+                    320f, TextFit.Small, i < baseInfo.ImplicitLines.Count ? FoulbornColours.Modifier : Theme.TextFaint);
         }
     }
 
@@ -123,14 +123,14 @@ public sealed class SourceSelector : IDisposable
     private void ShowToggle()
     {
         if (_toggleCaption is null) return;
-        _toggleCaption.Text = _mode == FoulbornMode.Unique ? (_foulbornOnly ? "Foulborn only: on" : "Foulborn only: off") : "";
+        _toggleCaption.Text = _mode == FoulbornMode.Unique ? (_foulbornOnly ? "Foulborn: only" : "Foulborn: all") : "";
     }
 
     private void OnClasses(FbClassesResponse response)
     {
         if (!response.Available)
         {
-            ShowMessage(response.Error ?? "The Foulborn Creator is not available.");
+            ShowMessage(response.Error ?? "The Item Creator is not available.");
             return;
         }
         _classes = response.Classes;

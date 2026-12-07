@@ -28,6 +28,7 @@ public static class FoulbornColours
         "mutated" => Mutated,
         "fractured" => Fractured,
         "empowered" => Empowered,
+        "volatile" => Corrupted,
         "unique_implicit" => UniqueImplicit,
         "enchant" => Enchant,
         _ => Modifier,
