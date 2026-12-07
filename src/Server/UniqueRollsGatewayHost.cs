@@ -54,26 +54,24 @@ public sealed class UniqueRollsGatewayHost(Func<string, Player?> playerOf, Actio
         foreach (var group in definition.RollGroups ?? [])
             pools.Add([.. group.Options.Where((_, i) => group.Weights is not { } w || i >= w.Length || w[i] > 0)]);
 
-        var fixedValues = new Dictionary<string, int>(StringComparer.Ordinal);
+        IReadOnlyDictionary<string, int> fixedValues = new Dictionary<string, int>();
         if (RadiusJewelCatalogue.All.FirstOrDefault(e => e.Name.Equals(definition.Name, StringComparison.OrdinalIgnoreCase))
             is { Variants: { Length: > 0 } variants })
         {
             pools.Add([.. variants.Select(v => v.ModId).Distinct(StringComparer.Ordinal)]);
-            foreach (var variant in variants)
-                if (variant.Value is int value)
-                    fixedValues.TryAdd(variant.ModId, value);
+            fixedValues = RollChoices.FixedValues(variants.Select(v => (v.ModId, v.Value)));
         }
         return pools.Count > 0 ? new AffixChoices(pools, fixedValues) : null;
     }
 
-    sealed record AffixChoices(List<IReadOnlyList<string>> Pools, Dictionary<string, int> FixedValues);
+    sealed record AffixChoices(List<IReadOnlyList<string>> Pools, IReadOnlyDictionary<string, int> FixedValues);
 
     static IReadOnlyList<RollChoice>? Options(FoulbornGameCatalog catalog, ModCatalog mods, AffixChoices? choices, string modId)
     {
         if (choices is null || RollChoices.PoolOf(modId, choices.Pools) is not { } pool) return null;
         var options = new List<RollChoice>();
         foreach (string id in pool)
-            if (catalog.Word(id, "option") is { } info)
+            if (catalog.Word(id, "option") is { Lines.Count: > 0 } info)
                 options.Add(new RollChoice(id, info.Lines, Values(info, FixedRing(id, choices, mods))));
         return options.Count > 1 ? options : null;
     }

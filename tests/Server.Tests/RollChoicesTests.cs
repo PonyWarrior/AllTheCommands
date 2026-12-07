@@ -36,6 +36,19 @@ public sealed class RollChoicesTests
     public void No_choices_is_valid() => Assert.Null(RollChoices.Validate(["a"], null, [["a", "b"]]));
 
     [Fact]
+    public void A_mod_shared_by_variants_with_different_values_keeps_its_range()
+    {
+        // Thread of Hope: Small..Very Large share one mod with ring values 1-4; Massive has its own mod at 5.
+        var fixedValues = RollChoices.FixedValues([("ring1", 1), ("ring1", 2), ("ring1", 3), ("ring1", 4), ("ring2", 5)]);
+        Assert.False(fixedValues.ContainsKey("ring1"));
+        Assert.Equal(5, fixedValues["ring2"]);
+    }
+
+    [Fact]
+    public void A_variant_without_a_value_fixes_nothing() =>
+        Assert.Empty(RollChoices.FixedValues([("life", null), ("mana", null)]));
+
+    [Fact]
     public void Effective_mixes_chosen_and_rolled() =>
         Assert.Equal(["b", "x"], RollChoices.Effective(["a", "x"], ["b", null]));
 }

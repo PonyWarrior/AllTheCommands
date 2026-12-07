@@ -10,6 +10,15 @@ public static class RollChoices
     public static IReadOnlyList<string>? PoolOf(string modId, IEnumerable<IReadOnlyList<string>> pools) =>
         pools.FirstOrDefault(pool => pool.Contains(modId, StringComparer.Ordinal));
 
+    /// <summary>
+    /// The value a variant mod is pinned to: only when every variant using that mod gives the same value. A mod several
+    /// variants share with different values (Thread of Hope's ring sizes 1-4) keeps its range, so the value is chosen.
+    /// </summary>
+    public static IReadOnlyDictionary<string, int> FixedValues(IEnumerable<(string ModId, int? Value)> variants) =>
+        variants.GroupBy(v => v.ModId, StringComparer.Ordinal)
+            .Where(g => g.All(v => v.Value is not null) && g.Select(v => v.Value).Distinct().Count() == 1)
+            .ToDictionary(g => g.Key, g => g.First().Value!.Value, StringComparer.Ordinal);
+
     /// <summary>The affix of each row: the chosen one where there is one, else the rolled one.</summary>
     public static IReadOnlyList<string> Effective(IReadOnlyList<string> rolled, IReadOnlyList<string?>? chosen) =>
         [.. rolled.Select((id, i) => chosen is not null && i < chosen.Count && chosen[i] is { } pick ? pick : id)];
