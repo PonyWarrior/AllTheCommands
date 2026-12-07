@@ -29,9 +29,11 @@ jobs:
           ref: ${{ env.LECE_VERSION }}
           path: lece
 
+      # The SDK the mod is built with locally. LECE treats warnings as errors, so a newer SDK's new analyzer rules
+      # (CA1877 in later 10.0 SDKs) fail its build.
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 10.0.404
 
       - name: Build
         run: dotnet build AllTheCommands.slnx -c Release -p:LeceRoot="${{ github.workspace }}\lece"
