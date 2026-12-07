@@ -3,10 +3,9 @@
   "name": "All The Commands",
   "description": "An in-game window that runs the GM Commands mod's chat commands from organised, searchable panels, and a Foulborn Creator for unique and base items.",
   "author": "epitqvistor",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "compatibleClientVersions": [
-    "0.6.1-beta",
-    "0.6.2-dev"
+    "0.7.3-beta"
   ],
   "kind": "feature",
   "depends": [
@@ -31,14 +30,15 @@
       "Metadata/UI/Mods/all-the-commands/ListRowSmall.ui"
     ],
     "replaces": [],
-    "rawAccess": false,
+    "rawAccess": true,
+    "rawAccessJustification": "Reads and sets the text of .ui TextBoxes on 3.29.3d, where LECE's ui_textbox_get_text/set_text reject them (their vtable is the derived TextBox at image_base+0x30321C0, not +0x30321A0): reads the content wstring at +0x338 after VirtualQuery checks, and writes through the game's own set-text (interface +0x298, slot 2) only when the vtable slots match. No hooks or patches; remove once LECE accepts these text boxes.",
     "customOpcodes": [],
     "gealBuiltins": [],
     "customControls": [],
     "contentRegistries": [],
     "serverHalf": {
       "id": "all-the-commands",
-      "minVersion": "1.1.0",
+      "minVersion": "1.2.0",
       "supportsGracefulFallback": true,
       "channelName": "all-the-commands"
     }
