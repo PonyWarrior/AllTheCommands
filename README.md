@@ -1,59 +1,67 @@
 # AllTheCommands
 
-Mod do **LocalExile** (Path of Exile 3.29) zrobiony na **LECE** (LocalExile Client Extender) jako mod dwustronny (Tier 2: serwer + klient). Dodaje w grze okno z komendami LocalExile, które odpala się jednym kliknięciem.
+A mod for **LocalExile** (Path of Exile 3.29), built on **LECE** (LocalExile Client Extender) as a dual-side mod (Tier 2: server + client). It adds an in-game window that runs LocalExile commands with one click, and an Item Creator for Foulborn uniques and base items.
 
-## Wymagania
+## Requirements
 
 - .NET 10 SDK
-- Klon [LECE](https://github.com/LocalExile/LocalExile-ClientExtender) obok tego repo: `..\LocalExile-ClientExtender`. Inną ścieżkę podajesz przez `-p:LeceRoot=...`.
-- LocalExile z klientem 3.29.3c lub 3.29.3d i włączonym LECE w Waypoint, bo bez tego klient nie załaduje części klienckiej moda.
+- A clone of [LECE](https://github.com/LocalExile/LocalExile-ClientExtender) next to this repository: `..\LocalExile-ClientExtender`. Pass a different path with `-p:LeceRoot=...`.
+- LocalExile with client 3.29.3c or 3.29.3d and LECE enabled in Waypoint; without it the client does not load the mod's client half.
 
-## Struktura
+## Layout
 
 ```text
-mod.json, settings.json   manifest Waypoint + ustawienia
-src/Shared/               protokół (rekordy wiadomości, stałe)
-src/Server/               połowa serwerowa -> all-the-commands.dll (ServerBridge)
-src/Client/               połowa kliencka -> all-the-commands.Client.dll (Client.Sdk)
-client/                   pliki .ui wgrywane do klienta
-tools/Installer/          instalator (WaypointModInstaller z LECE)
-scripts/deploy.ps1        build + walidacja + instalacja
+mod.json, settings.json   Waypoint manifest + settings
+src/Shared/               protocol (message records, constants)
+src/Server/               server half -> all-the-commands.dll (ServerBridge)
+src/Client/               client half -> all-the-commands.Client.dll (Client.Sdk)
+client/                   .ui files loaded into the client
+tools/Installer/          installer (WaypointModInstaller from LECE)
+scripts/deploy.ps1        build + validation + install
 ```
 
-## Budowanie i instalacja
+## Building and installing
 
 ```powershell
-./scripts/deploy.ps1 -AuditOnly   # sam build i walidacja, bez zmian w grze
-./scripts/deploy.ps1              # instalacja do D:\LocalExile-src (instalacja z włączonym LECE) + restart gry
-./scripts/deploy.ps1 -NoRestart   # instalacja bez zamykania gry
+./scripts/deploy.ps1 -AuditOnly   # build and validate only, no changes to the game
+./scripts/deploy.ps1              # install into D:\LocalExile-src (the LECE-enabled install) + restart the game
+./scripts/deploy.ps1 -NoRestart   # install without closing the game
 ```
 
-Serwer przeładowuje moda sam (hot reload), więc skrypt restartuje tylko klienta (`Game.patched.exe`) z tym samym `--patching-server`, co działająca gra.
+The server reloads the mod by itself (hot reload), so the script only restarts the client (`Game.patched.exe`) with the same `--patching-server` as the running game.
 
-W grze okno otwiera się przyciskiem **Commands** (HUD, prawy górny róg) albo klawiszem **Insert**.
+In game, open the window with the **Commands** button (HUD, top-right corner) or the **Insert** key.
 
-## Zakładka GM Commands
+## GM Commands tab
 
-- Lista komend przychodzi z serwera: to dokładnie te komendy, które rejestruje mod `gm-commands`. Kliknięcie uruchamia komendę tą samą drogą co wpisanie jej na czacie, a odpowiedź pojawia się w oknie, na czacie i w powiadomieniu.
-- Komendy są pogrupowane w kategorie i mają wyszukiwarkę, filtr kategorii oraz podpowiedzi po najechaniu.
-- Parametry ustawiasz w polach tekstowych i listach wyboru. Pola typu przedmiot, potwór, obszar, gem, statystyka, NPC i flaga questu podpowiadają wartości z katalogów serwera.
-- Komendy destrukcyjne (reset pasywek, kill, despawn itd.) wymagają drugiego kliknięcia.
-- Wygląd i parametry komend opisuje [CommandCatalog.cs](src/Client/GmCommands/CommandCatalog.cs). Komenda, której tam nie ma, i tak się pokaże, w kategorii „Other”.
+- The command list comes from the server: exactly the commands the `gm-commands` mod registers. Clicking runs a command the same way as typing it in chat, and the reply shows in the window, in chat and as a notification.
+- Commands are grouped into categories, with search, a category filter and hover tooltips.
+- Parameters are set in text boxes and dropdowns. Item, monster, area, gem, stat, NPC and quest flag fields suggest values from the server's catalogues.
+- Unique and radius jewels have a roll editor for choosing each modifier's value.
+- Destructive commands (passive reset, kill, despawn, etc.) need a second click.
+- How commands look and what parameters they take is described in [CommandCatalog.cs](src/Client/GmCommands/CommandCatalog.cs). A command missing from it still shows up, under "Other".
 
-## Nowa zakładka
+## Item Creator tab
 
-Zaimplementuj `ITabPage` ([src/Client/Ui/ITabPage.cs](src/Client/Ui/ITabPage.cs)) i dopisz jej fabrykę w `TabFactories` w [AllTheCommandsClientMod.cs](src/Client/AllTheCommandsClientMod.cs).
+- **Unique** mode starts from a unique (optionally only those with a Foulborn version); **Base** mode starts from an item base.
+- Offers only the modifiers the item can really have: Foulborn mutations, up to 3 unique implicits and affixes. Each value can be set by hand, at its minimum, maximum or at random, and one modifier can be empowered past its range.
+- Item level, quality, rarity, corruption and a Volatile Vaal toggle; presets can be saved and loaded.
+- The server checks every item against LocalExile's data and rules and builds it with the game's own code, so the preview and the generated item are the same.
 
-## Diagnostyka plików .ui
+## Adding a tab
 
-Gdy gra nie wczyta layoutu, w `logs\nativemods-shim.log` jest tylko `0xE06D7363`, bez numeru linii. Wtedy:
+Implement `ITabPage` ([src/Client/Ui/ITabPage.cs](src/Client/Ui/ITabPage.cs)) and add its factory to `TabFactories` in [AllTheCommandsClientMod.cs](src/Client/AllTheCommandsClientMod.cs).
 
-1. Podziel plik na kawałki w `client/Metadata/UI/Mods/all-the-commands/probe/<nazwa>.ui`. Każdy kawałek ma mieć własne id roota.
-2. Zainstaluj: `./scripts/deploy.ps1 -NoRestart`.
-3. Uruchom grę ze zmienną `ATC_UI_PROBE=<nazwa1>,<nazwa2>`. Na ekranie logowania mod wczyta każdy kawałek i zapisze w logu `[probe] OK/FAIL`.
+## Debugging .ui files
 
-Znane pułapki 3.29: `max_length` na `TextBox` wywala parser, więc limit ustawia się w kodzie przez `ITextBox.MaxLength`. Pola tekstowe deklaruj jak w przykładach LECE: `font = Fonts[ "TextBox" ].Normal;` i `caret_colour = Colours.White;`.
+When the game fails to load a layout, `logs\nativemods-shim.log` only shows `0xE06D7363`, with no line number. Then:
 
-## Współtworzenie i licencja
+1. Split the file into pieces in `client/Metadata/UI/Mods/all-the-commands/probe/<name>.ui`. Each piece needs its own root id.
+2. Install: `./scripts/deploy.ps1 -NoRestart`.
+3. Start the game with the environment variable `ATC_UI_PROBE=<name1>,<name2>`. On the login screen the mod loads each piece and logs `[probe] OK/FAIL`.
 
-Pull requesty są mile widziane. Jak je przygotować, opisuje [CONTRIBUTING.md](CONTRIBUTING.md). Projekt jest na licencji [MIT](LICENSE).
+Known 3.29 pitfalls: `max_length` on a `TextBox` breaks the parser, so set the limit in code with `ITextBox.MaxLength`. Declare text boxes as in the LECE examples: `font = Fonts[ "TextBox" ].Normal;` and `caret_colour = Colours.White;`.
+
+## Contributing and license
+
+Pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to prepare one. The project is licensed under [MIT](LICENSE).
