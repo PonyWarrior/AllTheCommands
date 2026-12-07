@@ -232,7 +232,21 @@ public static class CommandCatalog
             Description = "An Impossible Escape for the chosen keystone, into the inventory.",
             Params = [ParamSpec.Lookup("Keystone", AllTheCommandsProtocol.KeystoneKind)],
         },
-        ["timeless"] = new(Jewels, "Timeless Jewel") { Params = [ParamSpec.Text("Jewel", hint: "<name> [seed] [conqueror] | list")] },
+        ["timeless"] = new(Jewels, "Timeless Jewel")
+        {
+            Description = "A Legion timeless jewel into the inventory. Each jewel's seed range is shown in its list.",
+            Params =
+            [
+                ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.TimelessKind, hint: "pick from the list"),
+                ParamSpec.Number("Seed", optional: true, min: 1, hint: "empty: random"),
+                // The conqueror list is narrowed to the chosen jewel's three (its query is the jewel when empty).
+                ParamSpec.Lookup("Conqueror", AllTheCommandsProtocol.TimelessConquerorKind, optional: true, hint: "needs a seed") with { ScopeFrom = 0 },
+            ],
+            // /timeless <name> [seed] [conqueror]: a conqueror only counts after a seed.
+            Validate = values => values.Count == 3 && values[2].Length > 0 && values[1].Length == 0
+                ? "Pick a seed to choose a conqueror (the jewel's range is in its list)."
+                : null,
+        },
         ["voices"] = new(Jewels, "Voices")
         {
             Params = [ParamSpec.OptionalChoice("Passives", "Default", "1", "3", "5", "7")],

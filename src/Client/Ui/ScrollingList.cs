@@ -22,7 +22,7 @@ public sealed class ScrollingList : IDisposable
 {
     /// <summary>Room kept free on the right for the native vertical scrollbar, so rows never run under it (a row that
     /// did made the frame add a horizontal scrollbar).</summary>
-    private const float ScrollbarRoom = 44f;
+    private const float ScrollbarRoom = 56f;
 
     private sealed record Row(IUiControl Frame, string WindowId, IUiControl? Highlight, IButton? Button);
 

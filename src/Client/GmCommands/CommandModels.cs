@@ -47,6 +47,10 @@ public sealed record ParamSpec(string Label, ParamKind Kind)
     /// the last word is what is searched for.</summary>
     public bool Multiple { get; init; }
 
+    /// <summary>For a lookup: the parameter whose text is the query while this one and the search box are empty, so
+    /// the list shows only what goes with it (a timeless jewel's conquerors).</summary>
+    public int? ScopeFrom { get; init; }
+
     /// <summary>Text put into the editor when the command is selected.</summary>
     public string? Default { get; init; }
 

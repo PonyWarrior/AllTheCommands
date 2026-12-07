@@ -243,7 +243,11 @@ public sealed class CommandDetailView : IDisposable
             {
                 // The search box above the list wins; empty, the parameter's own text is the query.
                 string search = _searchSeen.Trim();
-                _client.RequestValues(kind, search.Length > 0 ? search : LookupQuery(entry.Params[_lookupSlot], _slots[_lookupSlot].CurrentText()));
+                ParamSpec spec = entry.Params[_lookupSlot];
+                string query = search.Length > 0 ? search : LookupQuery(spec, _slots[_lookupSlot].CurrentText()).Trim();
+                if (query.Length == 0 && spec.ScopeFrom is int scope && scope >= 0 && scope < SlotCount)
+                    query = _slots[scope].CurrentText().Trim();
+                _client.RequestValues(kind, query);
             }
         }
     }
@@ -439,8 +443,9 @@ public sealed class CommandDetailView : IDisposable
     private static string SuggestionText(ValueOption option, string kind)
     {
         // Cluster themes and notables are sent as tokens (fire_damage, AfflictionNotable...): the row shows the name.
-        // A theme's detail is "Fire Damage (large, medium)": the row shows the name, the tooltip the sizes too.
-        if (option.Detail.Length > 0 && kind == AllTheCommandsProtocol.ClusterThemeKind)
+        // A theme's detail is "Fire Damage (large, medium)", a timeless jewel's "Lethal Pride (Karui, seed ...)": the row
+        // shows the name, the tooltip the rest too.
+        if (option.Detail.Length > 0 && (kind == AllTheCommandsProtocol.ClusterThemeKind || kind == AllTheCommandsProtocol.TimelessKind))
             return option.Detail.IndexOf(" (", StringComparison.Ordinal) is int paren and > 0 ? option.Detail[..paren] : option.Detail;
         if (option.Detail.Length > 0 && kind == AllTheCommandsProtocol.ClusterNotableKind)
             return option.Detail;
