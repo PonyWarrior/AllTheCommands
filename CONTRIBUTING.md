@@ -1,27 +1,27 @@
-# Jak pomóc w projekcie
+# Contributing
 
-Każdy może zgłaszać zmiany. Nie potrzebujesz żadnych uprawnień do repo.
+Anyone can propose changes. You don't need any permissions on this repository.
 
-## Pull request krok po kroku
+## Pull request step by step
 
-1. Zrób **fork** repo (przycisk *Fork* na GitHubie).
-2. Sklonuj swój fork i utwórz gałąź na zmianę, np. `git switch -c moja-zmiana`.
-3. Sklonuj [LECE](https://github.com/LocalExile/LocalExile-ClientExtender) obok tego repo (`..\LocalExile-ClientExtender`). Szczegóły są w [README](README.md#wymagania).
-4. Zbuduj i uruchom testy:
+1. **Fork** the repository (the *Fork* button on GitHub).
+2. Clone your fork and create a branch for your change, e.g. `git switch -c my-change`.
+3. Clone [LECE](https://github.com/LocalExile/LocalExile-ClientExtender) next to this repository (`..\LocalExile-ClientExtender`). See the [README](README.md#requirements) for details.
+4. Build and run the tests:
 
    ```powershell
    dotnet build AllTheCommands.slnx -c Release
    dotnet test AllTheCommands.slnx -c Release --no-build
    ```
 
-5. Wypchnij gałąź do swojego forka i otwórz **pull request do `main`**.
+5. Push the branch to your fork and open a **pull request to `main`**.
 
-## Co dzieje się z PR
+## What happens to your PR
 
-- CI (workflow `build`) automatycznie buduje projekt i uruchamia testy. PR da się scalić dopiero, gdy ten check przejdzie.
-- Właściciel repo przegląda zmiany i decyduje o scaleniu.
-- Jedna zmiana na PR i krótki opis „co i dlaczego” bardzo ułatwiają przegląd.
+- CI (the `build` workflow) builds the project and runs the tests automatically. A PR can only be merged once this check passes.
+- The repository owner reviews the changes and decides whether to merge.
+- One change per PR and a short "what and why" description make reviewing much easier.
 
-## Licencja
+## License
 
-Wysyłając PR, zgadzasz się, że Twój wkład jest udostępniany na licencji [MIT](LICENSE), tak jak reszta projektu.
+By submitting a PR, you agree that your contribution is licensed under [MIT](LICENSE), like the rest of the project.
