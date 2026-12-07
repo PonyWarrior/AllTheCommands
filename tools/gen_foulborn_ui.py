@@ -82,7 +82,12 @@ def source():
     label('source_title',12,6,316,26,'UNIQUE TEMPLATE',font='Fonts.NormalSC',colour=GOLD,outline=True)
     textbox('source_search_box',10,36,244,32)
     button('source_clear_button',260,36,70,32,'Clear')
-    frame('source_class_host',10,74,320,32)
+    # The class filter: a native ComboBox drops down only a few rows, so this button opens class_popup instead.
+    begin('BasicButton','source_class_button',10,74,320,32,['mouse_enabled = true;','background_colour = argb( 236, 6, 6, 8 );',
+        'pixel_border_colour = rgb( 92, 76, 56 );'])
+    label('source_class_value',10,0,276,32,'All item classes',font='Fonts.Normal',colour='rgb( 236, 230, 218 )',mouse='false')
+    label('source_class_arrow',290,0,26,32,'v',colour=GOLD,align='MiddleCentre',mouse='false')
+    end()
     button('source_toggle_button',10,112,210,28,'Foulborn: only')
     label('source_count_label',226,112,104,28,'',font='Fonts.SmallNormal',colour=MUTED,align='MiddleRight')
     frame('source_list_panel',6,146,328,424,bg='argb( 232, 7, 7, 9 )',border='rgb( 62, 52, 40 )',
@@ -160,6 +165,17 @@ def preview():
     button('preview_refresh_button',250,628,230,32,'Refresh preview')
     button('generate_button',12,666,468,40,'GENERATE ITEM',primary=True,font='Fonts.NormalSC')
 frame('preview_panel',898,44,492,712,bg='argb( 236, 12, 9, 8 )',border='rgb( 150, 112, 70 )',children=preview)
+
+# ---- class picker: every item class at once, in four columns of 16 rows; the root's last child, so it draws over the
+# panels. The code sizes it to the rows it shows. ----
+CLASS_COLUMN = 240
+def class_popup():
+    for i in range(4):
+        frame(f'class_popup_host_{i}',5+i*CLASS_COLUMN,5,CLASS_COLUMN,480)
+begin('Frame','class_popup',10,152,4*CLASS_COLUMN+10,490,['visible = false;','mouse_enabled = true;',
+    'background_colour = argb( 250, 8, 8, 10 );','pixel_border_colour = rgb( 104, 86, 62 );'])
+class_popup()
+end()
 
 end()
 sys.stdout.reconfigure(encoding='utf-8')

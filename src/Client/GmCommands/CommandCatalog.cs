@@ -13,6 +13,9 @@ public static class CommandCatalog
 {
     public const string Character = "Character";
     public const string Items = "Items";
+
+    /// <summary>Longest item JSON the Give Crafted Item box takes; the server's argument limit leaves room for it.</summary>
+    public const int ItemJsonMaxLength = 1000;
     public const string Jewels = "Jewels";
     public const string Monsters = "Monsters & NPCs";
     public const string Travel = "Travel & World";
@@ -155,7 +158,8 @@ public static class CommandCatalog
         },
         ["item_give"] = new(Items, "Give Crafted Item (JSON)")
         {
-            Params = [ParamSpec.Text("Item JSON")],
+            Description = "Gives an item described as one line of JSON. Paste it into the box; the whole text shows below it.",
+            Params = [ParamSpec.Text("Item JSON", hint: $"up to {ItemJsonMaxLength} characters") with { MaxLength = ItemJsonMaxLength, Preview = true }],
         },
         ["stash_add"] = new(Items, "Add Stash Tabs")
         {
@@ -227,7 +231,7 @@ public static class CommandCatalog
         },
         ["unique_jewel"] = new(Jewels, "Unique Jewel")
         {
-            Description = "A global unique jewel into the inventory. Pick one to choose each roll below (empty = max).",
+            Description = "A unique jewel into the inventory. Pick one to choose each roll below (empty = max).",
             Params = [ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.UniqueJewelKind)],
         },
         ["radius_jewel"] = new(Jewels, "Radius Jewel")

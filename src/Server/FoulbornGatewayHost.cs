@@ -7,7 +7,9 @@
 //   name word, art and sockets;
 // - MutatedUniqueCatalog.MutatedModsFor: each unique's MutatedUnique* (Foulborn) modifiers; an item with one gets
 //   Item.Foulborn, as MutatedUniqueCatalog.Mutate and the Breach module mark it;
-// - ItemRolls (Game.RollsFor): a base's affix pool at an item level, its rare limits, rare names;
+// - ItemRolls (Game.RollsFor): a base's affix pool at an item level, its rare limits, rare names, its corruption
+//   implicits; Mods.dat's Searing Exarch and Eater of Worlds implicits (the ones Eldritch Embers and Ichors add);
+// - EssenceCrafting (Game.EssencesFor): the modifier each essence forces on each item class;
 // - StatDescriptions: the client's wording of modifiers (the server words nothing itself);
 // - Game.ItemsOf + PlayerInventories + InstanceItems.InventoryChange + Program.Send: the delivery /item uses.
 // Unique implicits follow the Exciting Items mod's Wild mode and default blacklist (that mod's code is private to it).
@@ -39,8 +41,12 @@ public sealed class FoulbornGatewayHost(Func<string, Player?> playerOf, Action<s
             return null;
         }
         error = null;
-        var catalog = FoulbornGameCatalog.For(items, Game.UniquesFor(player), Game.RollsFor(player));
-        if (!ReferenceEquals(Interlocked.Exchange(ref _reported, catalog), catalog)) log(catalog.WikiReport);
+        var catalog = FoulbornGameCatalog.For(items, Game.UniquesFor(player), Game.RollsFor(player), Game.EssencesFor(player));
+        if (!ReferenceEquals(Interlocked.Exchange(ref _reported, catalog), catalog))
+        {
+            log(catalog.WikiReport);
+            log(catalog.LegacyReport);
+        }
         return catalog;
     }
 
@@ -50,7 +56,7 @@ public sealed class FoulbornGatewayHost(Func<string, Player?> playerOf, Action<s
     {
         if (playerOf(connectionId) is not { } player)
             return new FbBuildOutcome(false, false, "The character is not in game.", null);
-        var catalog = FoulbornGameCatalog.For(Game.ItemsFor(player), Game.UniquesFor(player), Game.RollsFor(player));
+        var catalog = FoulbornGameCatalog.For(Game.ItemsFor(player), Game.UniquesFor(player), Game.RollsFor(player), Game.EssencesFor(player));
         if (catalog.Build(plan, out string? error) is not { } built)
             return new FbBuildOutcome(false, false, error ?? "The item could not be made.", null);
 
@@ -108,12 +114,15 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         public bool Gear => Classes.Any(c => !NotGear.Contains(c));
     }
 
-    /// <summary>One entry of the unique list: a definition, one of its variants picked by name.</summary>
-    sealed record UniqueEntry(FbUniqueInfo Info, string DefinitionName, UniqueCatalog.Definition Definition);
+    /// <summary>One entry of the unique list: a definition, one of its variants picked by name, or one of its legacy
+    /// versions (<see cref="Legacy"/>: the modifiers and ranges it had then).</summary>
+    sealed record UniqueEntry(FbUniqueInfo Info, string DefinitionName, UniqueCatalog.Definition Definition,
+        LegacyUnique? Legacy = null);
 
     readonly ItemCatalog _items;
     readonly UniqueCatalog _uniques;
     readonly ItemRolls _rolls;
+    readonly EssenceCrafting _essences;
     readonly long _revision;
     readonly Dictionary<string, string> _classNames;
     readonly Dictionary<string, ItemCatalog.BaseType> _bases;
@@ -127,13 +136,17 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     /// <summary>How well the wiki's Foulborn table matched this game's data (logged once per catalog).</summary>
     public string WikiReport { get; }
 
-    public static FoulbornGameCatalog For(ItemCatalog items, UniqueCatalog uniques, ItemRolls rolls)
+    /// <summary>How many legacy versions of uniques this game's data can make (logged once per catalog).</summary>
+    public string LegacyReport { get; }
+
+    public static FoulbornGameCatalog For(ItemCatalog items, UniqueCatalog uniques, ItemRolls rolls, EssenceCrafting essences)
     {
         lock (CacheLock)
         {
-            if (Cache.TryGetValue(uniques, out var cached) && cached._revision == uniques.Revision && ReferenceEquals(cached._items, items))
+            if (Cache.TryGetValue(uniques, out var cached) && cached._revision == uniques.Revision && ReferenceEquals(cached._items, items)
+                && ReferenceEquals(cached._rolls, rolls) && ReferenceEquals(cached._essences, essences))
                 return cached;
-            var built = new FoulbornGameCatalog(items, uniques, rolls);
+            var built = new FoulbornGameCatalog(items, uniques, rolls, essences);
             Cache.AddOrUpdate(uniques, built);
             return built;
         }
@@ -141,11 +154,12 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
 
     static StatDescriptions Descriptions => _descriptions ??= StatDescriptions.Load();
 
-    FoulbornGameCatalog(ItemCatalog items, UniqueCatalog uniques, ItemRolls rolls)
+    FoulbornGameCatalog(ItemCatalog items, UniqueCatalog uniques, ItemRolls rolls, EssenceCrafting essences)
     {
         _items = items;
         _uniques = uniques;
         _rolls = rolls;
+        _essences = essences;
         _revision = uniques.Revision;
         _classNames = ClassNames();
 
@@ -163,6 +177,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         var reported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var lost = new List<string>();
         int wikiUniques = 0, lostRows = 0;
+        var mutationCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var definition in uniques.All)
         {
             // Only the Foulborn modifiers the wiki's table gives this unique (uniques sharing art share MutatedUnique*
@@ -170,6 +185,7 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             var wikiRows = FoulbornWiki.RowsFor(definition.Name, FoulbornWiki.Rows);
             var raw = wikiRows.Count == 0 ? [] : Candidates(definition.Name, items);
             int mutations = raw.Count == 0 ? 0 : FoulbornWiki.Count(wikiRows, raw);
+            mutationCounts.TryAdd(definition.Name, mutations);
             if (wikiRows.Count > 0 && reported.Add(definition.Name))
             {
                 wikiUniques++;
@@ -189,18 +205,75 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                 list.Add(info);
             }
         }
+        LegacyReport = AddLegacyVersions(items, uniques, list, mutationCounts);
         Uniques = list;
-        WikiReport = $"Item Creator: the wiki's Foulborn table names {FoulbornWiki.Rows.Count} modifiers on " +
+        WikiReport =$"Item Creator: the wiki's Foulborn table names {FoulbornWiki.Rows.Count} modifiers on " +
             $"{FoulbornWiki.Rows.Select(r => r.Unique).Distinct(StringComparer.OrdinalIgnoreCase).Count()} uniques; " +
             $"{wikiUniques} of them are in this game's unique data, {list.Count(u => u.Mutations > 0)} entries have Foulborn " +
             $"modifiers; {lostRows} table row(s) match no game modifier" +
             (lost.Count > 0 ? ": " + string.Join("; ", lost.Take(40)) : ".");
 
         Classes = [.. bases.Select(b => b.ClassId).Concat(list.Select(u => u.ClassId)).Distinct(StringComparer.Ordinal)
-            .Select(c => new FbClassInfo(c, ClassName(c), bases.Count(b => b.ClassId == c), list.Count(u => u.ClassId == c)))
+            .Select(c => new FbClassInfo(c, ClassName(c), bases.Count(b => b.ClassId == c), list.Count(u => u.ClassId == c && !u.Legacy),
+                list.Count(u => u.ClassId == c && u.Legacy)))
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)];
 
         _implicitSources = new(BuildImplicitSources);
+    }
+
+    /// <summary>Adds an entry per legacy version (LegacyUniques) the game data can make: its unique is in the data, its
+    /// base is a supported item, every modifier is a game mod, and it is not simply the unique as it is now.</summary>
+    string AddLegacyVersions(ItemCatalog items, UniqueCatalog uniques, List<FbUniqueInfo> list, Dictionary<string, int> mutationCounts)
+    {
+        var definitions = new Dictionary<string, UniqueCatalog.Definition>(StringComparer.OrdinalIgnoreCase);
+        foreach (var definition in uniques.All) definitions.TryAdd(definition.Name, definition);
+        int added = 0, current = 0;
+        var lost = new List<string>();
+        foreach (var legacy in LegacyUniques.Rows)
+        {
+            if (!definitions.TryGetValue(legacy.Unique, out var definition)) { lost.Add($"{legacy.EntryName}: no such unique"); continue; }
+            if (LegacyBase(items, definition, legacy.Base) is not { } type) { lost.Add($"{legacy.EntryName}: no base {legacy.Base}"); continue; }
+            if (legacy.Implicits.Concat(legacy.Explicits).FirstOrDefault(m => items.Mods.ById(m.Id) is null) is { } missing)
+            {
+                lost.Add($"{legacy.EntryName}: no mod {missing.Id}");
+                continue;
+            }
+            if (IsCurrent(items, definition, type, legacy)) { current++; continue; }
+            if (_uniqueEntries.ContainsKey(legacy.EntryName)) continue;
+            var info = new FbUniqueInfo(legacy.EntryName, type.Id, type.Name, type.Class, ClassName(type.Class),
+                mutationCounts.GetValueOrDefault(definition.Name), Legacy: true);
+            _uniqueEntries[legacy.EntryName] = new UniqueEntry(info, definition.Name, definition, legacy);
+            list.Add(info);
+            added++;
+        }
+        return $"Item Creator: {added} of {LegacyUniques.Rows.Count} legacy unique versions can be made; {current} are the " +
+            $"uniques as they are now; {lost.Count} cannot" + (lost.Count > 0 ? ": " + string.Join("; ", lost.Take(40)) : ".");
+    }
+
+    /// <summary>The base named <paramref name="name"/>: the unique's own or a variant's when it has that name (several
+    /// bases share a name, as the Two-Stone Rings do), else the first supported base of that name.</summary>
+    static ItemCatalog.BaseType? LegacyBase(ItemCatalog items, UniqueCatalog.Definition definition, string name)
+    {
+        bool Named(ItemCatalog.BaseType? t) => t is { Supported: true } && string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase);
+        if (items.Find(definition.BaseTypeId) is var own && Named(own)) return own;
+        foreach (var variant in definition.Variants ?? [])
+            if (variant.BaseTypeId is { } id && items.Find(id) is var t && Named(t)) return t;
+        return items.All.FirstOrDefault(Named);
+    }
+
+    /// <summary>The legacy version is the unique as it is now (or one of its variants): same base, modifiers and ranges.</summary>
+    static bool IsCurrent(ItemCatalog items, UniqueCatalog.Definition definition, ItemCatalog.BaseType type, LegacyUnique legacy)
+    {
+        var baseIds = (definition.Variants ?? []).Select(v => v.BaseTypeId ?? definition.BaseTypeId).Append(definition.BaseTypeId);
+        if (!baseIds.Contains(type.Id, StringComparer.Ordinal)) return false;
+        string[] implicitIds = definition.Implicits is { Length: > 0 } own ? own : [.. (type.Implicits ?? []).Select(m => m.Id)];
+        (int Min, int Max) Range(string id, int stat) =>
+            (definition.Ranges ?? []).FirstOrDefault(r => r.Mod == id && r.Stat == stat) is { } r ? (r.Min, r.Max)
+            : items.Mods.ById(id) is { } mod ? mod.RangeAt(stat) : (int.MinValue, int.MinValue);
+        var explicitSets = definition.Variants is { Length: > 0 } variants
+            ? variants.Select(v => definition.Mods.Concat(v.Mods).ToList())
+            : [definition.Mods.ToList()];
+        return explicitSets.Any(ids => LegacyUniques.SameAs(legacy, implicitIds, ids, Range));
     }
 
     static Dictionary<string, string> ClassNames()
@@ -267,7 +340,19 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     (Item Item, ItemCatalog.BaseType Type, UniqueEntry Entry)? CreateUnique(string name)
     {
         if (!_uniqueEntries.TryGetValue(name, out var entry)) return null;
-        var definition = _uniques.Find(entry.Info.Name) ?? entry.Definition;
+        var definition = entry.Legacy is { } legacy
+            // The unique (its name word and art) on the legacy base with the legacy modifiers and ranges.
+            ? entry.Definition with
+            {
+                BaseTypeId = entry.Info.BaseId,
+                Implicits = [.. legacy.Implicits.Select(m => m.Id)],
+                Mods = [.. legacy.Explicits.Select(m => m.Id)],
+                Ranges = [.. LegacyRanges(legacy.Implicits, true), .. LegacyRanges(legacy.Explicits, false)],
+                RollGroups = [],
+                Variants = [],
+                CreationVariant = null,
+            }
+            : _uniques.Find(entry.Info.Name) ?? entry.Definition;
         if (_uniques.Create(definition, new Random(Seed(entry.Info.Name))) is not { } item) return null;
         if (_items.ByHash(item.TypeHash) is not { } type) return null;
         return (item, type, entry);
@@ -281,6 +366,20 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             foreach (char c in text.ToLowerInvariant()) hash = (hash ^ c) * 16777619;
             return hash & 0x7fffffff;
         }
+    }
+
+    static IEnumerable<UniqueCatalog.RollRange> LegacyRanges(IEnumerable<LegacyMod> mods, bool implicitSection) =>
+        mods.SelectMany(m => m.Ranges.Select((r, stat) => new UniqueCatalog.RollRange(m.Id, stat, r.Min, r.Max, implicitSection)));
+
+    /// <summary>The entry's slots: a legacy version's from its table (its ranges, the mod's own where it names none), any
+    /// other from the item the game made.</summary>
+    (List<FbModInfo> Implicits, List<FbModInfo> Explicits) Slots(Item item, UniqueEntry entry)
+    {
+        if (entry.Legacy is not { } legacy) return UniqueSlots(item, entry.DefinitionName);
+        FbModInfo? Slot(LegacyMod m) => _items.Mods.ById(m.Id) is { } mod
+            ? Info(mod, i => i < m.Ranges.Count ? m.Ranges[i] : mod.RangeAt(i), entry.DefinitionName)
+            : null;
+        return ([.. legacy.Implicits.Select(Slot).OfType<FbModInfo>()], [.. legacy.Explicits.Select(Slot).OfType<FbModInfo>()]);
     }
 
     (List<FbModInfo> Implicits, List<FbModInfo> Explicits) UniqueSlots(Item item, string uniqueName)
@@ -334,11 +433,15 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         })];
     }
 
+    /// <summary>A modifier by Mods Id, worded with its own ranges (the roll editor's affix options); null when unknown.</summary>
+    public FbModInfo? Word(string modId, string source) =>
+        _items.Mods.ById(modId) is { } mod ? Info(mod, mod.RangeAt, source) : null;
+
     public FbUniqueDetailResponse? UniqueDetail(string name)
     {
         if (CreateUnique(name) is not var (item, type, entry))
             return null;
-        var (implicits, explicits) = UniqueSlots(item, entry.DefinitionName);
+        var (implicits, explicits) = Slots(item, entry);
         var links = Links(entry.DefinitionName, explicits);
         return new FbUniqueDetailResponse(0, entry.Info, BaseInfo(type), item.ItemLevel, implicits, explicits,
             [.. links.Select(l => l.Mutation)], null, [.. links.Select(l => l.Slots)]);
@@ -371,8 +474,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         {
             case FoulbornPool.Mutated:
                 if (definitionName.Length == 0) { error = "Only a unique has Foulborn modifiers."; return null; }
-                if (CreateUnique(unique) is not var (made, _, _)) { error = $"The server cannot create \"{unique}\"."; return null; }
-                return [.. Links(definitionName, UniqueSlots(made, definitionName).Explicits).Select(l => l.Mutation)];
+                if (CreateUnique(unique) is not var (made, _, madeEntry)) { error = $"The server cannot create \"{unique}\"."; return null; }
+                return [.. Links(definitionName, Slots(made, madeEntry).Explicits).Select(l => l.Mutation)];
             case FoulbornPool.UniqueImplicit:
                 if (!ImplicitTarget(type))
                 {
@@ -382,6 +485,22 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                 return [.. _implicitSources.Value.Where(s => Fits(s, type)).Select(s => SourceInfo(s))];
             case FoulbornPool.Affix:
                 return Affixes(type, itemLevel);
+            case FoulbornPool.Essence:
+                return EssenceMods(type);
+            case FoulbornPool.Corrupted:
+                return CorruptedImplicits(type, itemLevel);
+            case FoulbornPool.Eldritch:
+                if (definitionName.Length > 0)
+                {
+                    error = "Eldritch Embers and Ichors work on normal, magic and rare items only.";
+                    return [];
+                }
+                if (!EldritchTarget(type))
+                {
+                    error = $"{type.Name}: only helmets, body armours, gloves and boots get Eldritch implicits.";
+                    return [];
+                }
+                return EldritchImplicits(type);
             default:
                 error = $"Unknown pool \"{pool}\".";
                 return null;
@@ -404,6 +523,63 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
         return [.. _rolls.Pool(type, itemLevel).Select(p => p.Mod).Where(m => m.GenerationType is 1 or 2)
             .OrderBy(m => m.GenerationType).ThenBy(m => m.ModType, StringComparer.Ordinal).ThenByDescending(m => m.Level)
             .Select(m => Info(m, i => m.RangeAt(i), m.GenerationType == 1 ? "Prefix" : "Suffix", tiers.GetValueOrDefault(m.Id)))];
+    }
+
+    /// <summary>The corruption implicits a Vaal Orb can give the base at the item level (ItemRolls.CorruptedImplicitPool).</summary>
+    List<FbModInfo> CorruptedImplicits(ItemCatalog.BaseType type, int itemLevel) =>
+        [.. _rolls.CorruptedImplicitPool(type, itemLevel).Select(p => p.Mod)
+            .OrderBy(m => m.ModType, StringComparer.Ordinal).ThenByDescending(m => m.Level)
+            .Select(m => Info(m, i => m.RangeAt(i), "Corruption implicit"))];
+
+    // ItemRolls.EldritchImplicit: the armour classes Eldritch Embers and Ichors work on.
+    static bool EldritchTarget(ItemCatalog.BaseType type) => type.Class is "Helmet" or "Body Armour" or "Gloves" or "Boots";
+
+    static readonly string[] EldritchTierNames = ["", "Lesser", "Greater", "Grand", "Exceptional", "Exquisite", "Perfect"];
+
+    /// <summary>The tier (1-6) of an Eldritch implicit, from its Mods.dat Id (as ItemRolls reads it), or 0.</summary>
+    static int EldritchTier(string id)
+    {
+        if (id.Length == 0 || id[^1] is < '1' or > '6') return 0;
+        string tier = id[^1..];
+        return id.EndsWith("EldritchImplicit" + tier, StringComparison.Ordinal)
+            || id.EndsWith("UniquePresence" + tier, StringComparison.Ordinal)
+            || id.EndsWith("PinnaclePresence" + tier, StringComparison.Ordinal) ? id[^1] - '0' : 0;
+    }
+
+    /// <summary>Every Searing Exarch and Eater of Worlds implicit the base can have: the four tiers Embers and Ichors give
+    /// and the two only an Orb of Conflict reaches (each allowed where its tier 1 rolls on the base's tags).</summary>
+    List<FbModInfo> EldritchImplicits(ItemCatalog.BaseType type)
+    {
+        bool Rolls(ModCatalog.Mod m) => m.WeightFor(type.Tags) > 0
+            || (_items.Mods.ById(m.Id[..^1] + "1") is { } first && first.WeightFor(type.Tags) > 0);
+        return [.. _items.Mods.All
+            .Where(m => m.GenerationType is FoulbornProtocol.ExarchGeneration or FoulbornProtocol.EaterGeneration
+                && EldritchTier(m.Id) > 0 && Rolls(m))
+            .OrderBy(m => m.GenerationType).ThenBy(m => m.Id[..^1], StringComparer.Ordinal).ThenByDescending(m => EldritchTier(m.Id))
+            .Select(m =>
+            {
+                string influence = m.GenerationType == FoulbornProtocol.ExarchGeneration ? "Searing Exarch" : "Eater of Worlds";
+                string presence = m.Id.Contains("PinnaclePresence", StringComparison.Ordinal) ? ", Pinnacle Presence"
+                    : m.Id.Contains("UniquePresence", StringComparison.Ordinal) ? ", Unique Presence" : "";
+                int tier = EldritchTier(m.Id);
+                return Info(m, i => m.RangeAt(i), $"{influence} - {EldritchTierNames[tier]} ({tier}){presence}");
+            })];
+    }
+
+    /// <summary>The prefixes and suffixes the essences force on the base's item class (EssenceCrafting.Guaranteed), each
+    /// once, with the essences that give it as its source. An essence ignores the item level.</summary>
+    List<FbModInfo> EssenceMods(ItemCatalog.BaseType type)
+    {
+        var byMod = new Dictionary<string, (ModCatalog.Mod Mod, List<string> Essences)>(StringComparer.Ordinal);
+        foreach (var essence in _essences.All.OrderByDescending(e => e.Tier))
+        {
+            if (_essences.Guaranteed(essence, type) is not { GenerationType: 1 or 2 } mod || mod.Domain != type.ModDomain) continue;
+            if (!byMod.TryGetValue(mod.Id, out var entry)) byMod[mod.Id] = entry = (mod, []);
+            entry.Essences.Add(_items.Find(essence.Id)?.Name ?? essence.Id);
+        }
+        return [.. byMod.Values
+            .OrderBy(e => e.Mod.GenerationType).ThenBy(e => e.Mod.ModType, StringComparer.Ordinal).ThenByDescending(e => e.Mod.Level)
+            .Select(e => Info(e.Mod, i => e.Mod.RangeAt(i), string.Join(", ", e.Essences)))];
     }
 
     // Exciting Items' Target: gear and jewels with mods; not flasks, maps, cluster jewels or Timeless Jewels.
@@ -463,11 +639,11 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
                 error = $"The server cannot create the unique \"{spec.Unique}\".";
                 return null;
             }
-            var (implicits, explicits) = UniqueSlots(item, entry.DefinitionName);
+            var (implicits, explicits) = Slots(item, entry);
             var (prefixes, suffixes) = _rolls.RareMaxAffixes(item);
             var links = Links(entry.DefinitionName, explicits);
             return Rules(type, implicits, explicits, [.. links.Select(l => l.Mutation)], spec.ItemLevel, prefixes, suffixes,
-                links.ToDictionary(l => l.Mutation.Id, l => l.Slots, StringComparer.Ordinal));
+                links.ToDictionary(l => l.Mutation.Id, l => l.Slots, StringComparer.Ordinal), unique: true);
         }
         if (!_bases.TryGetValue(spec.BaseId ?? "", out var baseType))
         {
@@ -480,17 +656,26 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     }
 
     RuleContext Rules(ItemCatalog.BaseType type, List<FbModInfo> implicits, List<FbModInfo> explicits, List<FbModInfo> mutations,
-        int itemLevel, int prefixes, int suffixes, IReadOnlyDictionary<string, IReadOnlyList<int>>? mutationSlots = null)
+        int itemLevel, int prefixes, int suffixes, IReadOnlyDictionary<string, IReadOnlyList<int>>? mutationSlots = null,
+        bool unique = false)
     {
         var implicitPool = ImplicitTarget(type)
             ? _implicitSources.Value.Where(s => Fits(s, type)).ToDictionary(s => s.Mod.Id, s => s, StringComparer.Ordinal)
             : [];
         var affixes = new Lazy<Dictionary<string, FbModInfo>>(() =>
             Affixes(type, Math.Clamp(itemLevel, 1, 100)).ToDictionary(m => m.Id, StringComparer.Ordinal));
+        var essences = new Lazy<Dictionary<string, FbModInfo>>(() => EssenceMods(type).ToDictionary(m => m.Id, StringComparer.Ordinal));
+        var corrupted = new Lazy<Dictionary<string, FbModInfo>>(() =>
+            CorruptedImplicits(type, Math.Clamp(itemLevel, 1, 100)).ToDictionary(m => m.Id, StringComparer.Ordinal));
+        // Eldritch implicits are for normal, magic and rare items: a unique's context has none.
+        var eldritch = new Lazy<Dictionary<string, FbModInfo>>(() => !unique && EldritchTarget(type)
+            ? EldritchImplicits(type).ToDictionary(m => m.Id, StringComparer.Ordinal) : []);
         return new RuleContext(implicits, explicits, mutations,
             id => implicitPool.TryGetValue(id, out var s) ? SourceInfo(s) : null,
-            id => affixes.Value.GetValueOrDefault(id),
-            prefixes, suffixes, type.Components.Contains("Quality"), mutationSlots);
+            id => affixes.Value.GetValueOrDefault(id) ?? essences.Value.GetValueOrDefault(id),
+            prefixes, suffixes, type.Components.Contains("Quality"), mutationSlots,
+            id => corrupted.Value.GetValueOrDefault(id),
+            id => eldritch.Value.GetValueOrDefault(id));
     }
 
     /// <summary>The item a checked plan describes, made with the game's own code, and its wording.</summary>
@@ -588,6 +773,8 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             {
                 FoulbornRole.Mutated => "mutated",
                 FoulbornRole.UniqueImplicit => "unique_implicit",
+                FoulbornRole.CorruptedImplicit => "corrupted_implicit",
+                FoulbornRole.EldritchImplicit => "eldritch_implicit",
                 FoulbornRole.OwnImplicit => "implicit",
                 _ => "explicit",
             };

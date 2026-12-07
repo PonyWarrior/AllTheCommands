@@ -38,6 +38,10 @@ public sealed class CommandDetailView : IDisposable
     private const float RollOneBoxLabelWidth = 364f;
     private const float RollFullWidth = 440f;
     private const float RollsDelay = 0.4f;
+    // The long-text preview under a ParamSpec.Preview parameter: preview_line_* in GmCommandsTab.ui.
+    public const int PreviewLines = 14;
+    public const float PreviewLineWidth = 904f;
+    private const float RollRowHeight = 28f;
 
     private readonly IClientContext _context;
     private readonly CommandClient _client;
@@ -63,6 +67,14 @@ public sealed class CommandDetailView : IDisposable
     private RollsResponse? _rolls;
     private string _rollsSeen = string.Empty;
     private float _rollsDelay = -1f;
+    private readonly ILabel _previewCaption;
+    private readonly IUiControl _previewPanel;
+    private readonly ILabel[] _previewLines = new ILabel[PreviewLines];
+    private int _previewSlot = -1;
+    /// <summary>The roll row whose affixes the list on the right shows, or -1 (the list then serves a parameter).</summary>
+    private int _affixRow = -1;
+    private string _affixSearch = string.Empty;
+    private List<int> _affixShown = [];
 
     private CommandEntry? _entry;
     private IReadOnlyList<ValueOption> _suggestionValues = [];
@@ -113,7 +125,8 @@ public sealed class CommandDetailView : IDisposable
                 root.Require<ITextBox>($"param_input_{i}"),
                 choiceHost,
                 combo);
-            _slots[i].Input.MaxLength = 200; // set here: the 3.29 .ui parser rejects max_length on a TextBox
+            // Set in code: the 3.29 .ui parser rejects max_length on a TextBox. ShowEntry sets each parameter's own.
+            _slots[i].Input.MaxLength = ParamSpec.DefaultMaxLength;
             // A hint cut to fit shows in full on hover.
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(_slots[i].Hint, () => _hintText[index] is { Length: > 0 } hint
                 ? TooltipContent.FromLines(_slots[index].Label.Text, [new TooltipLine(hint, Theme.TextMuted)], titleColor: Theme.Gold)
@@ -132,14 +145,24 @@ public sealed class CommandDetailView : IDisposable
                 boxes[v] = root.Require<ITextBox>($"roll_value_{i}_{v}");
                 boxes[v].MaxLength = 8;
             }
+            // A row whose affix can vary shows a button with the chosen affix; it opens the affix list on the right.
+            IButton pick = root.Require<IButton>($"roll_pick_{i}");
+            pick.Clicked += () => BeginAffixPick(index);
             _rollRows[i] = new RollRow(root.Require<IUiControl>($"roll_row_{i}"), root.Require<ILabel>($"roll_label_{i}"),
-                root.Require<ILabel>($"roll_full_{i}"), boxes);
+                root.Require<ILabel>($"roll_full_{i}"), boxes, pick, root.Require<ILabel>($"roll_pick_text_{i}"),
+                root.Require<ILabel>($"roll_pick_arrow_{i}"));
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Label, () => RollTooltip(index)));
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Full, () => RollTooltip(index)));
+            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Pick, () => RollTooltip(index)));
         }
 
+        _previewCaption = root.Require<ILabel>("preview_caption");
+        _previewPanel = root.Require<IUiControl>("preview_panel");
+        for (int i = 0; i < PreviewLines; i++)
+            _previewLines[i] = root.Require<ILabel>($"preview_line_{i}");
+
         IUiControl suggestionsHost = root.Require<IUiControl>("suggestions_host");
-        _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", SuggestionsWidth, SuggestionsHeight, small: true);
+        _suggestions = new ScrollingList(context, suggestionsHost, "atc_suggest", SuggestionsWidth, SuggestionsHeight, small: true, wrap: true);
         _suggestions.RowSelected += OnSuggestionSelected;
 
         _execute.Clicked += OnExecuteClicked;
@@ -160,6 +183,7 @@ public sealed class CommandDetailView : IDisposable
         ClearRolls();
         _rollsSeen = string.Empty;
         _rollsDelay = -1f;
+        _previewSlot = -1;
 
         if (entry is null)
         {
@@ -171,6 +195,7 @@ public sealed class CommandDetailView : IDisposable
             SetWarning(null);
             foreach (ParamSlot slot in _slots) slot.Row.Visible = false;
             _execute.Visible = false;
+            UpdatePreview();
             return;
         }
 
@@ -210,9 +235,12 @@ public sealed class CommandDetailView : IDisposable
             }
             else
             {
+                slot.Input.MaxLength = spec.MaxLength;
                 slot.SetTextSilently(spec.Default ?? string.Empty);
+                if (spec.Preview && _previewSlot < 0) _previewSlot = i;
             }
         }
+        UpdatePreview();
 
         if (entry.Params.Count > SlotCount)
             _context.Logger.Warn($"/{entry.Name} has {entry.Params.Count} parameters; only {SlotCount} are shown.");
@@ -275,7 +303,16 @@ public sealed class CommandDetailView : IDisposable
                 }
             }
         }
-        if (_lookupSlot >= 0)
+        if (_affixRow >= 0)
+        {
+            string search = TextBoxText.Read(_suggestionsSearch);
+            if (search != _affixSearch)
+            {
+                _affixSearch = search;
+                ShowAffixes();
+            }
+        }
+        else if (_lookupSlot >= 0)
         {
             string search = TextBoxText.Read(_suggestionsSearch);
             if (search != _searchSeen)
@@ -310,6 +347,7 @@ public sealed class CommandDetailView : IDisposable
     private void OnInputChanged(int index)
     {
         Disarm();
+        if (index == _previewSlot) UpdatePreview();
         if (_entry is { } entry && index < entry.Params.Count && entry.Params[index].Kind == ParamKind.Lookup)
             BeginLookup(index, immediately: false);
     }
@@ -318,6 +356,11 @@ public sealed class CommandDetailView : IDisposable
     private void BeginLookup(int index, bool immediately)
     {
         if (_entry is not { } entry || entry.Params[index].LookupKind is null) return;
+        if (_affixRow >= 0)
+        {
+            EndAffixPick();
+            ClearSearch();
+        }
         if (index != _lookupSlot) ClearSearch();
         _lookupSlot = index;
         _lookupDelay = immediately ? 0f : LookupDelay;
@@ -372,6 +415,11 @@ public sealed class CommandDetailView : IDisposable
 
     private void OnSuggestionSelected(int index)
     {
+        if (_affixRow >= 0)
+        {
+            OnAffixSelected(index);
+            return;
+        }
         if (_lookupSlot < 0 || index < 0 || index >= _suggestionValues.Count) return;
         string picked = _suggestionValues[index].Value;
         if (_entry is { } entry && _lookupSlot < entry.Params.Count && entry.Params[_lookupSlot].Multiple)
@@ -443,13 +491,13 @@ public sealed class CommandDetailView : IDisposable
         Disarm();
         if (CurrentRolls(entry) is { } rolls)
         {
-            var (chosen, rollError) = ChosenRolls(rolls);
+            var (chosen, modIds, rollError) = ChosenRolls(rolls);
             if (chosen is null)
             {
                 SetResult(rollError ?? "A roll is not valid.", Theme.Warning, []);
                 return;
             }
-            if (!_client.BuildRolls(entry.Name, rolls.Unique, chosen))
+            if (!_client.BuildRolls(entry.Name, rolls.Unique, chosen, modIds))
             {
                 SetResult("Another command is still running.", Theme.Warning, []);
                 return;
@@ -535,6 +583,32 @@ public sealed class CommandDetailView : IDisposable
             _description[i].Text = i < lines.Count ? lines[i] : string.Empty;
     }
 
+    /// <summary>Shows the preview parameter's whole text wrapped under it, with how many characters it holds: the
+    /// one-line box shows only a slice of a pasted JSON, and a paste cut at the limit is easy to miss.</summary>
+    private void UpdatePreview()
+    {
+        bool shown = _entry is { } entry && _previewSlot >= 0 && _previewSlot < entry.Params.Count;
+        _previewCaption.Visible = shown;
+        _previewPanel.Visible = shown;
+        if (!shown)
+        {
+            foreach (ILabel line in _previewLines) line.Text = string.Empty;
+            return;
+        }
+
+        ParamSpec spec = _entry!.Params[_previewSlot];
+        string text = _slots[_previewSlot].CurrentText();
+        bool full = text.Length >= spec.MaxLength;
+        _previewCaption.Text = TextFit.Fit(full
+            ? $"Preview - {text.Length} / {spec.MaxLength} characters - limit, may be cut"
+            : $"Preview - {text.Length} / {spec.MaxLength} characters", TextWidth, TextFit.SmallCaps);
+        _previewCaption.ForegroundColor = full ? Theme.Warning : "rgb(150, 92, 70)";
+
+        IReadOnlyList<string> lines = TextFit.Wrap(text, TextFit.Chars(PreviewLineWidth, TextFit.Small), PreviewLines);
+        for (int i = 0; i < PreviewLines; i++)
+            _previewLines[i].Text = i < lines.Count ? lines[i] : string.Empty;
+    }
+
     private void SetWarning(string? text)
     {
         IReadOnlyList<string> lines = text is null ? [] : UsageText.Wrap(text, WarningWidth, WarningLines);
@@ -572,13 +646,24 @@ public sealed class CommandDetailView : IDisposable
             : null;
 
     /// <summary>A value a player can choose: its range has more than one value.</summary>
-    private static List<int> Editable(RollMod mod)
+    private static List<int> Editable(IReadOnlyList<RollValue> values)
     {
         var editable = new List<int>();
-        for (int v = 0; v < mod.Values.Count && editable.Count < RollValuesPerRow; v++)
-            if (mod.Values[v].Min != mod.Values[v].Max) editable.Add(v);
+        for (int v = 0; v < values.Count && editable.Count < RollValuesPerRow; v++)
+            if (values[v].Min != values[v].Max) editable.Add(v);
         return editable;
     }
+
+    /// <summary>The affix a row shows: the chosen option of a row that has options, else the modifier itself.</summary>
+    private RollChoice? ChosenOption(int index) =>
+        _rolls is { } rolls && index < rolls.Mods.Count && index < RollRows && rolls.Mods[index].Options is { } options
+        && _rollRows[index].Chosen is int chosen && chosen >= 0 && chosen < options.Count
+            ? options[chosen]
+            : null;
+
+    private IReadOnlyList<RollValue> ShownValues(int index, RollMod mod) => ChosenOption(index)?.Values ?? mod.Values;
+
+    private IReadOnlyList<string> ShownLines(int index, RollMod mod) => ChosenOption(index)?.Lines ?? mod.Lines;
 
     private void OnRollsReceived(RollsResponse response)
     {
@@ -596,48 +681,156 @@ public sealed class CommandDetailView : IDisposable
         }
 
         _rolls = response;
-        int editable = response.Mods.Count(m => Editable(m).Count > 0);
+        int editable = response.Mods.Count(m => Editable(m.Values).Count > 0 || m.Options is not null);
         string more = response.Mods.Count > RollRows ? $", {response.Mods.Count - RollRows} more at max" : string.Empty;
         _rollsCaption.Text = TextFit.Fit(editable == 0
             ? "Rolls - all fixed"
-            : $"Rolls - empty box = max{more}", RollFullWidth, TextFit.SmallCaps);
+            : response.Mods.Any(m => m.Options is not null)
+                ? $"Rolls - pick affix, empty = max{more}"
+                : $"Rolls - empty box = max{more}", RollFullWidth, TextFit.SmallCaps);
         _rollsCaption.ForegroundColor = "rgb(150, 92, 70)";
 
         for (int i = 0; i < RollRows && i < response.Mods.Count; i++)
         {
             RollMod mod = response.Mods[i];
             RollRow row = _rollRows[i];
-            List<int> values = Editable(mod);
             row.Row.Visible = true;
+            row.Chosen = -1;
+            if (mod.Options is { } options)
+                row.Chosen = Math.Max(0, options.ToList().FindIndex(o => o.Id == mod.Id));
+            ShowRow(i);
+        }
+    }
+
+    /// <summary>Lays out one roll row for the affix it shows: the drop-down or a label, and a box per value to choose
+    /// (reset to that affix's start values).</summary>
+    private void ShowRow(int index)
+    {
+        if (_rolls is not { } rolls || index >= rolls.Mods.Count) return;
+        RollMod mod = rolls.Mods[index];
+        RollRow row = _rollRows[index];
+        IReadOnlyList<RollValue> shownValues = ShownValues(index, mod);
+        List<int> values = Editable(shownValues);
+        float width = values.Count switch { 0 => RollFullWidth, 1 => RollOneBoxLabelWidth, _ => RollLabelWidth };
+        bool choosing = mod.Options is not null;
+        row.Pick.Visible = choosing;
+        Array.Fill(row.ValueIndex, -1);
+        if (choosing)
+        {
+            // The button fills the room the value boxes leave; its text is the affix without the words all share.
+            float buttonWidth = width - 6f;
+            row.Pick.SetSize(buttonWidth, RollRowHeight);
+            row.PickText.SetSize(buttonWidth - 34f, RollRowHeight);
+            row.PickArrow.SetPosition(buttonWidth - 26f, 0f);
+            string shown = AffixText.Short(string.Join(" / ", ShownLines(index, mod)), AffixPrefix(mod));
+            row.PickText.Text = TextFit.Fit(shown, buttonWidth - 40f, TextFit.Small);
+            row.PickText.ForegroundColor = index == _affixRow ? Theme.Gold : Theme.Text;
+            row.Label.Visible = false;
+            row.Full.Visible = false;
+        }
+        else
+        {
             // A modifier with nothing to choose uses the full-width label; the others leave room for their boxes.
             string text = string.Join(" / ", mod.Lines);
             ILabel shownLabel = values.Count > 0 ? row.Label : row.Full;
             row.Label.Visible = values.Count > 0;
             row.Full.Visible = values.Count == 0;
-            shownLabel.Text = TextFit.Fit(text, (values.Count switch { 0 => RollFullWidth, 1 => RollOneBoxLabelWidth, _ => RollLabelWidth }) - 24f, TextFit.Small); // a margin: a line too long wraps onto the next row
+            shownLabel.Text = TextFit.Fit(text, width - 24f, TextFit.Small); // a margin: a line too long wraps onto the next row
             shownLabel.ForegroundColor = values.Count == 0 ? Theme.TextMuted : mod.Section == "implicit" ? Theme.TextMuted : Theme.Text;
-            for (int v = 0; v < RollValuesPerRow; v++)
-            {
-                // With one value the box sits at the right edge, under the second column.
-                int slot = values.Count == 1 ? RollValuesPerRow - 1 : v;
-                bool shown = values.Count == 1 ? v == RollValuesPerRow - 1 : v < values.Count;
-                row.Boxes[v].Visible = shown;
-                if (!shown) continue;
-                int valueIndex = values[values.Count == 1 ? 0 : v];
-                row.ValueIndex[slot] = valueIndex;
-                TextBoxText.Write(row.Boxes[v], mod.Values[valueIndex].Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            }
+        }
+        for (int v = 0; v < RollValuesPerRow; v++)
+        {
+            // With one value the box sits at the right edge, under the second column.
+            int slot = values.Count == 1 ? RollValuesPerRow - 1 : v;
+            bool shown = values.Count == 1 ? v == RollValuesPerRow - 1 : v < values.Count;
+            row.Boxes[v].Visible = shown;
+            if (!shown) continue;
+            int valueIndex = values[values.Count == 1 ? 0 : v];
+            row.ValueIndex[slot] = valueIndex;
+            TextBoxText.Write(row.Boxes[v], shownValues[valueIndex].Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 
-    /// <summary>One list of values per modifier, in the server's order: the typed ones, the rest at their start value.</summary>
-    private (IReadOnlyList<IReadOnlyList<int>>? Values, string? Error) ChosenRolls(RollsResponse rolls)
+    /// <summary>The words every option of a row opens with (shown once, in the affix list's caption).</summary>
+    private static string AffixPrefix(RollMod mod) =>
+        mod.Options is { } options ? AffixText.CommonPrefix([.. options.Select(o => string.Join(" / ", o.Lines))]) : string.Empty;
+
+    /// <summary>Shows the row's affixes in the list on the right, the chosen one highlighted; the search box filters them.</summary>
+    private void BeginAffixPick(int index)
+    {
+        if (_rolls is not { } rolls || index >= rolls.Mods.Count || rolls.Mods[index].Options is null) return;
+        HideSuggestions();
+        int previous = _affixRow;
+        _affixRow = index;
+        if (previous >= 0 && previous != index) ShowRow(previous);
+        ShowRow(index);
+        _suggestionsPanel.Visible = true;
+        _suggestionsSearch.Visible = true;
+        _suggestionsCaption.Visible = true;
+        ShowAffixes();
+    }
+
+    private void ShowAffixes()
+    {
+        if (_affixRow < 0 || _rolls is not { } rolls || _affixRow >= rolls.Mods.Count
+            || rolls.Mods[_affixRow].Options is not { } options)
+            return;
+        RollMod mod = rolls.Mods[_affixRow];
+        string prefix = AffixPrefix(mod);
+        string search = _affixSearch.Trim();
+        List<int> matching = [.. Enumerable.Range(0, options.Count).Where(o => search.Length == 0
+            || string.Join(" ", options[o].Lines).Contains(search, StringComparison.OrdinalIgnoreCase))];
+        // A long affix takes several rows of the list instead of being cut; any of its rows picks it.
+        var (lines, owners) = AffixText.WrapAll(
+            [.. matching.Select(o => AffixText.Short(string.Join(" / ", options[o].Lines), prefix))], _suggestions.RowChars);
+        _affixShown = [.. owners.Select(k => matching[k])];
+        int chosen = _rollRows[_affixRow].Chosen;
+        var rows = lines.Select((line, r) =>
+        {
+            RollChoice option = options[_affixShown[r]];
+            return new ListRow(line, _affixShown[r] == chosen ? Theme.Gold : Theme.Text,
+                Tooltip: () => TooltipContent.FromLines("Affix", [.. option.Lines.Select(l => new TooltipLine(l, Theme.Text))],
+                    titleColor: Theme.Gold));
+        }).ToList();
+        if (rows.Count == 0)
+            rows.Add(new ListRow($"No affix matches \"{search}\"", Theme.TextFaint, Selectable: false));
+        _suggestions.SetRows(rows, _affixShown.IndexOf(chosen));
+        string caption = prefix.Length > 0 ? $"Affix ({options.Count}): {prefix}..." : $"Affix - {options.Count} to choose from";
+        _suggestionsCaption.Text = TextFit.Fit(caption, SuggestionsCaptionWidth, TextFit.SmallCaps);
+    }
+
+    private void OnAffixSelected(int shown)
+    {
+        if (_affixRow < 0 || shown < 0 || shown >= _affixShown.Count) return;
+        Disarm();
+        _rollRows[_affixRow].Chosen = _affixShown[shown];
+        ShowRow(_affixRow);
+        ShowAffixes();
+    }
+
+    private void EndAffixPick()
+    {
+        if (_affixRow < 0) return;
+        int row = _affixRow;
+        _affixRow = -1;
+        _affixSearch = string.Empty;
+        _affixShown = [];
+        ShowRow(row);
+    }
+
+    /// <summary>One list of values per modifier, in the server's order: the typed ones, the rest at their start value; and
+    /// the chosen affix per modifier (null: a row without options), or null when no row has options.</summary>
+    private (IReadOnlyList<IReadOnlyList<int>>? Values, IReadOnlyList<string?>? ModIds, string? Error) ChosenRolls(RollsResponse rolls)
     {
         var result = new List<IReadOnlyList<int>>(rolls.Mods.Count);
+        var modIds = new List<string?>(rolls.Mods.Count);
         for (int m = 0; m < rolls.Mods.Count; m++)
         {
             RollMod mod = rolls.Mods[m];
-            int[] values = [.. mod.Values.Select(v => v.Value)];
+            IReadOnlyList<RollValue> ranges = m < RollRows ? ShownValues(m, mod) : mod.Values;
+            IReadOnlyList<string> lines = m < RollRows ? ShownLines(m, mod) : mod.Lines;
+            modIds.Add(m < RollRows && mod.Options is not null ? ChosenOption(m)?.Id ?? mod.Id : null);
+            int[] values = [.. ranges.Select(v => v.Value)];
             if (m < RollRows)
             {
                 RollRow row = _rollRows[m];
@@ -648,36 +841,51 @@ public sealed class CommandDetailView : IDisposable
                     string text = TextBoxText.Read(row.Boxes[v]).Trim();
                     if (text.Length == 0) continue;
                     if (!int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int typed))
-                        return (null, $"\"{text}\" is not a whole number ({TextFit.Fit(mod.Lines.FirstOrDefault(), 40)}).");
-                    RollValue range = mod.Values[index];
+                        return (null, null, $"\"{text}\" is not a whole number ({TextFit.Fit(lines.FirstOrDefault(), 40)}).");
+                    RollValue range = ranges[index];
                     int low = Math.Min(range.Min, range.Max), high = Math.Max(range.Min, range.Max);
                     if (typed < low || typed > high)
-                        return (null, $"{typed} is outside {low}-{high} ({TextFit.Fit(mod.Lines.FirstOrDefault(), 40)}).");
+                        return (null, null, $"{typed} is outside {low}-{high} ({TextFit.Fit(lines.FirstOrDefault(), 40)}).");
                     values[index] = typed;
                 }
             }
             result.Add(values);
         }
-        return (result, null);
+
+        if (!rolls.Mods.Any(m => m.Options is not null))
+            return (result, null, null);
+        // The same rules the server applies: a row changes only to its own options, no affix twice.
+        string? error = RollChoices.Validate([.. rolls.Mods.Select(m => m.Id)], modIds,
+            [.. rolls.Mods.Select(m => m.Options?.Select(o => o.Id).ToList())]);
+        return error is null ? (result, modIds, null) : (null, null, error);
     }
 
     private TooltipContent? RollTooltip(int index)
     {
         if (_rolls is not { Found: true } rolls || index >= rolls.Mods.Count) return null;
         RollMod mod = rolls.Mods[index];
-        var lines = mod.Lines.Select(l => new TooltipLine(l, Theme.Text)).ToList();
-        foreach (RollValue value in mod.Values)
+        var lines = ShownLines(index, mod).Select(l => new TooltipLine(l, Theme.Text)).ToList();
+        foreach (RollValue value in ShownValues(index, mod))
             lines.Add(new TooltipLine($"{value.Stat}: {value.Min} to {value.Max}", Theme.TextMuted));
         return TooltipContent.FromLines(mod.Section == "implicit" ? "Implicit modifier" : "Explicit modifier", lines, titleColor: Theme.Gold);
     }
 
     private void ClearRolls()
     {
+        if (_affixRow >= 0)
+        {
+            _affixRow = -1;
+            _affixSearch = string.Empty;
+            _affixShown = [];
+            HideSuggestions();
+        }
         _rolls = null;
         _rollsCaption.Visible = false;
         foreach (RollRow row in _rollRows)
         {
             row.Row.Visible = false;
+            row.Pick.Visible = false;
+            row.Chosen = -1;
             Array.Fill(row.ValueIndex, -1);
         }
     }
@@ -702,8 +910,15 @@ public sealed class CommandDetailView : IDisposable
         _tooltips.Clear();
     }
 
-    private sealed class RollRow(IUiControl row, ILabel label, ILabel full, ITextBox[] boxes)
+    private sealed class RollRow(IUiControl row, ILabel label, ILabel full, ITextBox[] boxes, IButton pick, ILabel pickText,
+        ILabel pickArrow)
     {
+        /// <summary>The affix button, shown in place of the label when the modifier has options.</summary>
+        public IButton Pick { get; } = pick;
+        public ILabel PickText { get; } = pickText;
+        public ILabel PickArrow { get; } = pickArrow;
+        /// <summary>The chosen option's index, or -1.</summary>
+        public int Chosen { get; set; } = -1;
         public IUiControl Row { get; } = row;
         public ILabel Label { get; } = label;
         public ILabel Full { get; } = full;

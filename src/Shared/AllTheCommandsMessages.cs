@@ -28,8 +28,8 @@ public static class AllTheCommandsProtocol
     /// <summary>The server mod whose chat commands the GM Commands tab drives.</summary>
     public const string GmCommandsModId = "gm-commands";
 
-    /// <summary>Longest argument string the server accepts for one command.</summary>
-    public const int MaxArgumentsLength = 512;
+    /// <summary>Longest argument string the server accepts for one command (room for a pasted item JSON).</summary>
+    public const int MaxArgumentsLength = 1024;
 
     /// <summary>Most completion values returned for one <see cref="ValuesRequest"/>.</summary>
     public const int MaxValuesPerRequest = 40;
@@ -73,14 +73,21 @@ public sealed record RollValue(string Stat, int Min, int Max, int Value);
 
 /// <summary>One modifier of the unique, as the game words it with its ranges ("+(10-15)% to Fire Resistance").</summary>
 /// <param name="Section">implicit or explicit.</param>
-public sealed record RollMod(string Id, string Section, IReadOnlyList<string> Lines, IReadOnlyList<RollValue> Values);
+/// <param name="Options">The affixes this row can have instead (the rolled one among them), or null when it is fixed.</param>
+public sealed record RollMod(string Id, string Section, IReadOnlyList<string> Lines, IReadOnlyList<RollValue> Values,
+    IReadOnlyList<RollChoice>? Options = null);
+
+/// <summary>One affix a roll row can have: its Mods Id, wording and value ranges.</summary>
+public sealed record RollChoice(string Id, IReadOnlyList<string> Lines, IReadOnlyList<RollValue> Values);
 
 /// <summary>S→C: the unique's modifiers in item order, or why there are none.</summary>
 public sealed record RollsResponse(int RequestId, string Unique, bool Found, string? Error, IReadOnlyList<RollMod> Mods);
 
 /// <summary>C→S: make the unique with these values: one list per modifier of the <see cref="RollsResponse"/>, in its order,
-/// each value clamped to its range by the server.</summary>
-public sealed record RollsBuildRequest(int RequestId, string Unique, IReadOnlyList<IReadOnlyList<int>> Values);
+/// each value clamped to its range by the server. <paramref name="ModIds"/> holds the chosen affix per modifier (null:
+/// keep the rolled one); the values are then that affix's.</summary>
+public sealed record RollsBuildRequest(int RequestId, string Unique, IReadOnlyList<IReadOnlyList<int>> Values,
+    IReadOnlyList<string?>? ModIds = null);
 
 /// <summary>S→C: whether the item is in the inventory, and what to tell the player.</summary>
 public sealed record RollsBuildResponse(int RequestId, string Unique, bool Success, string Message);

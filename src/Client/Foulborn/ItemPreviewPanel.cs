@@ -106,10 +106,10 @@ public sealed class ItemPreviewPanel : IDisposable
     {
         _preview = preview;
         string rarityColour = FoulbornColours.ForRarity(preview.Rarity);
-        UiBits.Set(_name, Title(preview), 468f, TextFit.Normal * 1.3f, rarityColour);
-        UiBits.Set(_base, preview.BaseName, 468f, TextFit.Normal, rarityColour);
+        UiBits.Set(_name, Title(preview), 468f, TextFit.Normal * 1.3f, rarityColour, tip: false);
+        UiBits.Set(_base, preview.BaseName, 468f, TextFit.Normal, rarityColour, tip: false);
         string quality = preview.Quality > 0 ? $" | Quality +{preview.Quality}%" : "";
-        UiBits.Set(_props, $"Item Level {preview.ItemLevel}{quality}", 468f, TextFit.Small, FoulbornColours.Property);
+        UiBits.Set(_props, $"Item Level {preview.ItemLevel}{quality}", 468f, TextFit.Small, FoulbornColours.Property, tip: false);
         var flags = new List<string>();
         if (preview.Foulborn) flags.Add("Foulborn");
         if (preview.Fractured > 0) flags.Add($"{preview.Fractured} fractured");
@@ -143,9 +143,9 @@ public sealed class ItemPreviewPanel : IDisposable
     public void Clear(string message)
     {
         _preview = null;
-        UiBits.Set(_name, "", 468f, TextFit.Normal);
-        UiBits.Set(_base, "", 468f, TextFit.Normal);
-        UiBits.Set(_props, "", 468f, TextFit.Small);
+        UiBits.Set(_name, "", 468f, TextFit.Normal, tip: false);
+        UiBits.Set(_base, "", 468f, TextFit.Normal, tip: false);
+        UiBits.Set(_props, "", 468f, TextFit.Small, tip: false);
         UiBits.Set(_flags, "", 468f, TextFit.Small);
         _list.SetRows([.. TextFit.Wrap(message, _list.RowChars).Select(part => new ListRow(part, Theme.TextFaint, Selectable: false))]);
     }
@@ -188,6 +188,8 @@ public sealed class ItemPreviewPanel : IDisposable
         "empowered" => "Empowered modifier",
         "volatile" => "Changed by the Volatile Vaal Orb (past its roll)",
         "unique_implicit" => "Unique implicit",
+        "corrupted_implicit" => "Corruption implicit",
+        "eldritch_implicit" => "Eldritch implicit (Searing Exarch / Eater of Worlds)",
         "implicit" => "Implicit modifier",
         "enchant" => "Enchantment",
         _ => "Modifier",

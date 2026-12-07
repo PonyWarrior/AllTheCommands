@@ -12,6 +12,9 @@ namespace DualMod.AllTheCommands.Server.Foulborn;
 /// <param name="MaxPrefixes">The rare limit per side of the base.</param>
 /// <param name="MutationSlots">For each Foulborn modifier, the slots of the original it replaces (PoE Wiki's table); a
 /// modifier not in it may replace any slot.</param>
+/// <param name="CorruptedImplicit">A corruption implicit of the base at the item level, or null.</param>
+/// <param name="EldritchImplicit">A Searing Exarch or Eater of Worlds implicit the base can have, or null (always null
+/// for a unique).</param>
 public sealed record RuleContext(
     IReadOnlyList<FbModInfo> OwnImplicits,
     IReadOnlyList<FbModInfo> Originals,
@@ -21,7 +24,9 @@ public sealed record RuleContext(
     int MaxPrefixes,
     int MaxSuffixes,
     bool HasQuality,
-    IReadOnlyDictionary<string, IReadOnlyList<int>>? MutationSlots = null);
+    IReadOnlyDictionary<string, IReadOnlyList<int>>? MutationSlots = null,
+    Func<string, FbModInfo?>? CorruptedImplicit = null,
+    Func<string, FbModInfo?>? EldritchImplicit = null);
 
 /// <summary>One modifier of a checked spec, with its game data.</summary>
 public sealed record PlannedMod(FbModInfo Mod, string Role, IReadOnlyList<int> Values, int Slot, bool Fractured, bool Empowered);
@@ -30,10 +35,13 @@ public sealed record PlannedMod(FbModInfo Mod, string Role, IReadOnlyList<int> V
 /// <param name="Foulborn">At least one original modifier is replaced by a MutatedUnique* one.</param>
 public sealed record FoulbornPlan(FbSpec Spec, bool Foulborn, IReadOnlyList<PlannedMod> Mods)
 {
-    /// <summary>The implicits in item order: own implicits by slot, then the added unique implicits.</summary>
+    /// <summary>The implicits in item order: own implicits by slot, the Eldritch ones, the added unique implicits, then
+    /// the corruption implicits.</summary>
     public IEnumerable<PlannedMod> Implicits =>
         Mods.Where(m => m.Role == FoulbornRole.OwnImplicit).OrderBy(m => m.Slot)
-            .Concat(Mods.Where(m => m.Role == FoulbornRole.UniqueImplicit));
+            .Concat(Mods.Where(m => m.Role == FoulbornRole.EldritchImplicit).OrderBy(m => m.Mod.Generation))
+            .Concat(Mods.Where(m => m.Role == FoulbornRole.UniqueImplicit))
+            .Concat(Mods.Where(m => m.Role == FoulbornRole.CorruptedImplicit));
 
     /// <summary>The explicits in item order: fractured affixes first (the client reads the first FracturedCount
     /// explicits as fractured), then the unique's slots, then the other affixes.</summary>
@@ -55,6 +63,10 @@ public sealed record FoulbornPlan(FbSpec Spec, bool Foulborn, IReadOnlyList<Plan
 /// - affixes come from the base's own pool at the item level (ItemRolls.Pool), within the rarity's prefix and suffix
 ///   limits; one side may go one past its limit only when every affix of that side is fractured (Exciting Items'
 ///   extra fractured modifier);
+/// - an essence's modifier for the base's item class is an affix like any other (EssenceCrafting);
+/// - a corruption implicit (ItemRolls.CorruptedImplicitPool) needs a corrupted item, at most two (double corruption);
+/// - a Searing Exarch and an Eater of Worlds implicit go only on a normal, magic or rare helmet, body armour, pair of
+///   gloves or boots, at most one of each (ItemRolls.EldritchImplicit);
 /// - two modifiers of one family never share an item (ItemRolls, Exciting Items);
 /// - every value is in its range: the unique's own roll where it has one, else the modifier's.
 /// </summary>
@@ -109,7 +121,8 @@ public static class FoulbornRules
         foreach (var group in planned.GroupBy(p => p.Mod.Id).Where(g => g.Count() > 1))
             problems.Add($"{Label(group.First().Mod)} is on the item twice.");
         var reported = new HashSet<(string, string)>();
-        foreach (PlannedMod mod in planned.Where(p => p.Role is FoulbornRole.UniqueImplicit or FoulbornRole.Affix))
+        foreach (PlannedMod mod in planned.Where(p => p.Role is FoulbornRole.UniqueImplicit or FoulbornRole.Affix
+                     or FoulbornRole.CorruptedImplicit or FoulbornRole.EldritchImplicit))
             foreach (PlannedMod other in planned)
             {
                 if (other.Mod.Id == mod.Mod.Id || !other.Mod.Families.Intersect(mod.Mod.Families).Any()) continue;
@@ -121,6 +134,14 @@ public static class FoulbornRules
         int uniqueImplicits = planned.Count(p => p.Role == FoulbornRole.UniqueImplicit);
         if (uniqueImplicits > FoulbornProtocol.MaxUniqueImplicits)
             problems.Add($"At most {FoulbornProtocol.MaxUniqueImplicits} unique implicits.");
+
+        int corruptedImplicits = planned.Count(p => p.Role == FoulbornRole.CorruptedImplicit);
+        if (corruptedImplicits > 0 && !spec.Corrupted && !spec.Volatile)
+            problems.Add("Only a corrupted item has corruption implicits.");
+        if (corruptedImplicits > FoulbornProtocol.MaxCorruptedImplicits)
+            problems.Add($"At most {FoulbornProtocol.MaxCorruptedImplicits} corruption implicits.");
+        foreach (var group in planned.Where(p => p.Role == FoulbornRole.EldritchImplicit).GroupBy(p => p.Mod.Generation).Where(g => g.Count() > 1))
+            problems.Add($"At most one {(group.Key == FoulbornProtocol.ExarchGeneration ? "Searing Exarch" : "Eater of Worlds")} implicit.");
 
         var mutations = planned.Where(p => p.Role == FoulbornRole.Mutated).ToList();
         if (!unique && mutations.Count > 0) problems.Add("Only a unique can be Foulborn (have mutated modifiers).");
@@ -168,9 +189,20 @@ public static class FoulbornRules
                 problems.Add($"{choice.Id} is not a unique modifier that can go on this base.");
                 return null;
 
+            case FoulbornRole.CorruptedImplicit:
+                if (context.CorruptedImplicit?.Invoke(choice.Id) is { } corrupted) return corrupted;
+                problems.Add($"{choice.Id} is not a corruption implicit this base rolls at item level.");
+                return null;
+
+            case FoulbornRole.EldritchImplicit:
+                if (unique) { problems.Add($"{choice.Id}: Eldritch implicits go on normal, magic and rare items only."); return null; }
+                if (context.EldritchImplicit?.Invoke(choice.Id) is { } eldritch) return eldritch;
+                problems.Add($"{choice.Id} is not a Searing Exarch or Eater of Worlds implicit this base can have.");
+                return null;
+
             case FoulbornRole.Affix:
                 if (context.Affix(choice.Id) is { Generation: 1 or 2 } affix) return affix;
-                problems.Add($"{choice.Id} is not a prefix or suffix this base rolls at item level.");
+                problems.Add($"{choice.Id} is not a prefix or suffix this base rolls at item level (or an essence gives it).");
                 return null;
 
             default:

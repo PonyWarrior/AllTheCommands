@@ -89,12 +89,8 @@ public sealed class AllTheCommandsClientMod : IClientMod
 
         try
         {
-            var window = new MainWindow(context, TabFactories(context, client, foulborn));
-            window.Closed += () =>
-            {
-                if (ReferenceEquals(_window, window)) _window = null;
-            };
-            _window = window;
+            RefreshCapturedUiRoot(context);
+            OpenMainWindow(context, client, foulborn);
         }
         catch (Exception ex)
         {
@@ -103,6 +99,40 @@ public sealed class AllTheCommandsClientMod : IClientMod
             CloseWindow();
         }
     });
+
+    /// <summary>
+    /// LECE puts a loaded window under the UI root it captured last, and captures the root again only while a layout
+    /// loads, walking up from the new control. The game also loads layouts in detached trees, which leaves a root that
+    /// is not drawn: the first open after login landed there, "open" but unseen, so the next F8 closed it and only the
+    /// third showed it. Loading a tiny throwaway layout first makes LECE capture the live root, so the window that
+    /// follows goes under it.
+    /// </summary>
+    private static void RefreshCapturedUiRoot(IClientContext context)
+    {
+        const string probeId = "atc_root_probe";
+        try
+        {
+            context.Game.Ui.Load(AllTheCommandsProtocol.ListRowUiPath, probeId);
+        }
+        catch (Exception ex)
+        {
+            context.Logger.Warn($"Could not refresh the UI root before opening the window: {ex.Message}");
+        }
+        finally
+        {
+            context.Game.Ui.CloseWindow(probeId);
+        }
+    }
+
+    private void OpenMainWindow(IClientContext context, CommandClient client, FoulbornClient foulborn)
+    {
+        var window = new MainWindow(context, TabFactories(context, client, foulborn));
+        window.Closed += () =>
+        {
+            if (ReferenceEquals(_window, window)) _window = null;
+        };
+        _window = window;
+    }
 
     private void OnFrame(float deltaSeconds)
     {

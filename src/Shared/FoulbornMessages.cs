@@ -15,6 +15,15 @@ public static class FoulbornProtocol
     /// <summary>Most extra unique implicits an item may get (Exciting Items' limit).</summary>
     public const int MaxUniqueImplicits = 3;
 
+    /// <summary>Most corruption implicits an item may have (a double-corrupted item has two).</summary>
+    public const int MaxCorruptedImplicits = 2;
+
+    /// <summary>Mods.dat GenerationType of the Searing Exarch and the Eater of Worlds implicits (ItemRolls).</summary>
+    public const int ExarchGeneration = 28, EaterGeneration = 29;
+
+    /// <summary>Mods.dat GenerationType of corruption implicits (ItemRolls.CorruptedImplicit).</summary>
+    public const int CorruptedGeneration = 5;
+
     /// <summary>Highest quality the creator gives (ordinary quality currency stops at 20%).</summary>
     public const int MaxQuality = 20;
 
@@ -47,8 +56,16 @@ public static class FoulbornRole
     /// <summary>A unique item's modifier added as an extra implicit (Exciting Items' "unique implicit").</summary>
     public const string UniqueImplicit = "unique_implicit";
 
-    /// <summary>A prefix or suffix from the base's own affix pool at the item level.</summary>
+    /// <summary>A prefix or suffix from the base's own affix pool at the item level, or one an essence forces on the
+    /// base's item class.</summary>
     public const string Affix = "affix";
+
+    /// <summary>A corruption implicit (Vaal Orb) of the base: only on a corrupted item.</summary>
+    public const string CorruptedImplicit = "corrupted_implicit";
+
+    /// <summary>A Searing Exarch or Eater of Worlds implicit (Eldritch Ember or Ichor) of a normal, magic or rare helmet,
+    /// body armour, pair of gloves or boots: at most one of each.</summary>
+    public const string EldritchImplicit = "eldritch_implicit";
 }
 
 /// <summary>Which pool an affix query lists.</summary>
@@ -62,6 +79,16 @@ public static class FoulbornPool
 
     /// <summary>The base's prefixes and suffixes at the item level.</summary>
     public const string Affix = "affix";
+
+    /// <summary>The prefixes and suffixes the essences force on the base's item class (Essences.dat), any item level;
+    /// they join the item as affixes.</summary>
+    public const string Essence = "essence";
+
+    /// <summary>The base's corruption implicits at the item level.</summary>
+    public const string Corrupted = "corrupted";
+
+    /// <summary>The Searing Exarch and Eater of Worlds implicits the base can have, every tier.</summary>
+    public const string Eldritch = "eldritch";
 }
 
 /// <summary>One stat of a modifier and the range it rolls in (the unique's own range where it has one).</summary>
@@ -83,8 +110,8 @@ public sealed record FbStatRange(string Stat, int Min, int Max, bool Scalable = 
 public sealed record FbModInfo(string Id, string Name, int Generation, int Level, IReadOnlyList<string> Tags,
     IReadOnlyList<int> Families, IReadOnlyList<FbStatRange> Stats, IReadOnlyList<string> Lines, string Source, int Tier);
 
-/// <summary>An item class (ItemClasses Id and name) with how many bases and uniques it has.</summary>
-public sealed record FbClassInfo(string Id, string Name, int Bases, int Uniques);
+/// <summary>An item class (ItemClasses Id and name) with how many bases, uniques and legacy versions of uniques it has.</summary>
+public sealed record FbClassInfo(string Id, string Name, int Bases, int Uniques, int Legacy = 0);
 
 /// <summary>One craftable base.</summary>
 public sealed record FbBaseInfo(string Id, string Name, string ClassId, string ClassName, int DropLevel, int Width, int Height,
@@ -92,7 +119,9 @@ public sealed record FbBaseInfo(string Id, string Name, string ClassId, string C
 
 /// <summary>One unique (one entry per variant: "Name (Variant)").</summary>
 /// <param name="Mutations">How many MutatedUnique* (Foulborn) modifiers it has; 0 means no Foulborn version exists.</param>
-public sealed record FbUniqueInfo(string Name, string BaseId, string BaseName, string ClassId, string ClassName, int Mutations);
+/// <param name="Legacy">An older version of the unique (Path of Building's legacy variants), not the one the game drops.</param>
+public sealed record FbUniqueInfo(string Name, string BaseId, string BaseName, string ClassId, string ClassName, int Mutations,
+    bool Legacy = false);
 
 /// <summary>C→S: the item classes.</summary>
 public sealed record FbClassesRequest(int RequestId);
@@ -106,7 +135,9 @@ public sealed record FbBasesRequest(int RequestId, string Query, string ClassId,
 public sealed record FbBasesResponse(int RequestId, IReadOnlyList<FbBaseInfo> Bases, int Total, int Offset);
 
 /// <summary>C→S: a page of uniques; <paramref name="FoulbornOnly"/> keeps those with a Foulborn version.</summary>
-public sealed record FbUniquesRequest(int RequestId, string Query, string ClassId, bool FoulbornOnly, int Offset, int Limit);
+/// <param name="Legacy">List the uniques' legacy versions instead of the current ones.</param>
+public sealed record FbUniquesRequest(int RequestId, string Query, string ClassId, bool FoulbornOnly, int Offset, int Limit,
+    bool Legacy = false);
 
 public sealed record FbUniquesResponse(int RequestId, IReadOnlyList<FbUniqueInfo> Uniques, int Total, int Offset);
 
@@ -168,7 +199,8 @@ public sealed record FbSpec(string Mode, string Unique, string BaseId, string Ra
 public sealed record FbBuildRequest(int RequestId, FbSpec Spec, bool Deliver);
 
 /// <summary>One tooltip line of a built item.</summary>
-/// <param name="Kind">implicit, unique_implicit, explicit, mutated, fractured, empowered, enchant, crafted.</param>
+/// <param name="Kind">implicit, unique_implicit, corrupted_implicit, eldritch_implicit, explicit, mutated, fractured,
+/// empowered, enchant, crafted.</param>
 public sealed record FbPreviewLine(string Text, string Kind);
 
 /// <summary>The item exactly as the server built it.</summary>

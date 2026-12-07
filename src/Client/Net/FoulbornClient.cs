@@ -48,8 +48,8 @@ public sealed class FoulbornClient : IDisposable
     public void RequestBases(string query, string classId, int offset, int limit) =>
         _context.Net.Send(new FbBasesRequest(_basesId = ++_nextId, query, classId, offset, limit));
 
-    public void RequestUniques(string query, string classId, bool foulbornOnly, int offset, int limit) =>
-        _context.Net.Send(new FbUniquesRequest(_uniquesId = ++_nextId, query, classId, foulbornOnly, offset, limit));
+    public void RequestUniques(string query, string classId, bool foulbornOnly, int offset, int limit, bool legacy = false) =>
+        _context.Net.Send(new FbUniquesRequest(_uniquesId = ++_nextId, query, classId, foulbornOnly, offset, limit, legacy));
 
     public void RequestBaseDetail(string baseId, int itemLevel) =>
         _context.Net.Send(new FbBaseDetailRequest(_baseDetailId = ++_nextId, baseId, itemLevel));

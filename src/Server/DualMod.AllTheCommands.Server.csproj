@@ -11,6 +11,7 @@
     <Compile Remove="AllTheCommandsLocalExileEntry.cs;FoulbornGatewayHost.cs;UniqueRollsGatewayHost.cs" />
     <None Include="AllTheCommandsLocalExileEntry.cs;FoulbornGatewayHost.cs;UniqueRollsGatewayHost.cs" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="Foulborn/foulborn-wiki.tsv" LogicalName="AllTheCommands.foulborn-wiki.tsv" />
+    <EmbeddedResource Include="Foulborn/legacy-uniques.tsv" LogicalName="AllTheCommands.legacy-uniques.tsv" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Shared\DualMod.AllTheCommands.Shared.csproj" />

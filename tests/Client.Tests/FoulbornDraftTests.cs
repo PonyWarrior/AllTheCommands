@@ -196,4 +196,43 @@ public sealed class FoulbornDraftTests
         draft.SetVolatile(true);
         Assert.False(draft.Volatile);
     }
+
+    [Fact]
+    public void Corruption_implicit_needs_corruption_and_goes_with_it()
+    {
+        var draft = RareDraft();
+        var vaal = Mod("Vaal1", FoulbornProtocol.CorruptedGeneration, 30);
+        Assert.NotNull(draft.CanAdd(vaal, FoulbornPool.Corrupted, null));
+        draft.Corrupted = true;
+        Assert.Null(draft.CanAdd(vaal, FoulbornPool.Corrupted, null));
+        var added = draft.Add(vaal, FoulbornPool.Corrupted, null, new Random(1));
+        Assert.Equal(FoulbornRole.CorruptedImplicit, added.Role);
+        Assert.True(added.Added && added.IsImplicit);
+        draft.Add(Mod("Vaal2", FoulbornProtocol.CorruptedGeneration, 31), FoulbornPool.Corrupted, null, new Random(1));
+        Assert.NotNull(draft.CanAdd(Mod("Vaal3", FoulbornProtocol.CorruptedGeneration, 32), FoulbornPool.Corrupted, null));
+        Assert.Equal(2, draft.RemoveCorruptedImplicits());
+        Assert.DoesNotContain(draft.Mods, m => m.Role == FoulbornRole.CorruptedImplicit);
+    }
+
+    [Fact]
+    public void One_eldritch_implicit_per_influence_on_a_base_only()
+    {
+        var draft = RareDraft();
+        var exarch = Mod("ExarchA1", FoulbornProtocol.ExarchGeneration, 40);
+        draft.Add(exarch, FoulbornPool.Eldritch, null, new Random(1));
+        Assert.NotNull(draft.CanAdd(Mod("ExarchB1", FoulbornProtocol.ExarchGeneration, 41), FoulbornPool.Eldritch, null));
+        Assert.Null(draft.CanAdd(Mod("EaterA1", FoulbornProtocol.EaterGeneration, 42), FoulbornPool.Eldritch, null));
+        Assert.NotNull(UniqueDraft().CanAdd(exarch, FoulbornPool.Eldritch, null));
+    }
+
+    [Fact]
+    public void Essence_mod_is_an_affix_within_the_limits()
+    {
+        var draft = RareDraft();
+        draft.Rarity = "magic";
+        var added = draft.Add(Mod("EssPre", 1, 50), FoulbornPool.Essence, null, new Random(1));
+        Assert.Equal(FoulbornRole.Affix, added.Role);
+        Assert.NotNull(draft.CanAdd(Mod("Pre2", 1, 51), FoulbornPool.Affix, null));
+        Assert.Equal(FoulbornRole.Affix, draft.ToSpec().Mods.Single(m => m.Id == "EssPre").Role);
+    }
 }

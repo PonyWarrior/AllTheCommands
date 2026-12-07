@@ -9,7 +9,8 @@ namespace DualMod.AllTheCommands.Client.Foulborn;
 /// <summary>
 /// The left column: the unique selector (unique mode) or the item base selector (base mode). Both lists come from the
 /// server a page at a time, searched by name and filtered by item class (ItemClasses, as the game data has them); the
-/// unique list can keep only uniques that have a Foulborn version.
+/// unique list's toggle steps through the uniques that have a Foulborn version, all uniques, and the uniques' legacy
+/// versions.
 /// </summary>
 public sealed class SourceSelector : IDisposable
 {
@@ -21,7 +22,7 @@ public sealed class SourceSelector : IDisposable
     private readonly FoulbornClient _client;
     private readonly ScrollingList _list;
     private readonly PolledTextBox _search;
-    private readonly IComboBox _classCombo;
+    private readonly ClassPicker _classPicker;
     private readonly ILabel? _title, _count, _page, _toggleCaption, _selName, _selBase;
     private readonly ILabel?[] _selLines;
 
@@ -29,8 +30,10 @@ public sealed class SourceSelector : IDisposable
     private List<string> _classIds = [""];
     private IReadOnlyList<FbUniqueInfo> _uniques = [];
     private IReadOnlyList<FbBaseInfo> _bases = [];
+    private enum UniqueFilter { FoulbornOnly, All, Legacy }
+
     private string _mode = FoulbornMode.Unique;
-    private bool _foulbornOnly = true;
+    private UniqueFilter _filter = UniqueFilter.FoulbornOnly;
     private int _offset;
     private int _total;
     private string? _selectedKey;
@@ -42,7 +45,6 @@ public sealed class SourceSelector : IDisposable
     {
         _context = context;
         _client = client;
-        IUiService ui = context.Game.Ui;
         _title = layout.Find<ILabel>("source_title");
         _count = layout.Find<ILabel>("source_count_label");
         _page = layout.Find<ILabel>("source_page_label");
@@ -54,19 +56,27 @@ public sealed class SourceSelector : IDisposable
         _search = new PolledTextBox(layout.Require<ITextBox>("source_search_box"), 64);
         _search.Settled += _ => Reload(0);
         if (layout.Find<IButton>("source_clear_button") is { } clear)
-            clear.Clicked += () => { _search.Write(string.Empty); if (_classCombo is not null) _classCombo.SelectedIndex = 0; Reload(0); };
+            clear.Clicked += () => { _search.Write(string.Empty); _classPicker?.Select(0); _classPicker?.Close(); Reload(0); };
 
-        _classCombo = UiBits.Combo(ui, layout.Require<IUiControl>("source_class_host"), "atc_fb_class_combo", 320f, 32f, [AllClasses]);
-        _classCombo.SelectionChanged += _ => Reload(0);
+        _classPicker = new ClassPicker(context, layout);
+        _classPicker.SetItems([AllClasses], 0);
+        _classPicker.Changed += () => Reload(0);
 
         if (layout.Find<IButton>("source_toggle_button") is { } toggle)
-            toggle.Clicked += () => { _foulbornOnly = !_foulbornOnly; ShowToggle(); Reload(0); };
+            toggle.Clicked += () =>
+            {
+                _filter = (UniqueFilter)(((int)_filter + 1) % 3);
+                ShowToggle();
+                // The class counts are of what the list shows: legacy versions or current uniques.
+                FillClasses();
+                Reload(0);
+            };
         if (layout.Find<IButton>("source_prev_button") is { } prev)
             prev.Clicked += () => { if (_offset > 0) Reload(Math.Max(0, _offset - PageSize)); };
         if (layout.Find<IButton>("source_next_button") is { } next)
             next.Clicked += () => { if (_offset + PageSize < _total) Reload(_offset + PageSize); };
 
-        _list = new ScrollingList(context, layout.Require<IUiControl>("source_list_host"), "atc_fb_src", ListWidth, 14 * Theme.RowHeight, small: true);
+        _list = new ScrollingList(context, layout.Require<IUiControl>("source_list_host"), "atc_fb_src", ListWidth, 14 * Theme.RowHeight, small: true, wrap: true);
         _list.RowSelected += OnRowSelected;
 
         _client.ClassesReceived += OnClasses;
@@ -80,6 +90,7 @@ public sealed class SourceSelector : IDisposable
     {
         _mode = mode;
         _selectedKey = null;
+        _classPicker.Close();
         UiBits.Set(_title, mode == FoulbornMode.Unique ? "UNIQUE TEMPLATE" : "ITEM BASE", 316f, TextFit.SmallCaps, Theme.Gold);
         ShowToggle();
         FillClasses();
@@ -99,7 +110,8 @@ public sealed class SourceSelector : IDisposable
         if (draft.Mode == FoulbornMode.Unique && draft.Unique is { } unique)
         {
             UiBits.Set(_selName, unique.Name, 320f, TextFit.Normal, FoulbornColours.UniqueName);
-            UiBits.Set(_selBase, $"{unique.BaseName} - {unique.ClassName}", 320f, TextFit.Small, Theme.TextMuted);
+            UiBits.Set(_selBase, $"{unique.BaseName} - {unique.ClassName}" + (unique.Legacy ? " - legacy version" : ""),
+                320f, TextFit.Small, Theme.TextMuted);
             UiBits.Set(_selLines[0], unique.Mutations > 0 ? $"{unique.Mutations} Foulborn modifier(s) available" : "No Foulborn version of this unique",
                 320f, TextFit.Small, unique.Mutations > 0 ? FoulbornColours.Mutated : Theme.TextFaint);
             UiBits.Set(_selLines[1], draft.Base?.ImplicitLines.FirstOrDefault() ?? string.Empty, 320f, TextFit.Small, FoulbornColours.Modifier);
@@ -118,12 +130,18 @@ public sealed class SourceSelector : IDisposable
     {
         _search.OnFrame(deltaSeconds);
         _list.OnFrame();
+        _classPicker.OnFrame();
     }
 
     private void ShowToggle()
     {
         if (_toggleCaption is null) return;
-        _toggleCaption.Text = _mode == FoulbornMode.Unique ? (_foulbornOnly ? "Foulborn: only" : "Foulborn: all") : "";
+        _toggleCaption.Text = _mode != FoulbornMode.Unique ? "" : _filter switch
+        {
+            UniqueFilter.FoulbornOnly => "Foulborn: only",
+            UniqueFilter.All => "Foulborn: all",
+            _ => "Legacy versions",
+        };
     }
 
     private void OnClasses(FbClassesResponse response)
@@ -138,21 +156,27 @@ public sealed class SourceSelector : IDisposable
         Reload(0);
     }
 
+    /// <summary>How many entries of the class the list can show: bases, legacy versions or current uniques.</summary>
+    private int CountOf(FbClassInfo c) =>
+        _mode != FoulbornMode.Unique ? c.Bases : _filter == UniqueFilter.Legacy ? c.Legacy : c.Uniques;
+
+    /// <summary>The classes with something to show, each with its count; the chosen class stays chosen while it has.</summary>
     private void FillClasses()
     {
-        string? keep = _classCombo.SelectedText;
-        var shown = _classes.Where(c => _mode == FoulbornMode.Unique ? c.Uniques > 0 : c.Bases > 0).ToList();
+        string keep = ClassId;
+        var shown = _classes.Where(c => CountOf(c) > 0).ToList();
         _classIds = ["", .. shown.Select(c => c.Id)];
-        UiBits.Refill(_classCombo, [AllClasses, .. shown.Select(c => $"{c.Name} ({(_mode == FoulbornMode.Unique ? c.Uniques : c.Bases)})")], keep);
+        _classPicker.SetItems([AllClasses, .. shown.Select(c => $"{c.Name} ({CountOf(c)})")], keep.Length == 0 ? 0 : _classIds.IndexOf(keep));
     }
 
-    private string ClassId => _classCombo.SelectedIndex > 0 && _classCombo.SelectedIndex < _classIds.Count ? _classIds[_classCombo.SelectedIndex] : "";
+    private string ClassId => _classPicker.SelectedIndex > 0 && _classPicker.SelectedIndex < _classIds.Count ? _classIds[_classPicker.SelectedIndex] : "";
 
     private void Reload(int offset)
     {
         if (_classes.Count == 0) return;
         _offset = offset;
-        if (_mode == FoulbornMode.Unique) _client.RequestUniques(_search.Text, ClassId, _foulbornOnly, offset, PageSize);
+        if (_mode == FoulbornMode.Unique)
+            _client.RequestUniques(_search.Text, ClassId, _filter == UniqueFilter.FoulbornOnly, offset, PageSize, _filter == UniqueFilter.Legacy);
         else _client.RequestBases(_search.Text, ClassId, offset, PageSize);
     }
 
@@ -165,7 +189,12 @@ public sealed class SourceSelector : IDisposable
         var rows = _uniques.Select(u => new ListRow(u.Name, u.Mutations > 0 ? FoulbornColours.UniqueName : Theme.TextMuted,
             Tooltip: () => UniqueTooltip(u))).ToList();
         int selected = _uniques.ToList().FindIndex(u => u.Name == _selectedKey);
-        ShowRows(rows, selected, _foulbornOnly ? "No Foulborn unique matches" : "No unique matches");
+        ShowRows(rows, selected, _filter switch
+        {
+            UniqueFilter.FoulbornOnly => "No Foulborn unique matches",
+            UniqueFilter.Legacy => "No legacy version matches",
+            _ => "No unique matches",
+        });
     }
 
     private void OnBases(FbBasesResponse response)
@@ -190,6 +219,7 @@ public sealed class SourceSelector : IDisposable
 
     private void OnRowSelected(int index)
     {
+        _classPicker.Close();
         if (_mode == FoulbornMode.Unique && index < _uniques.Count)
         {
             _selectedKey = _uniques[index].Name;
@@ -213,6 +243,8 @@ public sealed class SourceSelector : IDisposable
                 ? new TooltipLine($"{unique.Mutations} Foulborn (MutatedUnique) modifiers", FoulbornColours.Mutated)
                 : new TooltipLine("No Foulborn version: it can still get unique implicits.", Theme.TextMuted),
         };
+        if (unique.Legacy)
+            lines.Add(new TooltipLine("Legacy version: the modifiers and ranges it had before this change.", Theme.TextMuted));
         return TooltipContent.FromLines(unique.Name, lines, ItemRarity.Unique, FoulbornColours.UniqueName);
     }
 
@@ -233,5 +265,6 @@ public sealed class SourceSelector : IDisposable
         UniquePicked = null;
         BasePicked = null;
         _list.Dispose();
+        _classPicker.Dispose();
     }
 }
