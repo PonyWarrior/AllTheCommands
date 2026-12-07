@@ -69,7 +69,7 @@ public sealed class SourceSelector : IDisposable
         if (layout.Find<IButton>("source_next_button") is { } next)
             next.Clicked += () => { if (_offset + PageSize < _total) Reload(_offset + PageSize); };
 
-        _list = new ScrollingList(context, layout.Require<IUiControl>("source_list_host"), "atc_fb_src", ListWidth, 14 * Theme.RowHeight, small: true);
+        _list = new ScrollingList(context, layout.Require<IUiControl>("source_list_host"), "atc_fb_src", ListWidth, 14 * Theme.RowHeight, small: true, wrap: true);
         _list.RowSelected += OnRowSelected;
 
         _client.ClassesReceived += OnClasses;
