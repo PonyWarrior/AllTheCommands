@@ -18,6 +18,8 @@ public static class AllTheCommandsProtocol
     public const string ClusterThemeKind = "cluster_theme";
     public const string ClusterNotableKind = "cluster_notable";
     public const string TimelessKind = "timeless";
+    public const string UniqueJewelKind = "unique_jewel";
+    public const string RadiusJewelKind = "radius_jewel";
     public const string TimelessConquerorKind = "timeless_conqueror";
     public const string PanelWindowId = "all_the_commands_panel";
     public const string SlotButtonId = "all-the-commands.panel";

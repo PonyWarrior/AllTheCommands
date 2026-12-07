@@ -165,6 +165,13 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
                 .Select(g => (g.Key.Replace(' ', '_').ToLowerInvariant(),
                     $"{g.Key} ({string.Join(", ", g.Select(t => t.Size).Distinct().Order().Select(SizeName))})")),
             AllTheCommandsProtocol.ClusterNotableKind => ClusterNotables(),
+            // /unique_jewel and /radius_jewel take the whole name, spaces and all, as their only argument.
+            AllTheCommandsProtocol.UniqueJewelKind => UniqueJewelCatalogue.Global.Concat(UniqueJewelCatalogue.Special)
+                .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+                .Select(e => (e.Name, e.Corrupted ? $"{e.Base}, corrupted" : e.Base)),
+            AllTheCommandsProtocol.RadiusJewelKind => RadiusJewelCatalogue.All
+                .GroupBy(e => e.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+                .Select(e => (e.Name, e.Base)),
             AllTheCommandsProtocol.TimelessKind => TimelessJewelCatalog.All
                 .Select(e => (TimelessToken(e), $"{e.Name} ({e.Faction}, seed {e.DisplayedMinSeed}-{e.DisplayedMaxSeed})")),
             AllTheCommandsProtocol.TimelessConquerorKind => TimelessJewelCatalog.All

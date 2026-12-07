@@ -225,8 +225,16 @@ public static class CommandCatalog
         {
             Params = [ParamSpec.Number("Roll", optional: true, min: 0, max: 1000)],
         },
-        ["unique_jewel"] = new(Jewels, "Unique Jewel") { Params = [ParamSpec.Text("Jewel", hint: "name or list")] },
-        ["radius_jewel"] = new(Jewels, "Radius Jewel") { Params = [ParamSpec.Text("Jewel", hint: "name or list")] },
+        ["unique_jewel"] = new(Jewels, "Unique Jewel")
+        {
+            Description = "A global unique jewel, max-rolled, into the inventory.",
+            Params = [ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.UniqueJewelKind)],
+        },
+        ["radius_jewel"] = new(Jewels, "Radius Jewel")
+        {
+            Description = "A radius unique jewel, max-rolled, into the inventory.",
+            Params = [ParamSpec.Lookup("Jewel", AllTheCommandsProtocol.RadiusJewelKind)],
+        },
         ["impossible_escape"] = new(Jewels, "Impossible Escape")
         {
             Description = "An Impossible Escape for the chosen keystone, into the inventory.",
