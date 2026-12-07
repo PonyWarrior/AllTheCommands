@@ -4,18 +4,20 @@ namespace DualMod.AllTheCommands.Client.Ui;
 public static class RowSnap
 {
     /// <summary>
-    /// The whole-row offset to settle on after the scroll moved from <paramref name="start"/> to <paramref name="offset"/>.
-    /// Any move goes at least one row in its own direction: one wheel notch scrolls less than half a row, and rounding
-    /// to the nearest row pulled it straight back, so the list jumped backwards and barely moved.
+    /// The whole-row position to settle on after the content moved from <paramref name="start"/> to
+    /// <paramref name="top"/> (both in layout units). Any move goes at least one row in its own direction: one wheel
+    /// notch scrolls less than half a row natively, and rounding to the nearest row pulled it straight back.
     /// </summary>
-    public static float Settle(float start, float offset, float rowHeight, float max)
+    /// <param name="wheelRows">Rows the mouse wheel asked for in the direction of the move (notches times rows per
+    /// notch), or 0 when the move came from elsewhere (the scrollbar); it replaces the distance the game scrolled.</param>
+    public static float Settle(float start, float top, float rowHeight, float max, int wheelRows = 0)
     {
         max = Math.Max(0f, max);
-        float delta = offset - start;
+        float delta = top - start;
         if (Math.Abs(delta) < 0.5f)
             return Math.Clamp(start, 0f, max);
 
-        float rows = Math.Max(1f, MathF.Round(Math.Abs(delta) / rowHeight));
+        float rows = wheelRows > 0 ? wheelRows : Math.Max(1f, MathF.Round(Math.Abs(delta) / rowHeight));
         float target = start + MathF.Sign(delta) * rows * rowHeight;
         if (target >= max) return max;
         return Math.Clamp(MathF.Round(target / rowHeight) * rowHeight, 0f, max);

@@ -89,19 +89,8 @@ public sealed class AllTheCommandsClientMod : IClientMod
 
         try
         {
-            // LECE puts a window under the UI root it captured last, and only re-captures it while a layout loads. The
-            // first open after login could land under a stale root that is not drawn: the window was "open" but unseen,
-            // so the next F8 closed it and only the third showed it. Loading our own layout fixes the root, so when the
-            // root changed under us, open once more and the window goes under the live one.
-            nint rootBefore = context.Game.Ui.GetRootControl()?.NativeHandle ?? 0;
+            RefreshCapturedUiRoot(context);
             OpenMainWindow(context, client, foulborn);
-            nint rootAfter = context.Game.Ui.GetRootControl()?.NativeHandle ?? 0;
-            if (rootAfter != 0 && rootAfter != rootBefore)
-            {
-                context.Logger.Info("UI root changed while the window opened; reopening it under the new root.");
-                CloseWindow();
-                OpenMainWindow(context, client, foulborn);
-            }
         }
         catch (Exception ex)
         {
@@ -110,6 +99,30 @@ public sealed class AllTheCommandsClientMod : IClientMod
             CloseWindow();
         }
     });
+
+    /// <summary>
+    /// LECE puts a loaded window under the UI root it captured last, and captures the root again only while a layout
+    /// loads, walking up from the new control. The game also loads layouts in detached trees, which leaves a root that
+    /// is not drawn: the first open after login landed there, "open" but unseen, so the next F8 closed it and only the
+    /// third showed it. Loading a tiny throwaway layout first makes LECE capture the live root, so the window that
+    /// follows goes under it.
+    /// </summary>
+    private static void RefreshCapturedUiRoot(IClientContext context)
+    {
+        const string probeId = "atc_root_probe";
+        try
+        {
+            context.Game.Ui.Load(AllTheCommandsProtocol.ListRowUiPath, probeId);
+        }
+        catch (Exception ex)
+        {
+            context.Logger.Warn($"Could not refresh the UI root before opening the window: {ex.Message}");
+        }
+        finally
+        {
+            context.Game.Ui.CloseWindow(probeId);
+        }
+    }
 
     private void OpenMainWindow(IClientContext context, CommandClient client, FoulbornClient foulborn)
     {
