@@ -77,13 +77,13 @@ public sealed class CommandClient : IDisposable
 
     /// <summary>Makes a unique with chosen rolls, as an execute of <paramref name="command"/> (one at a time; the answer
     /// comes through <see cref="ExecuteCompleted"/>); false (and nothing sent) while another one is running.</summary>
-    public bool BuildRolls(string command, string unique, IReadOnlyList<IReadOnlyList<int>> values)
+    public bool BuildRolls(string command, string unique, IReadOnlyList<IReadOnlyList<int>> values, IReadOnlyList<string?>? modIds = null)
     {
         if (IsExecuting) return false;
         _executeId = ++_nextId;
         _executeCommand = command;
         _executeElapsed = 0f;
-        _context.Net.Send(new RollsBuildRequest(_executeId, unique, values));
+        _context.Net.Send(new RollsBuildRequest(_executeId, unique, values, modIds));
         return true;
     }
 

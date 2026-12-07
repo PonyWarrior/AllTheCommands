@@ -41,6 +41,7 @@ public sealed class CommandDetailView : IDisposable
     // The long-text preview under a ParamSpec.Preview parameter: preview_line_* in GmCommandsTab.ui.
     public const int PreviewLines = 14;
     public const float PreviewLineWidth = 904f;
+    private const float RollRowHeight = 28f;
 
     private readonly IClientContext _context;
     private readonly CommandClient _client;
@@ -70,6 +71,7 @@ public sealed class CommandDetailView : IDisposable
     private readonly IUiControl _previewPanel;
     private readonly ILabel[] _previewLines = new ILabel[PreviewLines];
     private int _previewSlot = -1;
+    private bool _rollsSyncing;
 
     private CommandEntry? _entry;
     private IReadOnlyList<ValueOption> _suggestionValues = [];
@@ -140,10 +142,18 @@ public sealed class CommandDetailView : IDisposable
                 boxes[v] = root.Require<ITextBox>($"roll_value_{i}_{v}");
                 boxes[v].MaxLength = 8;
             }
-            _rollRows[i] = new RollRow(root.Require<IUiControl>($"roll_row_{i}"), root.Require<ILabel>($"roll_label_{i}"),
-                root.Require<ILabel>($"roll_full_{i}"), boxes);
+            IUiControl rowControl = root.Require<IUiControl>($"roll_row_{i}");
+            // A row whose affix can vary shows a drop-down of its affixes in place of the label.
+            IComboBox choice = context.Game.Ui.CreateComboBox(rowControl, $"roll_choice_{i}");
+            choice.SetPosition(0f, 0f);
+            choice.SetSize(RollLabelWidth, RollRowHeight);
+            choice.Visible = false;
+            choice.SelectionChanged += selected => OnAffixChosen(index, selected);
+            _rollRows[i] = new RollRow(rowControl, root.Require<ILabel>($"roll_label_{i}"),
+                root.Require<ILabel>($"roll_full_{i}"), boxes, choice);
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Label, () => RollTooltip(index)));
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Full, () => RollTooltip(index)));
+            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Choice, () => RollTooltip(index)));
         }
 
         _previewCaption = root.Require<ILabel>("preview_caption");
@@ -462,13 +472,13 @@ public sealed class CommandDetailView : IDisposable
         Disarm();
         if (CurrentRolls(entry) is { } rolls)
         {
-            var (chosen, rollError) = ChosenRolls(rolls);
+            var (chosen, modIds, rollError) = ChosenRolls(rolls);
             if (chosen is null)
             {
                 SetResult(rollError ?? "A roll is not valid.", Theme.Warning, []);
                 return;
             }
-            if (!_client.BuildRolls(entry.Name, rolls.Unique, chosen))
+            if (!_client.BuildRolls(entry.Name, rolls.Unique, chosen, modIds))
             {
                 SetResult("Another command is still running.", Theme.Warning, []);
                 return;
@@ -617,13 +627,24 @@ public sealed class CommandDetailView : IDisposable
             : null;
 
     /// <summary>A value a player can choose: its range has more than one value.</summary>
-    private static List<int> Editable(RollMod mod)
+    private static List<int> Editable(IReadOnlyList<RollValue> values)
     {
         var editable = new List<int>();
-        for (int v = 0; v < mod.Values.Count && editable.Count < RollValuesPerRow; v++)
-            if (mod.Values[v].Min != mod.Values[v].Max) editable.Add(v);
+        for (int v = 0; v < values.Count && editable.Count < RollValuesPerRow; v++)
+            if (values[v].Min != values[v].Max) editable.Add(v);
         return editable;
     }
+
+    /// <summary>The affix a row shows: the chosen option of a row that has options, else the modifier itself.</summary>
+    private RollChoice? ChosenOption(int index) =>
+        _rolls is { } rolls && index < rolls.Mods.Count && index < RollRows && rolls.Mods[index].Options is { } options
+        && _rollRows[index].Chosen is int chosen && chosen >= 0 && chosen < options.Count
+            ? options[chosen]
+            : null;
+
+    private IReadOnlyList<RollValue> ShownValues(int index, RollMod mod) => ChosenOption(index)?.Values ?? mod.Values;
+
+    private IReadOnlyList<string> ShownLines(int index, RollMod mod) => ChosenOption(index)?.Lines ?? mod.Lines;
 
     private void OnRollsReceived(RollsResponse response)
     {
@@ -641,48 +662,103 @@ public sealed class CommandDetailView : IDisposable
         }
 
         _rolls = response;
-        int editable = response.Mods.Count(m => Editable(m).Count > 0);
+        int editable = response.Mods.Count(m => Editable(m.Values).Count > 0 || m.Options is not null);
         string more = response.Mods.Count > RollRows ? $", {response.Mods.Count - RollRows} more at max" : string.Empty;
         _rollsCaption.Text = TextFit.Fit(editable == 0
             ? "Rolls - all fixed"
-            : $"Rolls - empty box = max{more}", RollFullWidth, TextFit.SmallCaps);
+            : response.Mods.Any(m => m.Options is not null)
+                ? $"Rolls - pick the affix, empty box = max{more}"
+                : $"Rolls - empty box = max{more}", RollFullWidth, TextFit.SmallCaps);
         _rollsCaption.ForegroundColor = "rgb(150, 92, 70)";
 
         for (int i = 0; i < RollRows && i < response.Mods.Count; i++)
         {
             RollMod mod = response.Mods[i];
             RollRow row = _rollRows[i];
-            List<int> values = Editable(mod);
             row.Row.Visible = true;
+            row.Chosen = -1;
+            if (mod.Options is { } options)
+            {
+                _rollsSyncing = true;
+                try
+                {
+                    row.Choice.ClearItems();
+                    foreach (RollChoice option in options)
+                        row.Choice.AddItem(TextFit.Fit(string.Join(" / ", option.Lines), RollLabelWidth - 30f, TextFit.Small));
+                    row.Chosen = Math.Max(0, options.ToList().FindIndex(o => o.Id == mod.Id));
+                    row.Choice.SelectedIndex = row.Chosen;
+                }
+                finally { _rollsSyncing = false; }
+            }
+            ShowRow(i);
+        }
+    }
+
+    /// <summary>Lays out one roll row for the affix it shows: the drop-down or a label, and a box per value to choose
+    /// (reset to that affix's start values).</summary>
+    private void ShowRow(int index)
+    {
+        if (_rolls is not { } rolls || index >= rolls.Mods.Count) return;
+        RollMod mod = rolls.Mods[index];
+        RollRow row = _rollRows[index];
+        IReadOnlyList<RollValue> shownValues = ShownValues(index, mod);
+        List<int> values = Editable(shownValues);
+        float width = values.Count switch { 0 => RollFullWidth, 1 => RollOneBoxLabelWidth, _ => RollLabelWidth };
+        bool choosing = mod.Options is not null;
+        row.Choice.Visible = choosing;
+        Array.Fill(row.ValueIndex, -1);
+        if (choosing)
+        {
+            row.Choice.SetSize(width - 6f, RollRowHeight);
+            row.Label.Visible = false;
+            row.Full.Visible = false;
+        }
+        else
+        {
             // A modifier with nothing to choose uses the full-width label; the others leave room for their boxes.
             string text = string.Join(" / ", mod.Lines);
             ILabel shownLabel = values.Count > 0 ? row.Label : row.Full;
             row.Label.Visible = values.Count > 0;
             row.Full.Visible = values.Count == 0;
-            shownLabel.Text = TextFit.Fit(text, (values.Count switch { 0 => RollFullWidth, 1 => RollOneBoxLabelWidth, _ => RollLabelWidth }) - 24f, TextFit.Small); // a margin: a line too long wraps onto the next row
+            shownLabel.Text = TextFit.Fit(text, width - 24f, TextFit.Small); // a margin: a line too long wraps onto the next row
             shownLabel.ForegroundColor = values.Count == 0 ? Theme.TextMuted : mod.Section == "implicit" ? Theme.TextMuted : Theme.Text;
-            for (int v = 0; v < RollValuesPerRow; v++)
-            {
-                // With one value the box sits at the right edge, under the second column.
-                int slot = values.Count == 1 ? RollValuesPerRow - 1 : v;
-                bool shown = values.Count == 1 ? v == RollValuesPerRow - 1 : v < values.Count;
-                row.Boxes[v].Visible = shown;
-                if (!shown) continue;
-                int valueIndex = values[values.Count == 1 ? 0 : v];
-                row.ValueIndex[slot] = valueIndex;
-                TextBoxText.Write(row.Boxes[v], mod.Values[valueIndex].Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            }
+        }
+        for (int v = 0; v < RollValuesPerRow; v++)
+        {
+            // With one value the box sits at the right edge, under the second column.
+            int slot = values.Count == 1 ? RollValuesPerRow - 1 : v;
+            bool shown = values.Count == 1 ? v == RollValuesPerRow - 1 : v < values.Count;
+            row.Boxes[v].Visible = shown;
+            if (!shown) continue;
+            int valueIndex = values[values.Count == 1 ? 0 : v];
+            row.ValueIndex[slot] = valueIndex;
+            TextBoxText.Write(row.Boxes[v], shownValues[valueIndex].Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
     }
 
-    /// <summary>One list of values per modifier, in the server's order: the typed ones, the rest at their start value.</summary>
-    private (IReadOnlyList<IReadOnlyList<int>>? Values, string? Error) ChosenRolls(RollsResponse rolls)
+    private void OnAffixChosen(int index, int selected)
+    {
+        if (_rollsSyncing || index >= RollRows || _rolls is not { } rolls || index >= rolls.Mods.Count
+            || rolls.Mods[index].Options is not { } options || selected < 0 || selected >= options.Count)
+            return;
+        Disarm();
+        _rollRows[index].Chosen = selected;
+        ShowRow(index);
+    }
+
+    /// <summary>One list of values per modifier, in the server's order: the typed ones, the rest at their start value; and
+    /// the chosen affix per modifier (null: a row without options), or null when no row has options.</summary>
+    private (IReadOnlyList<IReadOnlyList<int>>? Values, IReadOnlyList<string?>? ModIds, string? Error) ChosenRolls(RollsResponse rolls)
     {
         var result = new List<IReadOnlyList<int>>(rolls.Mods.Count);
+        var modIds = new List<string?>(rolls.Mods.Count);
         for (int m = 0; m < rolls.Mods.Count; m++)
         {
             RollMod mod = rolls.Mods[m];
-            int[] values = [.. mod.Values.Select(v => v.Value)];
+            IReadOnlyList<RollValue> ranges = m < RollRows ? ShownValues(m, mod) : mod.Values;
+            IReadOnlyList<string> lines = m < RollRows ? ShownLines(m, mod) : mod.Lines;
+            modIds.Add(m < RollRows && mod.Options is not null ? ChosenOption(m)?.Id ?? mod.Id : null);
+            int[] values = [.. ranges.Select(v => v.Value)];
             if (m < RollRows)
             {
                 RollRow row = _rollRows[m];
@@ -693,25 +769,31 @@ public sealed class CommandDetailView : IDisposable
                     string text = TextBoxText.Read(row.Boxes[v]).Trim();
                     if (text.Length == 0) continue;
                     if (!int.TryParse(text, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int typed))
-                        return (null, $"\"{text}\" is not a whole number ({TextFit.Fit(mod.Lines.FirstOrDefault(), 40)}).");
-                    RollValue range = mod.Values[index];
+                        return (null, null, $"\"{text}\" is not a whole number ({TextFit.Fit(lines.FirstOrDefault(), 40)}).");
+                    RollValue range = ranges[index];
                     int low = Math.Min(range.Min, range.Max), high = Math.Max(range.Min, range.Max);
                     if (typed < low || typed > high)
-                        return (null, $"{typed} is outside {low}-{high} ({TextFit.Fit(mod.Lines.FirstOrDefault(), 40)}).");
+                        return (null, null, $"{typed} is outside {low}-{high} ({TextFit.Fit(lines.FirstOrDefault(), 40)}).");
                     values[index] = typed;
                 }
             }
             result.Add(values);
         }
-        return (result, null);
+
+        if (!rolls.Mods.Any(m => m.Options is not null))
+            return (result, null, null);
+        // The same rules the server applies: a row changes only to its own options, no affix twice.
+        string? error = RollChoices.Validate([.. rolls.Mods.Select(m => m.Id)], modIds,
+            [.. rolls.Mods.Select(m => m.Options?.Select(o => o.Id).ToList())]);
+        return error is null ? (result, modIds, null) : (null, null, error);
     }
 
     private TooltipContent? RollTooltip(int index)
     {
         if (_rolls is not { Found: true } rolls || index >= rolls.Mods.Count) return null;
         RollMod mod = rolls.Mods[index];
-        var lines = mod.Lines.Select(l => new TooltipLine(l, Theme.Text)).ToList();
-        foreach (RollValue value in mod.Values)
+        var lines = ShownLines(index, mod).Select(l => new TooltipLine(l, Theme.Text)).ToList();
+        foreach (RollValue value in ShownValues(index, mod))
             lines.Add(new TooltipLine($"{value.Stat}: {value.Min} to {value.Max}", Theme.TextMuted));
         return TooltipContent.FromLines(mod.Section == "implicit" ? "Implicit modifier" : "Explicit modifier", lines, titleColor: Theme.Gold);
     }
@@ -723,6 +805,8 @@ public sealed class CommandDetailView : IDisposable
         foreach (RollRow row in _rollRows)
         {
             row.Row.Visible = false;
+            row.Choice.Visible = false;
+            row.Chosen = -1;
             Array.Fill(row.ValueIndex, -1);
         }
     }
@@ -747,8 +831,12 @@ public sealed class CommandDetailView : IDisposable
         _tooltips.Clear();
     }
 
-    private sealed class RollRow(IUiControl row, ILabel label, ILabel full, ITextBox[] boxes)
+    private sealed class RollRow(IUiControl row, ILabel label, ILabel full, ITextBox[] boxes, IComboBox choice)
     {
+        /// <summary>The affix drop-down, shown in place of the label when the modifier has options.</summary>
+        public IComboBox Choice { get; } = choice;
+        /// <summary>The chosen option's index, or -1.</summary>
+        public int Chosen { get; set; } = -1;
         public IUiControl Row { get; } = row;
         public ILabel Label { get; } = label;
         public ILabel Full { get; } = full;
