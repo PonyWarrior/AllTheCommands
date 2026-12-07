@@ -34,6 +34,8 @@ public sealed class CommandDetailView : IDisposable
     private const int RollRows = 10;
     private const int RollValuesPerRow = 2;
     private const float RollLabelWidth = 290f;
+    // With one box (at the right edge) the text may run up to it: roll_label is this wide in GmCommandsTab.ui.
+    private const float RollOneBoxLabelWidth = 364f;
     private const float RollFullWidth = 440f;
     private const float RollsDelay = 0.4f;
 
@@ -612,7 +614,7 @@ public sealed class CommandDetailView : IDisposable
             ILabel shownLabel = values.Count > 0 ? row.Label : row.Full;
             row.Label.Visible = values.Count > 0;
             row.Full.Visible = values.Count == 0;
-            shownLabel.Text = TextFit.Fit(text, (values.Count > 0 ? RollLabelWidth : RollFullWidth) - 24f, TextFit.Small); // a margin: a line too long wraps onto the next row
+            shownLabel.Text = TextFit.Fit(text, (values.Count switch { 0 => RollFullWidth, 1 => RollOneBoxLabelWidth, _ => RollLabelWidth }) - 24f, TextFit.Small); // a margin: a line too long wraps onto the next row
             shownLabel.ForegroundColor = values.Count == 0 ? Theme.TextMuted : mod.Section == "implicit" ? Theme.TextMuted : Theme.Text;
             for (int v = 0; v < RollValuesPerRow; v++)
             {
