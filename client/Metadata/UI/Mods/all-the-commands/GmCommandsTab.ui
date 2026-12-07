@@ -462,6 +462,18 @@ begin Frame
 				text = "";
 			end
 
+			begin Label
+				id = roll_full_0;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
 			begin TextBox
 				id = roll_value_0_0;
 				location = 296, 0;
@@ -503,6 +515,18 @@ begin Frame
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin Label
+				id = roll_full_1;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
 			end
 
@@ -550,6 +574,18 @@ begin Frame
 				text = "";
 			end
 
+			begin Label
+				id = roll_full_2;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
 			begin TextBox
 				id = roll_value_2_0;
 				location = 296, 0;
@@ -591,6 +627,18 @@ begin Frame
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin Label
+				id = roll_full_3;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
 			end
 
@@ -638,6 +686,18 @@ begin Frame
 				text = "";
 			end
 
+			begin Label
+				id = roll_full_4;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
 			begin TextBox
 				id = roll_value_4_0;
 				location = 296, 0;
@@ -679,6 +739,18 @@ begin Frame
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin Label
+				id = roll_full_5;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
 			end
 
@@ -726,6 +798,18 @@ begin Frame
 				text = "";
 			end
 
+			begin Label
+				id = roll_full_6;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
 			begin TextBox
 				id = roll_value_6_0;
 				location = 296, 0;
@@ -767,6 +851,18 @@ begin Frame
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin Label
+				id = roll_full_7;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
 			end
 
@@ -814,6 +910,18 @@ begin Frame
 				text = "";
 			end
 
+			begin Label
+				id = roll_full_8;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
+				text = "";
+			end
+
 			begin TextBox
 				id = roll_value_8_0;
 				location = 296, 0;
@@ -855,6 +963,18 @@ begin Frame
 				text_align = MiddleLeft;
 				font = Fonts.SmallNormal;
 				foreground_colour = rgb( 196, 188, 172 );
+				text = "";
+			end
+
+			begin Label
+				id = roll_full_9;
+				location = 0, 0;
+				size = 440, 28;
+				visible = false;
+				auto_size = false;
+				text_align = MiddleLeft;
+				font = Fonts.SmallNormal;
+				foreground_colour = rgb( 112, 104, 92 );
 				text = "";
 			end
 

@@ -130,8 +130,10 @@ public sealed class CommandDetailView : IDisposable
                 boxes[v] = root.Require<ITextBox>($"roll_value_{i}_{v}");
                 boxes[v].MaxLength = 8;
             }
-            _rollRows[i] = new RollRow(root.Require<IUiControl>($"roll_row_{i}"), root.Require<ILabel>($"roll_label_{i}"), boxes);
+            _rollRows[i] = new RollRow(root.Require<IUiControl>($"roll_row_{i}"), root.Require<ILabel>($"roll_label_{i}"),
+                root.Require<ILabel>($"roll_full_{i}"), boxes);
             _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Label, () => RollTooltip(index)));
+            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Full, () => RollTooltip(index)));
         }
 
         IUiControl suggestionsHost = root.Require<IUiControl>("suggestions_host");
@@ -595,8 +597,8 @@ public sealed class CommandDetailView : IDisposable
         int editable = response.Mods.Count(m => Editable(m).Count > 0);
         string more = response.Mods.Count > RollRows ? $", {response.Mods.Count - RollRows} more at max" : string.Empty;
         _rollsCaption.Text = TextFit.Fit(editable == 0
-            ? "Rolls - nothing to choose, every value is fixed"
-            : $"Rolls - type a value in its range (empty = max){more}", RollFullWidth, TextFit.SmallCaps);
+            ? "Rolls - all fixed"
+            : $"Rolls - empty box = max{more}", RollFullWidth, TextFit.SmallCaps);
         _rollsCaption.ForegroundColor = "rgb(150, 92, 70)";
 
         for (int i = 0; i < RollRows && i < response.Mods.Count; i++)
@@ -605,8 +607,13 @@ public sealed class CommandDetailView : IDisposable
             RollRow row = _rollRows[i];
             List<int> values = Editable(mod);
             row.Row.Visible = true;
-            row.Label.Text = TextFit.Fit(string.Join(" / ", mod.Lines), values.Count > 0 ? RollLabelWidth : RollFullWidth, TextFit.Small);
-            row.Label.ForegroundColor = values.Count == 0 ? Theme.TextFaint : mod.Section == "implicit" ? Theme.TextMuted : Theme.Text;
+            // A modifier with nothing to choose uses the full-width label; the others leave room for their boxes.
+            string text = string.Join(" / ", mod.Lines);
+            ILabel shownLabel = values.Count > 0 ? row.Label : row.Full;
+            row.Label.Visible = values.Count > 0;
+            row.Full.Visible = values.Count == 0;
+            shownLabel.Text = TextFit.Fit(text, (values.Count > 0 ? RollLabelWidth : RollFullWidth) - 24f, TextFit.Small); // a margin: a line too long wraps onto the next row
+            shownLabel.ForegroundColor = values.Count == 0 ? Theme.TextMuted : mod.Section == "implicit" ? Theme.TextMuted : Theme.Text;
             for (int v = 0; v < RollValuesPerRow; v++)
             {
                 // With one value the box sits at the right edge, under the second column.
@@ -693,10 +700,11 @@ public sealed class CommandDetailView : IDisposable
         _tooltips.Clear();
     }
 
-    private sealed class RollRow(IUiControl row, ILabel label, ITextBox[] boxes)
+    private sealed class RollRow(IUiControl row, ILabel label, ILabel full, ITextBox[] boxes)
     {
         public IUiControl Row { get; } = row;
         public ILabel Label { get; } = label;
+        public ILabel Full { get; } = full;
         /// <summary>The value boxes, left to right.</summary>
         public ITextBox[] Boxes { get; } = boxes;
         /// <summary>Which of the modifier's values each box edits, or -1.</summary>
