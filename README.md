@@ -62,6 +62,7 @@ In game, open the window with the **Commands** button (HUD, top-right corner) or
 - More pools in the modifier browser: **Essence mods** (the modifier each essence forces on the base's item class, any item level; they count as prefixes and suffixes), **Eldritch implicits** (Searing Exarch and Eater of Worlds, tiers 1-6, one of each, on normal, magic and rare helmets, body armours, gloves and boots) and **Corruption implicits** (the base's Vaal implicits at the item level, up to 2, only while the item is corrupted). The item keeps its own implicits next to them.
 - A text cut to fit its place shows in full when hovered.
 - Item level, quality, rarity, corruption and a Volatile Vaal toggle; presets can be saved and loaded.
+- **Free mode** (the **Free: off/ON** button, off by default) is for testing and theorycrafting items the game's rules would refuse. It adds **ALL mods** pools (every modifier of the game data, as an explicit or an implicit, Foulborn ones included) and lifts the limits on how many modifiers, families, duplicates and values. The item's own modifiers can be removed, any explicit can be fractured, quality goes up to 255, a base can be made unique, and the **Vestigial** and **Foulborn** flags are set by hand. The server still checks that the item and every modifier exist. With free mode off nothing changes.
 - The server checks every item against LocalExile's data and rules and builds it with the game's own code, so the preview and the generated item are the same.
 
 ## Adding a tab
