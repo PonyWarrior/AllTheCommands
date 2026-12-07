@@ -66,7 +66,7 @@ public sealed class FoulbornServer : IDisposable
         {
             if (_host.CatalogFor(connectionId, out _) is not { } catalog) return new FbUniquesResponse(request.RequestId, [], 0, 0);
             var matches = Ranked(catalog.Uniques.Where(u => (request.ClassId.Length == 0 || u.ClassId == request.ClassId)
-                    && (!request.FoulbornOnly || u.Mutations > 0)),
+                    && u.Legacy == request.Legacy && (!request.FoulbornOnly || u.Mutations > 0)),
                 request.Query, u => u.Name, u => u.BaseName);
             var (page, offset) = Page(matches, request.Offset, request.Limit);
             return new FbUniquesResponse(request.RequestId, page, matches.Count, offset);

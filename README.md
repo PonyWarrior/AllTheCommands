@@ -57,6 +57,7 @@ In game, open the window with the **Commands** button (HUD, top-right corner) or
 ## Item Creator tab
 
 - **Unique** mode starts from a unique (optionally only those with a Foulborn version); **Base** mode starts from an item base.
+- The unique list's toggle also shows **legacy versions**: how a unique was before a patch changed it, with its old modifiers and roll ranges (for example "The Anvil (Pre 2.6.0)"). They come from [Path of Building Community](https://github.com/PathOfBuildingCommunity/PathOfBuilding)'s export data (MIT; item data © Grinding Gear Games), shipped in [legacy-uniques.tsv](src/Server/Foulborn/legacy-uniques.tsv). `python -I tools/gen_legacy_uniques.py --mods-db <LocalExile>/data/client.db` rewrites that table. The server offers only the versions this game's data can make, and it logs how many those are when the Creator first loads. Uniques whose versions depend on more than one choice (such as Eyes of the Greatwolf) and versions with a modifier the game no longer has are left out.
 - Offers only the modifiers the item can really have: Foulborn mutations, up to 3 unique implicits and affixes. Each value can be set by hand, at its minimum, maximum or at random, and one modifier can be empowered past its range.
 - Item level, quality, rarity, corruption and a Volatile Vaal toggle; presets can be saved and loaded.
 - The server checks every item against LocalExile's data and rules and builds it with the game's own code, so the preview and the generated item are the same.
