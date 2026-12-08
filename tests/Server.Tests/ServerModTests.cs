@@ -18,12 +18,21 @@ public sealed class ServerModTests
         public List<string> Ran { get; } = [];
         public string[] Replies { get; set; } = ["Added Mageblood"];
         public bool Loaded { get; set; } = true;
+        public bool AtlasLoaded { get; set; } = true;
+        public bool OwnLoaded { get; set; } = true;
         public TaskCompletionSource? Gate { get; set; }
 
-        public (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId, string ownerModId) =>
-            Loaded && ownerModId == AllTheCommandsProtocol.GmCommandsModId
-                ? ([new CommandInfo("item", "/item <name>", ["item"]), new CommandInfo("heal", "/heal", [])], null)
-                : (null, "not loaded");
+        public (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId, string ownerModId) => ownerModId switch
+        {
+            AllTheCommandsProtocol.GmCommandsModId when Loaded =>
+                ([new CommandInfo("item", "/item <name>", ["item"]), new CommandInfo("heal", "/heal", [])], null),
+            AllTheCommandsProtocol.AtlasModId when AtlasLoaded =>
+                ([new CommandInfo("atlas_complete", "/atlas_complete <map | all>", []), new CommandInfo("atlas_reset", "/atlas_reset", []),
+                  new CommandInfo("atlas_unlock", "/atlas_unlock", []), new CommandInfo("atlas_scry", "/atlas_scry", [])], null),
+            AllTheCommandsProtocol.OwnModId when OwnLoaded =>
+                ([new CommandInfo("voidstones", "/voidstones", []), new CommandInfo("atlas_all", "/atlas_all", [])], null),
+            _ => (null, "not loaded"),
+        };
 
         public async Task<CommandRunResult> RunAsync(string connectionId, string commandLine, CancellationToken cancellationToken)
         {
@@ -104,6 +113,53 @@ public sealed class ServerModTests
         Assert.False(r.Available);
         Assert.Equal(7, r.RequestId);
         Assert.Empty(r.Commands);
+    }
+
+    [Fact]
+    public void Catalog_adds_the_atlas_modules_dev_commands()
+    {
+        var (mod, _) = Create();
+        CatalogResponse r = mod.BuildCatalog("c1", 1);
+        Assert.True(r.Available);
+        Assert.Equal(["item", "heal", "atlas_complete", "atlas_reset", "atlas_unlock", "voidstones", "atlas_all"], r.Commands.Select(c => c.Name));
+    }
+
+    [Fact]
+    public void Catalog_without_the_atlas_module_still_has_the_gm_commands()
+    {
+        var (mod, host) = Create();
+        host.AtlasLoaded = false;
+        host.OwnLoaded = false;
+        CatalogResponse r = mod.BuildCatalog("c1", 1);
+        Assert.True(r.Available);
+        Assert.Equal(["item", "heal"], r.Commands.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task Runs_atlas_complete_all()
+    {
+        var (mod, host) = Create();
+        ExecuteResponse r = await mod.ExecuteAsync("c1", new ExecuteRequest(1, "atlas_complete", "all"), default);
+        Assert.True(r.Success);
+        Assert.Equal(["/atlas_complete all"], host.Ran);
+    }
+
+    [Fact]
+    public async Task Runs_voidstones()
+    {
+        var (mod, host) = Create();
+        ExecuteResponse r = await mod.ExecuteAsync("c1", new ExecuteRequest(1, "voidstones", ""), default);
+        Assert.True(r.Success);
+        Assert.Equal(["/voidstones"], host.Ran);
+    }
+
+    [Fact]
+    public async Task Refuses_an_atlas_command_the_window_does_not_offer()
+    {
+        var (mod, host) = Create();
+        ExecuteResponse r = await mod.ExecuteAsync("c1", new ExecuteRequest(1, "atlas_scry", ""), default);
+        Assert.False(r.Success);
+        Assert.Empty(host.Ran);
     }
 
     [Fact]

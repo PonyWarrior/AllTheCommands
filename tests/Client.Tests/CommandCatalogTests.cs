@@ -30,6 +30,28 @@ public sealed partial class CommandCatalogTests
     }
 
     [Fact]
+    public void Atlas_complete_is_a_character_command_that_completes_the_whole_atlas_by_default()
+    {
+        CommandEntry entry = CommandCatalog.Describe(new CommandInfo("atlas_complete", "/atlas_complete <map name or AtlasNode id | all>", []));
+        Assert.Equal(CommandCatalog.Character, entry.Category);
+        Assert.Equal("Complete Atlas", entry.Title);
+        Assert.Equal("all", Assert.Single(entry.Params).Default);
+    }
+
+    [Theory]
+    [InlineData("atlas_reset", true)]
+    [InlineData("atlas_unlock", false)]
+    [InlineData("voidstones", false)]
+    [InlineData("atlas_all", false)]
+    public void Atlas_module_commands_are_character_commands(string name, bool destructive)
+    {
+        CommandEntry entry = CommandCatalog.Describe(new CommandInfo(name, "/" + name, []));
+        Assert.Equal(CommandCatalog.Character, entry.Category);
+        Assert.Empty(entry.Params);
+        Assert.Equal(destructive, entry.Destructive);
+    }
+
+    [Fact]
     public void Unknown_command_is_listed_under_other_with_its_explanation()
     {
         CommandEntry entry = CommandCatalog.Describe(new CommandInfo("brand_new", "/brand_new <x> (dev: does something new)", []));
@@ -101,6 +123,12 @@ public sealed partial class CommandCatalogTests
         var registered = Directory.EnumerateFiles(server, "*.cs")
             .SelectMany(f => AddRegex().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // The Atlas module's commands the window also offers are registered by the server core, not gm-commands, and
+        // /voidstones by this mod itself.
+        registered.UnionWith(AllTheCommandsProtocol.AtlasCommands);
+        registered.Add(AllTheCommandsProtocol.VoidstonesCommand);
+        registered.Add(AllTheCommandsProtocol.AtlasAllCommand);
 
         var missing = CommandCatalog.DescribedNames.Where(n => !registered.Contains(n)).ToList();
         Assert.True(missing.Count == 0, $"Not registered by gm-commands: {string.Join(", ", missing)}");
