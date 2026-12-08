@@ -7,7 +7,8 @@ namespace DualMod.AllTheCommands.Server;
 /// <summary>
 /// Server half of <c>all-the-commands</c>: answers catalog, completion and execute requests over <see cref="ClientBridgeHost"/>.
 /// Commands run through the player's real chat commands (<see cref="ICommandHost.RunAsync"/>); this class only checks
-/// that the requested command belongs to the GM Commands mod and that one command per player runs at a time.
+/// that the requested command is one the window offers (the GM Commands mod's, and a few of the Atlas module's) and that
+/// one command per player runs at a time.
 /// </summary>
 public sealed class AllTheCommandsServerMod : IDisposable
 {
@@ -74,7 +75,7 @@ public sealed class AllTheCommandsServerMod : IDisposable
 
     public CatalogResponse BuildCatalog(string connectionId, int requestId)
     {
-        var (commands, error) = _host.GetCommands(connectionId, AllTheCommandsProtocol.GmCommandsModId);
+        var (commands, error) = OfferedCommands(connectionId);
         return commands is null
             ? new CatalogResponse(requestId, false, error ?? "GM Commands is not loaded.", [])
             : new CatalogResponse(requestId, true, null, commands);
@@ -121,8 +122,8 @@ public sealed class AllTheCommandsServerMod : IDisposable
         if (arguments.Any(c => c is '\r' or '\n'))
             return Fail("The arguments cannot span several lines.");
 
-        // Only the GM Commands mod's own commands: the window never becomes a way to run anything else.
-        var (commands, error) = _host.GetCommands(connectionId, AllTheCommandsProtocol.GmCommandsModId);
+        // Only the commands the window offers: it never becomes a way to run anything else.
+        var (commands, error) = OfferedCommands(connectionId);
         if (commands is null)
             return Fail(error ?? "GM Commands is not loaded.");
         if (!commands.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
@@ -155,6 +156,22 @@ public sealed class AllTheCommandsServerMod : IDisposable
         {
             _running.TryRemove(connectionId, out _);
         }
+    }
+
+    /// <summary>The GM Commands mod's commands, then the Atlas module's dev commands (<see cref="AllTheCommandsProtocol.AtlasCommands"/>)
+    /// and this mod's own (<c>/voidstones</c>) where they are registered; null with an error when GM Commands is not loaded.</summary>
+    private (IReadOnlyList<CommandInfo>? Commands, string? Error) OfferedCommands(string connectionId)
+    {
+        var (commands, error) = _host.GetCommands(connectionId, AllTheCommandsProtocol.GmCommandsModId);
+        if (commands is null)
+            return (null, error);
+
+        var names = commands.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var (atlas, _) = _host.GetCommands(connectionId, AllTheCommandsProtocol.AtlasModId);
+        var (own, _) = _host.GetCommands(connectionId, AllTheCommandsProtocol.OwnModId);
+        return ([.. commands,
+            .. (atlas ?? []).Where(c => AllTheCommandsProtocol.AtlasCommands.Contains(c.Name, StringComparer.OrdinalIgnoreCase) && names.Add(c.Name)),
+            .. (own ?? []).Where(c => names.Add(c.Name))], null);
     }
 
     /// <summary>The replies ChatCommands and GameEvents.Command use when a command did not do its work.</summary>

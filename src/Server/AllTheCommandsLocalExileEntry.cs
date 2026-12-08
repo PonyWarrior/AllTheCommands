@@ -27,6 +27,8 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
     private LocalExileGatewayHost? _gatewayHost;
     private AllTheCommandsServerMod? _serverMod;
     private FoulbornServer? _foulborn;
+    private IDisposable? _voidstones;
+    private IDisposable? _atlasAll;
 
     public void Load(IModContext mod)
     {
@@ -55,6 +57,10 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
         _serverMod = new AllTheCommandsServerMod(_gatewayHost.Bridge, new GatewayCommandHost(_gatewayHost), mod.Log);
         _serverMod.Attach();
 
+        // This mod's own chat command, listed in the window next to GM Commands' (VoidstonesGatewayCommand.cs).
+        _voidstones = VoidstonesGatewayCommand.Register(mod.Manifest.Id);
+        _atlasAll = AtlasAllGatewayCommand.Register(mod.Manifest.Id);
+
         // The Foulborn Creator tab (FoulbornGatewayHost.cs): the item data and the item itself come from the live Gateway.
         LocalExileGatewayHost host = _gatewayHost;
         _foulborn = new FoulbornServer(_gatewayHost.Bridge, new FoulbornGatewayHost(
@@ -71,6 +77,10 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
 
     public void Dispose()
     {
+        _atlasAll?.Dispose();
+        _atlasAll = null;
+        _voidstones?.Dispose();
+        _voidstones = null;
         _foulborn?.Dispose();
         _foulborn = null;
         _serverMod?.Dispose();

@@ -107,6 +107,34 @@ public static class CommandCatalog
             Params = [ParamSpec.Number("Points", optional: true, min: 0, hint: "empty shows it")],
             Destructive = true,
         },
+        // The three Atlas commands below are the server's Atlas module's, not GM Commands'; they reply in chat only.
+        ["atlas_complete"] = new(Character, "Complete Atlas")
+        {
+            Description = "Marks Atlas maps completed with their bonus objectives and grants the Atlas points, saved for the account; all completes every map.",
+            Params = [ParamSpec.Text("Map", hint: "all, a map name or AtlasNode id") with { Default = "all" }],
+        },
+        ["atlas_reset"] = new(Character, "Reset Atlas Progress")
+        {
+            Description = "Clears every completed Atlas map and Maven witness, saved for the account.",
+            Params = None,
+            Destructive = true,
+        },
+        ["atlas_unlock"] = new(Character, "Unlock Atlas")
+        {
+            Description = "Grants the Atlas beacons, invitations and primordial keys.",
+            Params = None,
+        },
+        // This mod's own commands (AtlasAllGatewayCommand.cs, VoidstonesGatewayCommand.cs on the server).
+        [AllTheCommandsProtocol.AtlasAllCommand] = new(Character, "Complete All Atlas Points")
+        {
+            Description = "Completes every Atlas map, the Atlas Books of Skill and the Maven Invitations, with all their Atlas passive points, saved.",
+            Params = None,
+        },
+        [AllTheCommandsProtocol.VoidstonesCommand] = new(Character, "Give Voidstones")
+        {
+            Description = "Puts the Voidstones not yet socketed into the inventory; click one to socket it on the Atlas.",
+            Params = None,
+        },
         ["god"] = new(Character, "God Mode")
         {
             Description = "Huge speed, regeneration, area, life and attributes; Immune also takes no damage. Kept across areas.",

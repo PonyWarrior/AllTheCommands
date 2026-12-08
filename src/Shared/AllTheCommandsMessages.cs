@@ -28,6 +28,21 @@ public static class AllTheCommandsProtocol
     /// <summary>The server mod whose chat commands the GM Commands tab drives.</summary>
     public const string GmCommandsModId = "gm-commands";
 
+    /// <summary>The server's core Atlas module, which registers its own dev commands rather than through GM Commands.</summary>
+    public const string AtlasModId = "Atlas";
+
+    /// <summary>The Atlas module's commands the GM Commands tab offers too (<c>/atlas_scry</c> only opens the Atlas).</summary>
+    public static readonly IReadOnlyList<string> AtlasCommands = ["atlas_complete", "atlas_reset", "atlas_unlock"];
+
+    /// <summary>This mod's own chat commands' owner (its mod.json id), offered next to GM Commands'.</summary>
+    public const string OwnModId = "all-the-commands";
+
+    /// <summary>This mod's own command that puts the Atlas Voidstones into the inventory (no server command does).</summary>
+    public const string VoidstonesCommand = "voidstones";
+
+    /// <summary>This mod's own command that earns every Atlas passive point source (maps, Books of Skill, Maven).</summary>
+    public const string AtlasAllCommand = "atlas_all";
+
     /// <summary>Longest argument string the server accepts for one command (room for a pasted item JSON).</summary>
     public const int MaxArgumentsLength = 1024;
 
