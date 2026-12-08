@@ -93,7 +93,7 @@ public sealed class ItemPreviewPanel : IDisposable
 
         // The whole item as one native tooltip, in the game's unique/rare frame, over the name plate.
         if (layout.Find<IUiControl>("preview_header") is { } header)
-            _tooltips.Add(context.Game.Tooltips.AttachTooltip(header, () => _preview is null ? null : WholeTooltip(_preview)));
+            _tooltips.Add(PanelTooltip.Attach(header, () => _preview is null ? null : WholeTooltip(_preview)));
 
         _list = new ScrollingList(context, layout.Require<IUiControl>("preview_list_host"), "atc_fb_prev", ListWidth, 10 * Theme.RowHeight, small: true);
         Clear("Choose a unique or a base to begin.");

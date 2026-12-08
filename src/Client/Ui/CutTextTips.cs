@@ -7,7 +7,7 @@ namespace DualMod.AllTheCommands.Client.Ui;
 /// the label is hovered. Each label gets one tooltip the first time it is set; it shows nothing while the label's text
 /// fits.
 /// </summary>
-public sealed class CutTextTips(ITooltipService tooltips) : IDisposable
+public sealed class CutTextTips : IDisposable
 {
     private readonly Dictionary<ILabel, string> _full = new(ReferenceEqualityComparer.Instance);
     private readonly List<IDisposable> _subscriptions = [];
@@ -22,7 +22,7 @@ public sealed class CutTextTips(ITooltipService tooltips) : IDisposable
         label.Text = fitted;
         if (_disposed) return;
         if (!_full.ContainsKey(label))
-            _subscriptions.Add(tooltips.AttachTooltip(label, () => Tooltip(label)));
+            _subscriptions.Add(PanelTooltip.Attach(label, () => Tooltip(label)));
         _full[label] = fitted == whole ? string.Empty : whole;
     }
 

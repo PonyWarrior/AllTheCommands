@@ -29,7 +29,8 @@ public sealed class MainWindow : IDisposable
         _window = context.Game.Ui.Load(AllTheCommandsProtocol.PanelUiPath, AllTheCommandsProtocol.PanelWindowId);
         _window.Closed += OnWindowClosed;
         _status = _window.Find<ILabel>("status_label");
-        _statusTips = new CutTextTips(context.Game.Tooltips);
+        PanelTooltip.Bind(_window);
+        _statusTips = new CutTextTips();
 
         if (_window.Find<IButton>("close_button") is { } close)
             close.Clicked += Close;
@@ -72,6 +73,7 @@ public sealed class MainWindow : IDisposable
         if (!IsOpen) return;
         foreach (ITabPage page in _pages)
             page.OnFrame(deltaSeconds);
+        PanelTooltip.OnFrame();
     }
 
     public void Close()
@@ -110,6 +112,7 @@ public sealed class MainWindow : IDisposable
         }
         _pages.Clear();
         _statusTips.Dispose();
+        PanelTooltip.Unbind();
         if (_window.IsOpen)
             _window.Close();
         _window.Dispose();
