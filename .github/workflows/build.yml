@@ -22,6 +22,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Waypoint's Browse panel lists the mod from mods.json, so its entry must match mod.json.
+      - name: Check mods.json matches mod.json
+        shell: pwsh
+        run: |
+          $mod = Get-Content mod.json -Raw | ConvertFrom-Json
+          $entry = (Get-Content mods.json -Raw | ConvertFrom-Json).mods | Where-Object id -eq $mod.id
+          if (-not $entry) { throw "mods.json has no entry for $($mod.id)" }
+          # Waypoint skips an entry whose path is not exactly mods/<id>.
+          if ($entry.path -ne "mods/$($mod.id)") { throw "mods.json path must be mods/$($mod.id)" }
+          foreach ($field in 'name', 'description', 'author', 'version', 'kind') {
+            if ($entry.$field -ne $mod.$field) { throw "mods.json $field '$($entry.$field)' differs from mod.json '$($mod.$field)'" }
+          }
+          if (($entry.compatibleClientVersions -join ',') -ne ($mod.compatibleClientVersions -join ',')) { throw 'mods.json compatibleClientVersions differ from mod.json' }
+          if (($entry.depends -join ',') -ne ($mod.depends -join ',')) { throw 'mods.json depends differ from mod.json' }
+
       - name: Check out LECE ${{ env.LECE_VERSION }}
         uses: actions/checkout@v4
         with:
