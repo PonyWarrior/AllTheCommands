@@ -118,4 +118,340 @@ begin Frame
 			end
 		end
 	end
+
+	// The window's own hover tooltip (PanelTooltip.cs), last so it draws over the tabs. Code sizes, moves and fills it;
+	// it never takes the mouse, or hovering it would hide it.
+	begin Frame
+		id = atc_tooltip;
+		location = 0, 0;
+		size = 720, 60;
+		visible = false;
+		mouse_enabled = false;
+		background_colour = argb( 246, 12, 11, 13 );
+		pixel_border_colour = rgb( 150, 120, 80 );
+
+		begin Label
+			id = tooltip_title;
+			location = 12, 12;
+			size = 696, 34;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.NormalSC;
+			foreground_colour = rgb( 210, 176, 116 );
+			mouse_enabled = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_0;
+			location = 12, 46;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_1;
+			location = 12, 72;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_2;
+			location = 12, 98;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_3;
+			location = 12, 124;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_4;
+			location = 12, 150;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_5;
+			location = 12, 176;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_6;
+			location = 12, 202;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_7;
+			location = 12, 228;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_8;
+			location = 12, 254;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_9;
+			location = 12, 280;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_10;
+			location = 12, 306;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_11;
+			location = 12, 332;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_12;
+			location = 12, 358;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_13;
+			location = 12, 384;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_14;
+			location = 12, 410;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_15;
+			location = 12, 436;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_16;
+			location = 12, 462;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_17;
+			location = 12, 488;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_18;
+			location = 12, 514;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_19;
+			location = 12, 540;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_20;
+			location = 12, 566;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_21;
+			location = 12, 592;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_22;
+			location = 12, 618;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+
+		begin Label
+			id = tooltip_line_23;
+			location = 12, 644;
+			size = 696, 26;
+			auto_size = false;
+			text_align = MiddleLeft;
+			font = Fonts.SmallNormal;
+			foreground_colour = rgb( 214, 206, 190 );
+			mouse_enabled = false;
+			visible = false;
+			text = "";
+		end
+	end
 end

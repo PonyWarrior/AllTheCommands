@@ -130,7 +130,7 @@ public sealed class CommandDetailView : IDisposable
             // Set in code: the 3.29 .ui parser rejects max_length on a TextBox. ShowEntry sets each parameter's own.
             _slots[i].Input.MaxLength = ParamSpec.DefaultMaxLength;
             // A hint cut to fit shows in full on hover.
-            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_slots[i].Hint, () => _hintText[index] is { Length: > 0 } hint
+            _tooltips.Add(PanelTooltip.Attach(_slots[i].Hint, () => _hintText[index] is { Length: > 0 } hint
                 ? TooltipContent.FromLines(_slots[index].Label.Text, [new TooltipLine(hint, Theme.TextMuted)], titleColor: Theme.Gold)
                 : null));
             _slots[i].Input.Submitted += _ => OnExecuteClicked();
@@ -153,9 +153,9 @@ public sealed class CommandDetailView : IDisposable
             _rollRows[i] = new RollRow(root.Require<IUiControl>($"roll_row_{i}"), root.Require<ILabel>($"roll_label_{i}"),
                 root.Require<ILabel>($"roll_full_{i}"), boxes, pick, root.Require<ILabel>($"roll_pick_text_{i}"),
                 root.Require<ILabel>($"roll_pick_arrow_{i}"));
-            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Label, () => RollTooltip(index)));
-            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Full, () => RollTooltip(index)));
-            _tooltips.Add(context.Game.Tooltips.AttachTooltip(_rollRows[i].Pick, () => RollTooltip(index)));
+            _tooltips.Add(PanelTooltip.Attach(_rollRows[i].Label, () => RollTooltip(index)));
+            _tooltips.Add(PanelTooltip.Attach(_rollRows[i].Full, () => RollTooltip(index)));
+            _tooltips.Add(PanelTooltip.Attach(_rollRows[i].Pick, () => RollTooltip(index)));
         }
 
         _previewCaption = root.Require<ILabel>("preview_caption");
@@ -629,7 +629,7 @@ public sealed class CommandDetailView : IDisposable
         if (replies.Count > 1 || message.Length > 60)
         {
             IReadOnlyList<string> lines = replies.Count > 0 ? replies : [message];
-            _resultTooltip = _context.Game.Tooltips.AttachTooltip(_result, () => TooltipContent.FromLines(
+            _resultTooltip = PanelTooltip.Attach(_result, () => TooltipContent.FromLines(
                 "Server reply",
                 [.. lines.Take(16).Select(l => new TooltipLine(l, Theme.Text))],
                 titleColor: Theme.Gold));

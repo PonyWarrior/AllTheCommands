@@ -61,7 +61,7 @@ public sealed class FoulbornCreatorTab : ITabPage
             return;
         }
 
-        _tips = new CutTextTips(_context.Game.Tooltips);
+        _tips = new CutTextTips();
         UiBits.Tips = _tips;
 
         _uniqueModeCaption = UiBits.CaptionOf(_layout, "mode_unique_button");

@@ -176,7 +176,7 @@ public sealed class ScrollingList : IDisposable
                 if (row.Selectable)
                     button.Clicked += () => OnRowClicked(index);
                 if (row.Tooltip is { } tooltip)
-                    _tooltips.Add(_context.Game.Tooltips.AttachTooltip(button, tooltip));
+                    _tooltips.Add(PanelTooltip.Attach(button, tooltip));
             }
 
             _rowControls.Add(new Row(frame, windowId, highlight, button, index));
@@ -187,9 +187,9 @@ public sealed class ScrollingList : IDisposable
             Own(window.Find<ILabel>("row_label"));
         }
 
-        // Bounds first, then the exact range: the rows and nothing else.
-        _scroll.UpdateContentBounds();
-        _scroll.SetMaxScrollOffset(Math.Max(0f, lines.Count * Theme.RowHeight - _height) / _unitsPerOffset);
+        // No UpdateContentBounds/SetMaxScrollOffset: up to LECE 1.5 they did nothing natively, and from 1.6.0 they set
+        // the game's scrollbar range and lay the frame out again, which put the list back to the top on every call.
+        // The game keeps the range of the rows itself; SetScrollOffset clamps to it.
         _scroll.SetScrollOffset(0f);
         _lastOffset = -1f;
         _settledTop = 0f;
@@ -219,11 +219,8 @@ public sealed class ScrollingList : IDisposable
     /// </remarks>
     public void OnFrame()
     {
-        // The game widens the range by its own margin after a layout pass; keep it to exactly the rows.
+        // Not pushed to the game as its range (see SetRows); only for where the list may settle.
         float maxTop = Math.Max(0f, LineCount * Theme.RowHeight - _height);
-        float maxOffset = maxTop / _unitsPerOffset;
-        if (Math.Abs(_scroll.MaxScrollOffset - maxOffset) > 0.5f)
-            _scroll.SetMaxScrollOffset(maxOffset);
 
         UpdateHitArea();
         Dropdowns.CloseIfHovering(_owned);

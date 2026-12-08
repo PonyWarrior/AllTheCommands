@@ -61,6 +61,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
 
         TextBoxText.Initialize(context);
         Dropdowns.Initialize(context);
+        PanelTooltip.Initialize(context);
         _probe = UiProbe.CreateIfEnabled(context);
         context.Game.Frame += OnFrame;
         context.Logger.Info("Loaded all-the-commands client module.");
@@ -73,6 +74,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
             context.Game.Frame -= OnFrame;
         CloseWindow();
         Dropdowns.Shutdown();
+        PanelTooltip.Shutdown();
         _client = null;
         _foulborn = null;
         _context = null;
