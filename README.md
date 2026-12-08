@@ -71,6 +71,16 @@ In game, open the window with the **Commands** button (HUD, top-right corner) or
 
 Implement `ITabPage` ([src/Client/Ui/ITabPage.cs](src/Client/Ui/ITabPage.cs)) and add its factory to `TabFactories` in [AllTheCommandsClientMod.cs](src/Client/AllTheCommandsClientMod.cs).
 
+## Tabs from other mods
+
+Another client mod can add its own tab to the window without referencing this mod's assembly (every client mod loads in its own AssemblyLoadContext). The contract, `AllTheCommands.ExternalTabs.v1`, uses only BCL and LocalExile.Client.Sdk types ([src/Client/Ui/ExternalTabs.cs](src/Client/Ui/ExternalTabs.cs)):
+
+- `AppDomain.CurrentDomain.GetData("AllTheCommands.ExternalTabs.v1")` is a `ConcurrentDictionary<string, object>`. Whoever comes first creates it under `lock (AppDomain.CurrentDomain)` and sets it with `SetData`; it is never removed.
+- Entry `"tabs"` is a `ConcurrentDictionary<string, object>` from your mod id to `(string Title, Action<IUiControl> Build, Action Shown, Action<float> Frame, Action Closed)`. Add it in `Load`, remove it in `Unload`.
+- Entry `"host"` is an `Action<string>` that shows a line in the window's footer. It is there while All The Commands is loaded.
+
+The window reads the tabs each time it opens and puts them after its own, ordered by mod id. `Build` gets the tab's content container; `Shown` runs when the tab is selected, `Frame` once per game frame while the window is open, and `Closed` when the window closes. If a call throws, the error is logged, the tab shows "This tab failed: …" and the rest of the window keeps working. Put `"all-the-commands"` in your `nativeClient.depends` so your mod loads after this one.
+
 ## Debugging .ui files
 
 When the game fails to load a layout, `logs\nativemods-shim.log` only shows `0xE06D7363`, with no line number. Then:

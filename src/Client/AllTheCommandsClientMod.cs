@@ -25,6 +25,8 @@ public sealed class AllTheCommandsClientMod : IClientMod
     [
         main => new GmCommandsTab(context, client, main),
         main => new FoulbornCreatorTab(context, foulborn, main),
+        // Tabs other client mods registered (contract AllTheCommands.ExternalTabs.v1), after our own, by mod id.
+        .. ExternalTabs.Factories(),
     ];
 
     public void Load(IClientContext context)
@@ -63,6 +65,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
         Dropdowns.Initialize(context);
         PanelTooltip.Initialize(context);
         _probe = UiProbe.CreateIfEnabled(context);
+        ExternalTabs.PublishHost(ShowExternalStatus);
         context.Game.Frame += OnFrame;
         context.Logger.Info("Loaded all-the-commands client module.");
     }
@@ -70,6 +73,7 @@ public sealed class AllTheCommandsClientMod : IClientMod
     public void Unload()
     {
         _unloading = true;
+        ExternalTabs.WithdrawHost();
         if (_context is { } context)
             context.Game.Frame -= OnFrame;
         CloseWindow();
@@ -139,6 +143,13 @@ public sealed class AllTheCommandsClientMod : IClientMod
         };
         _window = window;
     }
+
+    /// <summary>The footer line, for tabs from other mods (the "host" entry of ExternalTabs.v1).</summary>
+    private void ShowExternalStatus(string text) => OnGameThread(() =>
+    {
+        if (!_unloading)
+            _window?.SetStatus(text);
+    });
 
     private void OnFrame(float deltaSeconds)
     {
