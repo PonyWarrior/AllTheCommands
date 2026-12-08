@@ -4,7 +4,7 @@ A mod for **LocalExile** (Path of Exile 3.29), built on **LECE** (LocalExile Cli
 
 ## Installing (players)
 
-You need LocalExile 0.7.3-beta (Path of Exile client 3.29.3c or 3.29.3d) and the `gm-commands` mod for the GM Commands tab.
+You need LocalExile 0.7.3-beta (Path of Exile client 3.29.3c or 3.29.3d) and, for most of the GM Commands tab, the `gm-commands` mod.
 
 1. In Waypoint open **Mods → Browse**, add the repository `epitqvistor/AllTheCommands` and install **All The Commands**.
 
@@ -48,7 +48,7 @@ In game, open the window with the **Commands** button (HUD, top-right corner) or
 
 ## GM Commands tab
 
-- The command list comes from the server: exactly the commands the `gm-commands` mod registers. Clicking runs a command the same way as typing it in chat, and the reply shows in the window, in chat and as a notification.
+- The command list comes from the server: every chat command the character can type, from the `gm-commands` mod, the server's own modules (Atlas, Pantheon, Tattoos, Delve, vendors, the player commands such as `/played`), the Gateway's (`/mod`, `/reload` ...) and other mods (State Control, Zoom, PoB, Expanded Currencies, LE.trade, Vaalforged Scarabs). Clicking runs a command the same way as typing it in chat, and the reply shows in the window, in chat and as a notification.
 - Commands are grouped into categories, with search, a category filter and hover tooltips.
 - Parameters are set in text boxes and dropdowns. Item, monster, area, gem, stat, NPC and quest flag fields suggest values from the server's catalogues.
 - Unique and radius jewels have a roll editor for choosing each modifier's value.

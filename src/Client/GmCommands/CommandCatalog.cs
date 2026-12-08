@@ -4,10 +4,11 @@ using DualMod.AllTheCommands.Shared;
 namespace DualMod.AllTheCommands.Client.GmCommands;
 
 /// <summary>
-/// How the GM Commands mod's commands are presented: categories, titles, descriptions and parameter editors. The list of
-/// commands itself always comes from the server (<see cref="CatalogResponse"/>); this only dresses them. Parameters follow
-/// each command's own argument parsing in LocalExile-Mods/mods/gm-commands (GmCommands.cs, Rules.*.cs). A command the
-/// server reports that is not described here still appears, under <see cref="Other"/>, with one free-text arguments box.
+/// How the chat commands are presented: categories, titles, descriptions and parameter editors. The list of commands itself
+/// always comes from the server (<see cref="CatalogResponse"/>: every command the player can type, from the Gateway, its
+/// modules and the mods); this only dresses them. Parameters follow each command's own argument parsing, mostly in
+/// LocalExile-Mods/mods/gm-commands (GmCommands.cs, Rules.*.cs). A command the server reports that is not described here
+/// still appears, under <see cref="Other"/>, with one free-text arguments box.
 /// </summary>
 public static class CommandCatalog
 {
@@ -24,12 +25,16 @@ public static class CommandCatalog
     public const string Quests = "Quests & Progress";
     public const string Objects = "Areas & Objects";
     public const string Trials = "Trials Tuning";
+    public const string Stash = "Stash & Saves";
+    public const string Panels = "Panels & Tools";
+    public const string PlayerInfo = "Player Info & Social";
     public const string Diagnostics = "Diagnostics";
+    public const string Server = "Server & Mods";
     public const string Other = "Other";
 
     /// <summary>Category display order.</summary>
     public static readonly IReadOnlyList<string> CategoryOrder =
-        [Character, Items, Jewels, Monsters, Travel, Stats, TestHits, Quests, Objects, Trials, Diagnostics, Other];
+        [Character, Items, Jewels, Monsters, Travel, Stats, TestHits, Quests, Objects, Stash, Panels, PlayerInfo, Trials, Diagnostics, Server, Other];
 
     private static readonly ParamSpec[] None = [];
 
@@ -151,6 +156,33 @@ public static class CommandCatalog
         {
             Params = [ParamSpec.Text("Hex flags", optional: true)],
         },
+        // The server core's modules (Pantheon, Tattoos, Delve), not GM Commands'.
+        ["pantheon"] = new(Character, "Choose Pantheon")
+        {
+            Description = "Lists the Pantheon gods, or chooses them by Id, name or panel row, e.g. TheBrineKing Tukohama.",
+            Params = [ParamSpec.Text("Gods", optional: true, hint: "empty lists them")],
+        },
+        ["tattoo_apply"] = new(Character, "Apply Tattoo")
+        {
+            Description = "Applies a tattoo to an allocated passive by its node id.",
+            Params = [ParamSpec.Text("Tattoo name"), ParamSpec.Number("Node", min: 0, max: 65535)],
+        },
+        ["journey_makanui"] = new(Character, "Apply Journey Makanui")
+        {
+            Description = "Applies Journey Makanui to an allocated passive, with a random or chosen keystone.",
+            Params = [ParamSpec.Number("Node", min: 0, max: 65535), ParamSpec.Lookup("Keystone", AllTheCommandsProtocol.KeystoneKind, optional: true, hint: "empty: random")],
+        },
+        ["tattoo_remove"] = new(Character, "Remove Tattoo")
+        {
+            Description = "Removes the tattoo from a passive by its node id.",
+            Params = [ParamSpec.Number("Node", min: 0, max: 65535)],
+            Destructive = true,
+        },
+        ["sulphite"] = new(Character, "Set Voltaxic Sulphite")
+        {
+            Description = "Sets the league account's Voltaxic Sulphite.",
+            Params = [ParamSpec.Number("Amount", min: 0, max: 65535)],
+        },
 
         // ---- Items ----
         ["item"] = new(Items, "Create Item")
@@ -250,6 +282,11 @@ public static class CommandCatalog
         ["cosmetic"] = new(Items, "Portal Cosmetic")
         {
             Params = [Args("portal <name> | list [filter] | off")],
+        },
+        ["tattoo"] = new(Items, "Create Tattoo")
+        {
+            Description = "Puts a tattoo currency item into the inventory; empty lists them.",
+            Params = [ParamSpec.Text("Tattoo name", optional: true, hint: "empty lists them")],
         },
 
         // ---- Jewels ----
@@ -377,6 +414,7 @@ public static class CommandCatalog
         },
         ["atlas"] = new(Travel, "Atlas Layout") { Params = [ParamSpec.Text("Layout", optional: true, hint: "empty shows it")] },
         ["atlas_tree"] = new(Travel, "Open Atlas Tree") { Description = "Opens the Atlas passive tree.", Params = None },
+        ["atlas_scry"] = new(Travel, "Open Atlas Scrying") { Description = "Opens the Atlas in scrying mode.", Params = None },
         ["lab_layout"] = new(Travel, "Labyrinth Layout")
         {
             Params = [ParamSpec.OptionalChoice("Tier", "Normal", "1", "2", "3", "4"), ParamSpec.Text("Day", optional: true, hint: "yyyy-mm-dd")],
@@ -457,6 +495,88 @@ public static class CommandCatalog
         ["wp_state"] = new(Objects, "Waypoint State") { Params = [Args("active <n> | bits ... | model <.ao>")] },
         ["transition"] = new(Objects, "Edit Transition") { Params = [Args()] },
         ["hideout_keys"] = new(Objects, "Hideout Keys") { Params = [ParamSpec.Text("Key A"), ParamSpec.Text("Key B")] },
+        ["save_hideout"] = new(Objects, "Save Hideout Layout") { Description = "Saves the current hideout layout and reports it.", Params = None },
+        ["delve_crawler"] = new(Objects, "Delve Crawler")
+        {
+            Description = "Creates the Delve Crawler in the Azurite Mine Encampment, or moves and turns the one there.",
+            Params = [ParamSpec.Number("X", optional: true), ParamSpec.Number("Y", optional: true), ParamSpec.Number("Degrees", optional: true)],
+            Validate = v => v.Count(x => x.Length > 0) is not (0 or 3) ? "Give X, Y and degrees together, or none." : null,
+        },
+
+        // ---- Stash & Saves (the State Control mod) ----
+        ["save_character"] = new(Stash, "Save Character")
+        {
+            Description = "Keeps this character as it is now: level, passives, items and quests.",
+            Params = None,
+        },
+        ["save_stash"] = new(Stash, "Save Stash") { Description = "Keeps every tab of this league's stash as it is now.", Params = None },
+        ["load_saves"] = new(Stash, "Load Saves")
+        {
+            Description = "Puts back the saved stash and every saved character; returns you to character selection. Undo restores the stash from before the last load, clear or removal.",
+            Params = [ParamSpec.Choice("Action", new ChoiceOption("Load", string.Empty), new ChoiceOption("Undo", "undo"))],
+            Destructive = true,
+        },
+        ["clear_stash"] = new(Stash, "Empty Stash")
+        {
+            Description = "Empties every tab of this league's stash; Load Saves with Undo puts it back.",
+            Params = [ParamSpec.Text("Confirm", hint: "type confirm") with { Default = "confirm" }],
+            Destructive = true,
+        },
+        ["fill_stash"] = new(Stash, "Fill Special Stash Tabs")
+        {
+            Description = "Puts every item the special stash tabs hold into them: currency, fragments, essences, cards, uniques, gems, flasks and the rest.",
+            Params = [ParamSpec.Number("Amount", optional: true, min: 1)],
+        },
+        ["add_tab"] = new(Stash, "Add Stash Tab (any type)")
+        {
+            Params = [ParamSpec.Text("Type"), ParamSpec.Number("Count", optional: true, min: 1), ParamSpec.Text("Name", optional: true, hint: "needs a count")],
+            Validate = v => v[2].Length > 0 && v[1].Length == 0 ? "A name needs a count too." : null,
+        },
+        ["remove_tab"] = new(Stash, "Remove Stash Tabs")
+        {
+            Description = "Removes the stash tabs of that name with what is in them, or every tab with \"all confirm\"; Load Saves with Undo puts them back.",
+            Params = [ParamSpec.Text("Tab", hint: "name, or all confirm")],
+            Destructive = true,
+        },
+        ["make_characters"] = new(Stash, "Make Every Ascendancy")
+        {
+            Description = "One level 100 character of every ascendancy on this account; Campaign also finishes the story with every waypoint.",
+            Params = [ParamSpec.Choice("Story", new ChoiceOption("Start", string.Empty), new ChoiceOption("Campaign done", "campaign"))],
+        },
+
+        // ---- Panels & Tools (core modules and other mods) ----
+        ["exchange"] = new(Panels, "Currency Exchange") { Description = "Opens the Currency Exchange.", Params = None },
+        ["vendor_refresh"] = new(Panels, "Refresh Kirac Shop") { Description = "Refreshes the open Kirac shop for its progression-based Gold cost.", Params = None },
+        ["expedition_refresh"] = new(Panels, "Refresh Expedition Vendor") { Description = "Refreshes the open Expedition vendor's stock for one faction refresh currency.", Params = None },
+        ["deepwater_voyage"] = new(Panels, "Deepwater Voyage") { Description = "Opens the active Deepwater Voyage panel.", Params = None },
+        ["ec"] = new(Panels, "Expanded Currencies Stash") { Params = [Args("status | deposit | list [filter] | take <name> [count|stack] | catalog [filter]")] },
+        ["letrade"] = new(Panels, "LE.trade Market") { Description = "Opens LE.trade, or sets its league clock.", Params = [Args("time | day <n> [fresh] | speed <x> | pause | resume | time reset")] },
+        ["vfscarabs"] = new(Panels, "Vaalforged Scarabs") { Description = "Lists the Vaalforged scarabs and their effects.", Params = None },
+        ["pob"] = new(Panels, "Path of Building Import") { Description = "Previews a build from a PoB code or file, then imports it with confirm.", Params = [ParamSpec.Text("Build", hint: "<code> | file <name> | confirm | cancel")] },
+        ["zoom"] = new(Panels, "Camera Zoom")
+        {
+            Description = "How far back the camera stands; 1 is the game's own view.",
+            Params = [ParamSpec.OptionalChoice("Zoom", "Show current", "1", "2", "3", "out", "in", "off", "default")],
+        },
+
+        // ---- Player Info & Social (the server core's player commands) ----
+        ["played"] = new(PlayerInfo, "Time Played") { Description = "Time spent online with this character.", Params = None },
+        ["age"] = new(PlayerInfo, "Character Age") { Description = "How long ago this character was created.", Params = None },
+        ["deaths"] = new(PlayerInfo, "Deaths") { Description = "How many times this character has died.", Params = None },
+        ["kills"] = new(PlayerInfo, "Kills") { Description = "Experience-granting monsters slain on this character.", Params = None },
+        ["remaining"] = new(PlayerInfo, "Monsters Remaining") { Description = "Alive hostile monsters remaining in this area.", Params = None },
+        ["itemlevel"] = new(PlayerInfo, "Held Item Level") { Description = "Item level of the item on the cursor.", Params = None },
+        ["passives"] = new(PlayerInfo, "Passive Points") { Description = "Passive skill points and the allocated passives.", Params = None },
+        ["atlaspassives"] = new(PlayerInfo, "Atlas Passive Points") { Description = "Breakdown of the Atlas passive skill points.", Params = None },
+        ["ladder"] = new(PlayerInfo, "League Ladder") { Description = "Top ten characters on the current league ladder.", Params = None },
+        ["whois"] = new(PlayerInfo, "Who Is") { Description = "Level, class, league and current area of a character.", Params = [ParamSpec.Text("Character name")] },
+        ["invite"] = new(PlayerInfo, "Party Invite") { Description = "Invites an online player to your party.", Params = [ParamSpec.Text("Character name")] },
+        ["afk"] = new(PlayerInfo, "AFK") { Description = "Toggles AFK mode and the whisper autoreply.", Params = [ParamSpec.Text("Message", optional: true)] },
+        ["autoreply"] = new(PlayerInfo, "Whisper Autoreply") { Description = "Sets the whisper autoreply, or clears it when empty.", Params = [ParamSpec.Text("Message", optional: true, hint: "empty clears it")] },
+        ["dnd"] = new(PlayerInfo, "Do Not Disturb") { Description = "Toggles Do Not Disturb and ignores incoming chat.", Params = [ParamSpec.Text("Message", optional: true)] },
+        ["donotdisturb"] = new(PlayerInfo, "Do Not Disturb (long)") { Description = "Toggles Do Not Disturb mode.", Params = [ParamSpec.Text("Message", optional: true)] },
+        ["oos"] = new(PlayerInfo, "Resync Area") { Description = "Puts you and the monsters around you back where the server has them when out of sync.", Params = None },
+        ["oosme"] = new(PlayerInfo, "Resync Position") { Description = "Resyncs your position with the server.", Params = None },
 
         // ---- Trials Tuning ----
         ["trial_spike_hit"] = new(Trials, "Spike Hit Window") { Params = [Args("<from ms> <to ms>")] },
@@ -474,6 +594,42 @@ public static class CommandCatalog
         },
         ["raw"] = new(Diagnostics, "Send Raw Message") { Params = [ParamSpec.Text("Hex bytes")], Destructive = true },
         ["ui"] = new(Diagnostics, "Open UI Kind") { Params = [ParamSpec.Text("Kind hex"), ParamSpec.Text("Extra", optional: true, hint: "[a] [b] [c] [d]")] },
+        ["delve_chart"] = new(Diagnostics, "Next Delve Chart Data") { Params = [Args("<u32> <u16> [<u16> <u16> <u64> <u8> <u32> ...]")] },
+        ["lastpackets"] = new(Diagnostics, "Last Packets to Log")
+        {
+            Description = "Writes the connection's last messages, both directions, to logs/live-gateway.log.",
+            Params = [ParamSpec.Number("Count", optional: true, min: 1, hint: "default 64")],
+        },
+
+        // ---- Server & Mods (the Gateway's own commands) ----
+        ["mod"] = new(Server, "List Mods") { Description = "The mods in Mods/Binaries: loaded ones with version, kind and hooks, then why others are not.", Params = None },
+        ["module"] = new(Server, "List Modules") { Description = "The modules loaded at start, with version, kind and hooks, and why others did not load.", Params = None },
+        ["mod_enable"] = new(Server, "Enable Mod") { Description = "Loads a mod, now and at every start.", Params = [ParamSpec.Text("Mod id")] },
+        ["mod_disable"] = new(Server, "Disable Mod")
+        {
+            Description = "Unloads a mod and the mods that depend on it, now and at every start.",
+            Warning = "Disabling all-the-commands closes this window's link to the server until it is enabled again from chat.",
+            Params = [ParamSpec.Text("Mod id")],
+            Destructive = true,
+        },
+        ["mod_reload"] = new(Server, "Reload Mods")
+        {
+            Description = "Reloads one mod and the mods that depend on it from its folder, or every mod; their state starts over.",
+            Params = [ParamSpec.Text("Mod id", optional: true, hint: "empty: every mod")],
+            Destructive = true,
+        },
+        ["module_reload"] = new(Server, "Reload Modules")
+        {
+            Description = "Hot-reloads one module and those that depend on it, or every module; their state starts over.",
+            Params = [ParamSpec.Text("Module id", optional: true, hint: "empty: every module")],
+            Destructive = true,
+        },
+        ["reload"] = new(Server, "Reload World Data")
+        {
+            Description = "Reads world.db again (settings, catalogues, drop tables, unique weights, overrides) without a restart.",
+            Params = None,
+            Destructive = true,
+        },
     };
 
     /// <summary>The command names this catalog describes by hand.</summary>

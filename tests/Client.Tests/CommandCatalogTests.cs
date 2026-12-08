@@ -110,8 +110,28 @@ public sealed partial class CommandCatalogTests
         Assert.Equal(["one two", "three..."], UsageText.Wrap("one two three four five", 9, 2));
     }
 
-    /// <summary>Every hand-described name is a command the GM Commands mod really registers. Runs against a
-    /// LocalExile-Mods checkout next to this repository (skipped when there is none).</summary>
+    /// <summary>The described commands the server core registers (the Gateway's own and its modules': Atlas, Pantheon,
+    /// Tattoos, Delve, the player commands ...), not gm-commands.</summary>
+    private static readonly string[] CoreCommands =
+    [
+        "atlas_complete", "atlas_reset", "atlas_unlock", "atlas_scry", "pantheon", "tattoo", "tattoo_apply", "journey_makanui",
+        "tattoo_remove", "sulphite", "delve_crawler", "delve_chart", "save_hideout", "exchange", "vendor_refresh",
+        "expedition_refresh", "deepwater_voyage", "played", "age", "deaths", "kills", "remaining", "itemlevel", "passives",
+        "atlaspassives", "ladder", "whois", "invite", "afk", "autoreply", "dnd", "donotdisturb", "oos", "oosme", "lastpackets",
+        "mod", "module", "mod_enable", "mod_disable", "mod_reload", "module_reload", "reload",
+    ];
+
+    /// <summary>The described commands other mods register (State Control, Expanded Currencies, LE.trade bridge, PoB,
+    /// Vaalforged Scarabs, Zoom) and this mod itself; their sources are not checked out next to this repository.</summary>
+    private static readonly string[] ModCommands =
+    [
+        "save_character", "save_stash", "load_saves", "clear_stash", "fill_stash", "add_tab", "remove_tab", "make_characters",
+        "ec", "letrade", "pob", "vfscarabs", "zoom", AllTheCommandsProtocol.VoidstonesCommand, AllTheCommandsProtocol.AtlasAllCommand,
+    ];
+
+    /// <summary>Every hand-described name is a command something really registers: gm-commands (checked against a
+    /// LocalExile-Mods checkout next to this repository), the server core (against a LocalExile-src checkout) or a mod.
+    /// Skipped where the checkouts are missing.</summary>
     [Fact]
     public void Described_commands_exist_in_gm_commands_source()
     {
@@ -123,16 +143,31 @@ public sealed partial class CommandCatalogTests
         var registered = Directory.EnumerateFiles(server, "*.cs")
             .SelectMany(f => AddRegex().Matches(File.ReadAllText(f)).Select(m => m.Groups[1].Value))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        // The Atlas module's commands the window also offers are registered by the server core, not gm-commands, and
-        // /voidstones by this mod itself.
-        registered.UnionWith(AllTheCommandsProtocol.AtlasCommands);
-        registered.Add(AllTheCommandsProtocol.VoidstonesCommand);
-        registered.Add(AllTheCommandsProtocol.AtlasAllCommand);
+        Assert.Empty(registered.Intersect(CoreCommands, StringComparer.OrdinalIgnoreCase));
+        registered.UnionWith(CoreCommands);
+        registered.UnionWith(ModCommands);
 
         var missing = CommandCatalog.DescribedNames.Where(n => !registered.Contains(n)).ToList();
-        Assert.True(missing.Count == 0, $"Not registered by gm-commands: {string.Join(", ", missing)}");
+        Assert.True(missing.Count == 0, $"Registered by nothing known: {string.Join(", ", missing)}");
     }
+
+    [Fact]
+    public void Core_commands_exist_in_the_server_source()
+    {
+        string? root = FindUp("LocalExile-src");
+        if (root is null || !Directory.Exists(Path.Combine(root, "Modules"))) return;
+
+        var registered = new[] { Path.Combine(root, "Modules"), Path.Combine(root, "src", "GameServer.Gateway") }
+            .Where(Directory.Exists)
+            .SelectMany(d => Directory.EnumerateFiles(d, "*.cs", SearchOption.AllDirectories))
+            .SelectMany(f => CoreRegexes().SelectMany(r => r.Matches(File.ReadAllText(f))).Select(m => m.Groups[1].Value))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var missing = CoreCommands.Where(n => !registered.Contains(n)).ToList();
+        Assert.True(missing.Count == 0, $"Not registered by the server core: {string.Join(", ", missing)}");
+    }
+
+    private static IEnumerable<Regex> CoreRegexes() => [AddRegex(), CommandRegex()];
 
     private static string? FindUp(string sibling)
     {
@@ -178,4 +213,7 @@ public sealed partial class CommandCatalogTests
 
     [GeneratedRegex("""\.Add\("([a-z_]+)",""")]
     private static partial Regex AddRegex();
+
+    [GeneratedRegex("""GameEvents\.Command\([^,]+, "([a-z_]+)",""")]
+    private static partial Regex CommandRegex();
 }

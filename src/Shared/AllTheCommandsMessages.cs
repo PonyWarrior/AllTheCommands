@@ -25,18 +25,6 @@ public static class AllTheCommandsProtocol
     public const string SlotButtonId = "all-the-commands.panel";
     public const string ToggleKeybindId = "all-the-commands.toggle_panel";
 
-    /// <summary>The server mod whose chat commands the GM Commands tab drives.</summary>
-    public const string GmCommandsModId = "gm-commands";
-
-    /// <summary>The server's core Atlas module, which registers its own dev commands rather than through GM Commands.</summary>
-    public const string AtlasModId = "Atlas";
-
-    /// <summary>The Atlas module's commands the GM Commands tab offers too (<c>/atlas_scry</c> only opens the Atlas).</summary>
-    public static readonly IReadOnlyList<string> AtlasCommands = ["atlas_complete", "atlas_reset", "atlas_unlock"];
-
-    /// <summary>This mod's own chat commands' owner (its mod.json id), offered next to GM Commands'.</summary>
-    public const string OwnModId = "all-the-commands";
-
     /// <summary>This mod's own command that puts the Atlas Voidstones into the inventory (no server command does).</summary>
     public const string VoidstonesCommand = "voidstones";
 
@@ -56,7 +44,7 @@ public static class AllTheCommandsProtocol
 /// <param name="ArgumentKinds">What each leading argument names (<c>item</c>, <c>monster</c>, <c>area</c>, <c>gem</c>, <c>stat</c>, <c>npc</c>, <c>quest_flag</c>).</param>
 public sealed record CommandInfo(string Name, string Usage, IReadOnlyList<string> ArgumentKinds);
 
-/// <summary>C→S: asks for the commands of <see cref="AllTheCommandsProtocol.GmCommandsModId"/>.</summary>
+/// <summary>C→S: asks for every chat command the player can run (the Gateway's, the modules' and the mods').</summary>
 public sealed record CatalogRequest(int RequestId);
 
 /// <summary>S→C: the commands the GM Commands mod currently registers for this player.</summary>

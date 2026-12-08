@@ -8,9 +8,9 @@ namespace DualMod.AllTheCommands.Server;
 /// </summary>
 public interface ICommandHost
 {
-    /// <summary>The chat commands that <paramref name="ownerModId"/> registers for the player on this connection,
-    /// or null with an error when the player or the mod is not there.</summary>
-    (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId, string ownerModId);
+    /// <summary>Every chat command the player on this connection can type: the Gateway's own, then each module's and
+    /// mod's, as a typed command finds them; null with an error when the player is not there.</summary>
+    (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId);
 
     /// <summary>Runs one chat command line for the player on this connection, as if typed in chat, and returns the
     /// lines it replied with. Throws <see cref="InvalidOperationException"/> when the player is gone.</summary>
