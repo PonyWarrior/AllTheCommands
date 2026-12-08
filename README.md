@@ -6,10 +6,11 @@ A mod for **LocalExile** (Path of Exile 3.29), built on **LECE** (LocalExile Cli
 
 You need LocalExile 0.7.3-beta (Path of Exile client 3.29.3c or 3.29.3d) and the `gm-commands` mod for the GM Commands tab.
 
-1. Download `all-the-commands-<version>.zip` from the [latest release](https://github.com/epitqvistor/AllTheCommands/releases/latest) and unzip it into a folder.
-2. In Waypoint open **Mods → My Mods**, click **⋮ More** next to the search box and choose **Install from folder**. Pick the unzipped folder, the one with `mod.json` in it.
-3. When Waypoint asks, install and enable **LECE** (LocalExile Client Extender) and approve **raw access**. If LECE is off, turn on **Settings → Enable LECE client extender**. Without LECE only the server half runs and no window appears.
-4. Close the game completely and start it again from Waypoint.
+1. In Waypoint open **Mods → Browse**, add the repository `epitqvistor/AllTheCommands` and install **All The Commands**.
+
+   Or install from a folder: download `all-the-commands-<version>.zip` from the [latest release](https://github.com/epitqvistor/AllTheCommands/releases/latest), unzip it, then in Waypoint open **Mods → My Mods**, click **⋮ More** next to the search box and choose **Install from folder**. Pick the unzipped folder, the one with `mod.json` in it.
+2. When Waypoint asks, install and enable **LECE** (LocalExile Client Extender) and approve **raw access**. If LECE is off, turn on **Settings → Enable LECE client extender**. Without LECE only the server half runs and no window appears.
+3. Close the game completely and start it again from Waypoint.
 
 In game, a **Commands** button appears in the top-right corner of the HUD, and **F8** opens the window (remappable in `Client/Mods/keybinds.json`). If neither shows up, check that LECE is enabled and look in `logs\nativemods-shim.log`.
 
