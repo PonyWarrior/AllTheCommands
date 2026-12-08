@@ -110,7 +110,7 @@ public static class FoulbornRules
         int empowered = 0;
         foreach (FbModChoice choice in spec.Mods)
         {
-            if (Resolve(choice, unique, context, ownSlots, explicitSlots, problems) is not { } mod) continue;
+            if (Resolve(choice, unique, context, ownSlots, explicitSlots, problems, spec.Volatile) is not { } mod) continue;
             if (choice.Fractured && choice.Role != FoulbornRole.Affix)
                 problems.Add($"{Label(mod)}: only an added affix can be fractured.");
             if (choice.Empowered && ++empowered > 1)
@@ -162,7 +162,7 @@ public static class FoulbornRules
     }
 
     static FbModInfo? Resolve(FbModChoice choice, bool unique, RuleContext context, HashSet<int> ownSlots,
-        HashSet<int> explicitSlots, List<string> problems)
+        HashSet<int> explicitSlots, List<string> problems, bool volatileItem = false)
     {
         switch (choice.Role)
         {
@@ -180,7 +180,7 @@ public static class FoulbornRules
 
             case FoulbornRole.Mutated:
                 if (!unique) { problems.Add($"{choice.Id}: only a unique has mutated modifiers."); return null; }
-                if (context.Mutations.FirstOrDefault(m => m.Id == choice.Id) is not { } mutation)
+                if (Mutation(context, choice, volatileItem) is not { } mutation)
                 { problems.Add($"{choice.Id} is not a Foulborn modifier of this unique."); return null; }
                 if (choice.Slot < 0 || choice.Slot >= context.Originals.Count)
                 { problems.Add($"{Label(mutation)} must replace one of the unique's modifiers."); return null; }
@@ -219,6 +219,17 @@ public static class FoulbornRules
                 problems.Add($"{choice.Id}: unknown role \"{choice.Role}\".");
                 return null;
         }
+    }
+
+    /// <summary>The unique's Foulborn modifier the choice names: of a modifier listed more than once (as it is now and
+    /// with its legacy values, FoulbornLegacyValues), the first whose ranges hold the choice's values, else the first.</summary>
+    static FbModInfo? Mutation(RuleContext context, FbModChoice choice, bool volatileItem)
+    {
+        var listed = context.Mutations.Where(m => m.Id == choice.Id).ToList();
+        bool Fits(FbModInfo m) => m.Stats.Count == choice.Values.Count && m.Stats.Select((stat, i) =>
+            FoulbornBounds.Of(stat, choice.Empowered, volatileItem) is var (low, high) && choice.Values[i] >= low && choice.Values[i] <= high)
+            .All(x => x);
+        return listed.FirstOrDefault(Fits) ?? listed.FirstOrDefault();
     }
 
     /// <summary>One value per stat, each in its range; the empowered modifier up to <see cref="FoulbornProtocol.MaxEmpowerPercent"/>%

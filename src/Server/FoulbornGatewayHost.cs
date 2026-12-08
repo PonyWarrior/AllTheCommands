@@ -574,12 +574,21 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
     List<FoulbornLink> Links(string definitionName, IReadOnlyList<FbModInfo> explicits)
     {
         var links = FoulbornWiki.Link(FoulbornWiki.RowsFor(definitionName, FoulbornWiki.Rows), explicits, Candidates(definitionName, _items));
-        return [.. links.Select(l =>
+        return [.. links.SelectMany(l =>
         {
             string replaces = l.Slots.Count > 0 && explicits[l.Slots[0]].Lines is { Count: > 0 } lines
                 ? $"Replaces: {lines[0]}" : $"Replaces: {l.Row.Original}";
             string kind = l.Row.Kind switch { "mirage" => " (Mirage)", "legacy" => " (legacy)", _ => "" };
-            return l with { Mutation = l.Mutation with { Source = replaces + kind } };
+            // The modifier as it rolled before a patch made it weaker: the same mod id with its legacy ranges, listed
+            // after it (FoulbornRules picks, by its values, which of the two a choice is).
+            var legacy = _items.Mods.ById(l.Mutation.Id) is { } mod
+                ? FoulbornLegacyValues.For(definitionName, l.Mutation.Id, FoulbornLegacyValues.Rows).Select(v => l with
+                {
+                    Mutation = Info(mod, i => i < v.Mod.Ranges.Count ? v.Mod.Ranges[i] : mod.RangeAt(i),
+                        $"{replaces} (legacy, before {v.Version})"),
+                })
+                : [];
+            return legacy.Prepend(l with { Mutation = l.Mutation with { Source = replaces + kind } });
         })];
     }
 
@@ -799,7 +808,9 @@ public sealed class FoulbornGameCatalog : IFoulbornCatalog
             var (prefixes, suffixes) = _rolls.RareMaxAffixes(item);
             var links = Links(entry.DefinitionName, explicits);
             return Rules(type, implicits, explicits, [.. links.Select(l => l.Mutation)], spec.ItemLevel, prefixes, suffixes,
-                links.ToDictionary(l => l.Mutation.Id, l => l.Slots, StringComparer.Ordinal), unique: true);
+                // A legacy value shares its modifier's id and slots.
+                links.GroupBy(l => l.Mutation.Id, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Slots, StringComparer.Ordinal),
+                unique: true);
         }
         if (!_bases.TryGetValue(spec.BaseId ?? "", out var baseType))
         {
