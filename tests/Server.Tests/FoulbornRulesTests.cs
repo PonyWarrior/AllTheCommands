@@ -268,4 +268,19 @@ public sealed class FoulbornRulesTests
         Assert.Null(FoulbornRules.Check(Unique(Orig0, Orig1, Added("ExarchA1", FoulbornRole.EldritchImplicit)), UniqueContext(), out var errors));
         Assert.Contains(errors, e => e.Contains("normal, magic and rare items only"));
     }
+
+    [Fact]
+    public void Legacy_value_of_a_mutation_is_checked_against_its_own_range()
+    {
+        // The same modifier listed as it is now (5-10) and with its legacy values (12-20).
+        var legacy = Mutation with { Stats = [new FbStatRange("int", 12, 20)], Source = "legacy" };
+        var context = UniqueContext() with { Mutations = [Mutation, legacy] };
+        var plan = FoulbornRules.Check(Unique(new FbModChoice("MutatedUniqueX", FoulbornRole.Mutated, [15], 0), Orig1), context, out var errors);
+        Assert.Empty(errors);
+        Assert.Same(legacy, plan!.Explicits.First().Mod);
+        Assert.Same(Mutation, FoulbornRules.Check(Unique(new FbModChoice("MutatedUniqueX", FoulbornRole.Mutated, [7], 0), Orig1),
+            context, out _)!.Explicits.First().Mod);
+        Assert.Null(FoulbornRules.Check(Unique(new FbModChoice("MutatedUniqueX", FoulbornRole.Mutated, [11], 0), Orig1), context, out var between));
+        Assert.Contains(between, e => e.Contains("outside 5 to 10"));
+    }
 }

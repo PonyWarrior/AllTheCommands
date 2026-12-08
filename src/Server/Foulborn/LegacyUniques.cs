@@ -60,7 +60,7 @@ public static class LegacyUniques
     }
 
     /// <summary>"Id | Id[min,max][min,max]", or null when a modifier is malformed.</summary>
-    static List<LegacyMod>? Mods(string column)
+    public static List<LegacyMod>? Mods(string column)
     {
         var mods = new List<LegacyMod>();
         foreach (string text in column.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))

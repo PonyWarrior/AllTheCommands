@@ -1,0 +1,17 @@
+# Legacy values of Foulborn (MutatedUnique*) modifiers: the same game modifier, which a patch made weaker, as it rolled
+# before. From the "legacy Foulborn modifier" lists of the PoE Wiki's unique pages (CC BY-NC-SA 3.0), read on 2026-12-08;
+# Foulborn modifiers a patch replaced with another modifier are "legacy" rows of foulborn-wiki.tsv instead.
+# Columns: version (the patch that changed it: the value is how it was before), unique, mod id with one [min,max] per
+# stat (a stat without one keeps the mod's own range), the wiki's wording of the legacy modifier.
+3.28.0	Choir of the Storm	MutatedUniqueAmulet42ManaIncreasedPerOvercappedLightningResistUniqueAmulet42[2,2]	Mana is increased by 50% of Overcapped Lightning Resistance
+3.28.0	Deidbell	MutatedUniqueHelmetStrDex3WarcryBuffEffect[25,50]	(25-50)% increased Warcry Buff Effect
+3.28.0	Doon Cuebiyari	MutatedUniqueSceptre6EnergyShieldPerStrengthIfInOffHand[16,16]	1% increased maximum Energy Shield per 16 Strength when in Off Hand
+3.28.0	Doon Cuebiyari	MutatedUniqueSceptre6ManaPerStrengthIfInMainHand[12,12]	1% increased maximum Mana per 12 Strength when in Main Hand
+3.28.0	Ghostwrithe	MutatedUniqueBodyInt21MaximumEnergyShieldIsEqualToPercentOfMaximumLife[50,50]	Your Maximum Energy Shield is Equal to 50% of Your Maximum Life
+3.29.0	Ghostwrithe	MutatedUniqueBodyInt21MaximumEnergyShieldIsEqualToPercentOfMaximumLife[40,40]	Your Maximum Energy Shield is Equal to 40% of Your Maximum Life
+3.28.0	Hand of Thought and Motion	MutatedUniqueClaw16AccuracyRatingPercentPer25Intelligence[5,5]	5% increased Accuracy Rating per 25 Intelligence
+3.29.0	Rathpith Globe	MutatedUniqueShieldInt1DamageOverTimePer100PlayerMaxLife[5,5]	Deal 5% increased Damage Over Time per 100 Player Maximum Life
+3.28.0	The Blue Dream	MutatedUniqueJewel89LightningResistAlsoGrantsMaximumESPercent[100,100]	Passives granting Lightning Resistance or all Elemental Resistances in Radius also grant increased Maximum Energy Shield at 100% of its value
+3.28.0	The Green Dream	MutatedUniqueJewel87ColdResistAlsoGrantsMaximumManaPercent[100,100]	Passives granting Cold Resistance or all Elemental Resistances in Radius also grant increased Maximum Mana at 100% of its value
+3.28.0	The Red Dream	MutatedUniqueJewel85FireResistAlsoGrantsMaximumLifePercent[75,75]	Passives granting Fire Resistance or all Elemental Resistances in Radius also grant increased Maximum Life at 75% of its value
+3.28.0	Tulborn	MutatedUniqueWand15GlobalIncreaseColdSpellSkillGemLevel[2,4]	+(2-4) to Level of all Cold Spell Skill Gems

@@ -3,7 +3,8 @@
 # read on 2026-12-07. Columns: kind (current / mirage: not from the Genesis Tree / legacy: no longer generated), unique,
 # original modifier, Foulborn modifier. Lines of one modifier are joined with " | ". Numbers do not matter for matching.
 # Changed from the wiki to the 3.29 client's wording (the wiki's text no longer matches the game's): Ylfeban's
-# Trickery's and The Embalmer's (legacy) Foulborn modifiers.
+# Trickery's and The Embalmer's (legacy) Foulborn modifiers. The Squire's Foulborn modifier replaces its Chance to Block
+# since 3.29.0 (the wiki's unique page; the table still names "All Sockets are White", which is not a modifier).
 current	Voll's Devotion	30% reduced Power Charge Duration	Gain a Power Charge every Second if you haven't lost Power Charges Recently
 current	Voll's Devotion	30% reduced Endurance Charge Duration	Lose all Power Charges on reaching Maximum Power Charges
 current	Warped Timepiece	(10-15)% increased Movement Speed	(20-30)% increased Temporal Chains Curse Effect
@@ -232,7 +233,7 @@ current	The Anticipation	+(1500-3000) Armour if you've Blocked Recently	(8-12)% 
 current	The Anticipation	+6% Chance to Block	+3% to maximum Chance to Block Attack Damage
 current	The Surrender	+6% Chance to Block	+3% to maximum Chance to Block Attack Damage
 current	The Surrender	Recover (250-500) Life when you Block	Gain (300-650) Energy Shield when you Block
-current	The Squire	All Sockets are White	Ignore Attribute Requirements of Socketed Gems
+current	The Squire	+(3-5)% Chance to Block	Ignore Attribute Requirements of Socketed Gems
 current	The Squire	+(5-8)% to Quality of Socketed Support Gems	+1 to Level of Socketed Gems
 current	The Oppressor	-10% to amount of Suppressed Spell Damage Prevented	(10-15)% chance to Avoid All Damage from Hits
 current	The Oppressor	You take 20% of Damage from Blocked Hits	(20-30)% Chance to Block Spell Damage
