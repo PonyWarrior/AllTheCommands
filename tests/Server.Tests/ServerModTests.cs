@@ -17,22 +17,15 @@ public sealed class ServerModTests
     {
         public List<string> Ran { get; } = [];
         public string[] Replies { get; set; } = ["Added Mageblood"];
-        public bool Loaded { get; set; } = true;
-        public bool AtlasLoaded { get; set; } = true;
-        public bool OwnLoaded { get; set; } = true;
+        public bool InGame { get; set; } = true;
         public TaskCompletionSource? Gate { get; set; }
 
-        public (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId, string ownerModId) => ownerModId switch
-        {
-            AllTheCommandsProtocol.GmCommandsModId when Loaded =>
-                ([new CommandInfo("item", "/item <name>", ["item"]), new CommandInfo("heal", "/heal", [])], null),
-            AllTheCommandsProtocol.AtlasModId when AtlasLoaded =>
-                ([new CommandInfo("atlas_complete", "/atlas_complete <map | all>", []), new CommandInfo("atlas_reset", "/atlas_reset", []),
-                  new CommandInfo("atlas_unlock", "/atlas_unlock", []), new CommandInfo("atlas_scry", "/atlas_scry", [])], null),
-            AllTheCommandsProtocol.OwnModId when OwnLoaded =>
-                ([new CommandInfo("voidstones", "/voidstones", []), new CommandInfo("atlas_all", "/atlas_all", [])], null),
-            _ => (null, "not loaded"),
-        };
+        // The Gateway's own, the modules' (Atlas) and the mods' (gm-commands, this mod), with one name registered twice.
+        public (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId) => InGame
+            ? ([new CommandInfo("reload", "/reload", []), new CommandInfo("item", "/item <name>", ["item"]), new CommandInfo("heal", "/heal", []),
+                new CommandInfo("atlas_complete", "/atlas_complete <map | all>", []), new CommandInfo("atlas_scry", "/atlas_scry", []),
+                new CommandInfo("voidstones", "/voidstones", []), new CommandInfo("HEAL", "/HEAL (again)", [])], null)
+            : (null, "The character is not in game.");
 
         public async Task<CommandRunResult> RunAsync(string connectionId, string commandLine, CancellationToken cancellationToken)
         {
@@ -63,11 +56,11 @@ public sealed class ServerModTests
     }
 
     [Theory]
-    [InlineData("reload", "", "/reload is not a GM Commands command.")]
+    [InlineData("commands", "", "/commands is not a chat command.")]
     [InlineData("item", "a\nb", "The arguments cannot span several lines.")]
     [InlineData("", "", "No command was chosen.")]
     [InlineData("item x", "", "No command was chosen.")]
-    public async Task Refuses_what_is_not_a_plain_gm_command(string command, string args, string message)
+    public async Task Refuses_what_is_not_a_plain_chat_command(string command, string args, string message)
     {
         var (mod, host) = Create();
         ExecuteResponse r = await mod.ExecuteAsync("c1", new ExecuteRequest(1, command, args), default);
@@ -105,34 +98,25 @@ public sealed class ServerModTests
     }
 
     [Fact]
-    public void Catalog_reports_a_missing_mod()
+    public void Catalog_reports_a_character_not_in_game()
     {
         var (mod, host) = Create();
-        host.Loaded = false;
+        host.InGame = false;
         CatalogResponse r = mod.BuildCatalog("c1", 7);
         Assert.False(r.Available);
         Assert.Equal(7, r.RequestId);
+        Assert.Equal("The character is not in game.", r.Error);
         Assert.Empty(r.Commands);
     }
 
     [Fact]
-    public void Catalog_adds_the_atlas_modules_dev_commands()
+    public void Catalog_offers_every_chat_command_once()
     {
         var (mod, _) = Create();
         CatalogResponse r = mod.BuildCatalog("c1", 1);
         Assert.True(r.Available);
-        Assert.Equal(["item", "heal", "atlas_complete", "atlas_reset", "atlas_unlock", "voidstones", "atlas_all"], r.Commands.Select(c => c.Name));
-    }
-
-    [Fact]
-    public void Catalog_without_the_atlas_module_still_has_the_gm_commands()
-    {
-        var (mod, host) = Create();
-        host.AtlasLoaded = false;
-        host.OwnLoaded = false;
-        CatalogResponse r = mod.BuildCatalog("c1", 1);
-        Assert.True(r.Available);
-        Assert.Equal(["item", "heal"], r.Commands.Select(c => c.Name));
+        Assert.Equal(["reload", "item", "heal", "atlas_complete", "atlas_scry", "voidstones"], r.Commands.Select(c => c.Name));
+        Assert.Equal("/heal", r.Commands.Single(c => c.Name == "heal").Usage);
     }
 
     [Fact]
@@ -153,13 +137,15 @@ public sealed class ServerModTests
         Assert.Equal(["/voidstones"], host.Ran);
     }
 
-    [Fact]
-    public async Task Refuses_an_atlas_command_the_window_does_not_offer()
+    [Theory]
+    [InlineData("atlas_scry", "/atlas_scry")]
+    [InlineData("reload", "/reload")]
+    public async Task Runs_module_and_gateway_commands(string command, string line)
     {
         var (mod, host) = Create();
-        ExecuteResponse r = await mod.ExecuteAsync("c1", new ExecuteRequest(1, "atlas_scry", ""), default);
-        Assert.False(r.Success);
-        Assert.Empty(host.Ran);
+        ExecuteResponse r = await mod.ExecuteAsync("c1", new ExecuteRequest(1, command, ""), default);
+        Assert.True(r.Success);
+        Assert.Equal([line], host.Ran);
     }
 
     [Fact]

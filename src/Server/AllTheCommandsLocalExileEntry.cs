@@ -3,8 +3,8 @@
 // the live Gateway (GameServer.Modding, GameServer.Gateway, game.dll), so it is the only file that touches Gateway types.
 //
 // Gateway APIs used (all public, no LocalExile changes):
-// - GameEvents.CommandsBuilding.Subscribers(player): each mod's chat-command builder with its owner id, to list only the
-//   GM Commands mod's commands (name, usage, argument kinds) exactly as it registers them.
+// - Program.Commands(player).Usages: every chat command the player can type (the Gateway's, the modules' and the mods'),
+//   with name, usage and argument kinds exactly as registered.
 // - Program.Commands(player) + GameEvents.RunCommandsBuilding + ChatCommands.RunAsync: the same path a typed chat
 //   command takes (Modules/Core/Game/Player/Messages.cs), with Reply wrapped so the window also gets the replies.
 // - Program.GameLogicOrNull.CompletionValues(kind): the catalogs the commands look their arguments up in.
@@ -57,7 +57,7 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
         _serverMod = new AllTheCommandsServerMod(_gatewayHost.Bridge, new GatewayCommandHost(_gatewayHost), mod.Log);
         _serverMod.Attach();
 
-        // This mod's own chat command, listed in the window next to GM Commands' (VoidstonesGatewayCommand.cs).
+        // This mod's own chat commands, listed in the window with every other (VoidstonesGatewayCommand.cs, AtlasAllGatewayCommand.cs).
         _voidstones = VoidstonesGatewayCommand.Register(mod.Manifest.Id);
         _atlasAll = AtlasAllGatewayCommand.Register(mod.Manifest.Id);
 
@@ -98,26 +98,14 @@ public sealed class AllTheCommandsLocalExileEntry : IMod, IDisposable
         private Player? PlayerOf(string connectionId) =>
             gatewayHost.TryGetPlayer(connectionId, out object? obj) && obj is Player p && !p.Closed ? p : null;
 
-        public (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId, string ownerModId)
+        public (IReadOnlyList<CommandInfo>? Commands, string? Error) GetCommands(string connectionId)
         {
             if (PlayerOf(connectionId) is not { } player)
                 return (null, "The character is not in game.");
 
-            // A table holding only this owner's commands: builders only capture the player in their handlers, none runs.
-            var table = new ChatCommands { Send = (_, _) => Task.CompletedTask, Reply = _ => Task.CompletedTask };
-            bool found = false;
-            foreach (var (owner, build) in GameEvents.CommandsBuilding.Subscribers(player))
-            {
-                if (!owner.Equals(ownerModId, StringComparison.OrdinalIgnoreCase))
-                    continue;
-                found = true;
-                table = build(table, player);
-            }
-
-            if (!found)
-                return (null, $"The '{ownerModId}' mod is not loaded (Mods/Binaries/{ownerModId}).");
-
-            return ([.. table.Usages
+            // The table a typed command gets (the Gateway's own commands, then every module's and mod's); building it
+            // only captures the player in the handlers, none runs.
+            return ([.. Program.Commands(player).Usages
                 .Where(c => !c.Name.Equals("commands", StringComparison.OrdinalIgnoreCase))
                 .Select(c => new CommandInfo(c.Name, c.Usage, c.Arguments ?? []))], null);
         }

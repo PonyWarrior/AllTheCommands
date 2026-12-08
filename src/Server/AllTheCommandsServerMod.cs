@@ -7,7 +7,7 @@ namespace DualMod.AllTheCommands.Server;
 /// <summary>
 /// Server half of <c>all-the-commands</c>: answers catalog, completion and execute requests over <see cref="ClientBridgeHost"/>.
 /// Commands run through the player's real chat commands (<see cref="ICommandHost.RunAsync"/>); this class only checks
-/// that the requested command is one the window offers (the GM Commands mod's, and a few of the Atlas module's) and that
+/// that the requested command is one the player could type in chat (the Gateway's, the modules' and the mods') and that
 /// one command per player runs at a time.
 /// </summary>
 public sealed class AllTheCommandsServerMod : IDisposable
@@ -77,7 +77,7 @@ public sealed class AllTheCommandsServerMod : IDisposable
     {
         var (commands, error) = OfferedCommands(connectionId);
         return commands is null
-            ? new CatalogResponse(requestId, false, error ?? "GM Commands is not loaded.", [])
+            ? new CatalogResponse(requestId, false, error ?? "The commands are not available.", [])
             : new CatalogResponse(requestId, true, null, commands);
     }
 
@@ -122,12 +122,12 @@ public sealed class AllTheCommandsServerMod : IDisposable
         if (arguments.Any(c => c is '\r' or '\n'))
             return Fail("The arguments cannot span several lines.");
 
-        // Only the commands the window offers: it never becomes a way to run anything else.
+        // Only the commands the window offers, which are the player's own chat commands: nothing chat could not run.
         var (commands, error) = OfferedCommands(connectionId);
         if (commands is null)
-            return Fail(error ?? "GM Commands is not loaded.");
+            return Fail(error ?? "The commands are not available.");
         if (!commands.Any(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
-            return Fail($"/{name} is not a GM Commands command.");
+            return Fail($"/{name} is not a chat command.");
 
         if (!_running.TryAdd(connectionId, 0))
             return Fail("Another command is still running.");
@@ -158,20 +158,16 @@ public sealed class AllTheCommandsServerMod : IDisposable
         }
     }
 
-    /// <summary>The GM Commands mod's commands, then the Atlas module's dev commands (<see cref="AllTheCommandsProtocol.AtlasCommands"/>)
-    /// and this mod's own (<c>/voidstones</c>) where they are registered; null with an error when GM Commands is not loaded.</summary>
+    /// <summary>Every chat command the player can type, once each (the first registration is the one chat runs); null with
+    /// an error when the player is not in game.</summary>
     private (IReadOnlyList<CommandInfo>? Commands, string? Error) OfferedCommands(string connectionId)
     {
-        var (commands, error) = _host.GetCommands(connectionId, AllTheCommandsProtocol.GmCommandsModId);
+        var (commands, error) = _host.GetCommands(connectionId);
         if (commands is null)
             return (null, error);
 
-        var names = commands.Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var (atlas, _) = _host.GetCommands(connectionId, AllTheCommandsProtocol.AtlasModId);
-        var (own, _) = _host.GetCommands(connectionId, AllTheCommandsProtocol.OwnModId);
-        return ([.. commands,
-            .. (atlas ?? []).Where(c => AllTheCommandsProtocol.AtlasCommands.Contains(c.Name, StringComparer.OrdinalIgnoreCase) && names.Add(c.Name)),
-            .. (own ?? []).Where(c => names.Add(c.Name))], null);
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return ([.. commands.Where(c => !string.IsNullOrWhiteSpace(c.Name) && names.Add(c.Name))], null);
     }
 
     /// <summary>The replies ChatCommands and GameEvents.Command use when a command did not do its work.</summary>
